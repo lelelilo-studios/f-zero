@@ -6,7 +6,7 @@ export { THREE };
 // lattice for value noise: one filtered fetch instead of four hashes, the same field to the eye
 const NOISE = (() => { let a = 1234567; const n = 256, d = new Uint16Array(n * n); for (let i = 0; i < d.length; i++) { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; d[i] = THREE.DataUtils.toHalfFloat(((t ^ t >>> 14) >>> 0) / 4294967296); } const t = new THREE.DataTexture(d, n, n, THREE.RedFormat, THREE.HalfFloatType); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; })();
 export const U = {
-  tNz: { value: NOISE },
+  tNz: { value: NOISE }, uMaxL: { value: 6 },
   uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunE: { value: new THREE.Vector3(4, 3.4, 1.7) }, uSH: { value: [] },
   uEnv: { value: null }, uHorizon: { value: null }, uSkyTex: { value: null }, uEnc: { value: new THREE.Vector2(24, 96) },
   uFog: { value: new THREE.Vector4(.000155, 1 / 190, 1, 0) },               // density, height falloff, strength
@@ -18,7 +18,7 @@ export const U = {
 
 export const GLSL_COMMON = /* glsl */`
 #define PI 3.14159265
-uniform float uTime; uniform vec3 uSunDir, uSunE, uSH[9]; uniform sampler2D uEnv, uHorizon, tNz; uniform vec2 uEnc; uniform vec4 uFog; uniform vec3 uCam; uniform float uRefl, uClipY, uShadowOn;
+uniform float uTime; uniform vec3 uSunDir, uSunE, uSH[9]; uniform sampler2D uEnv, uHorizon, tNz; uniform vec2 uEnc; uniform vec4 uFog; uniform vec3 uCam; uniform float uRefl, uClipY, uShadowOn, uMaxL;
 float sat(float x){return clamp(x,0.,1.);} vec3 sat(vec3 x){return clamp(x,0.,1.);} float sq(float x){return x*x;}
 float hash12(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 vec2 hash22(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
@@ -67,6 +67,8 @@ export const GLSL_SHADE = /* glsl */`
 #endif
 vec3 shade(Surf s,vec3 P){
   vec3 V=normalize(uCam-P),N=s.N;float nv=max(dot(N,V),1e-3);vec3 L=uSunDir;float r=clamp(s.rough,.045,1.);
+  // a normal that turns within one pixel spreads its highlight instead of sparkling
+  vec3 nx=dFdx(s.Ng),ny=dFdy(s.Ng);float kn=min(.20,.6*(dot(nx,nx)+dot(ny,ny)));r=sqrt(sqrt(min(1.,r*r*r*r+kn*kn+kn*.12)));
   float sh=s.shadow;if(sh>.001&&(dot(s.Ng,L)>-.15||s.trans>0.))sh*=sunShadow(P,s.Ng);
   vec3 E=uSunE*sh;float nl=sat(dot(N,L));vec3 H=normalize(V+L);float nh=sat(dot(N,H)),vh=sat(dot(V,H));
   vec3 F0=mix(s.spec,s.albedo,s.metal),dif=s.albedo*(1.-s.metal);vec3 F=F0+(1.-F0)*pow(1.-vh,5.);float a=r*r;
@@ -75,7 +77,7 @@ vec3 shade(Surf s,vec3 P){
   vec3 amb=irradiance(N)*s.sky;c+=dif*amb*s.ao;
   vec3 R=reflect(-V,N);R=normalize(mix(R,N,a*.6));vec3 env=envSample(R,r)*s.sky;env=REFLECT_HOOK(R,P,r,env);
   float so=sat(pow(nv+s.ao,exp2(-16.*r-1.))-1.+s.ao);c+=env*envBRDF(F0,r,nv)*so;
-  if(s.coat>0.){float cr=s.coatRough,ca=cr*cr;vec3 Nc=s.Ng;float cnv=max(dot(Nc,V),1e-3),Fc=(.04+.96*pow(1.-cnv,5.))*s.coat;vec3 Rc=reflect(-V,Nc);vec3 ce=envSample(Rc,cr)*s.sky;ce=REFLECT_HOOK(Rc,P,cr,ce);
+  if(s.coat>0.){float cr=sqrt(sqrt(min(1.,sq(sq(s.coatRough))+kn*kn+kn*.12))),ca=cr*cr;vec3 Nc=s.Ng;float cnv=max(dot(Nc,V),1e-3),Fc=(.04+.96*pow(1.-cnv,5.))*s.coat;vec3 Rc=reflect(-V,Nc);vec3 ce=envSample(Rc,cr)*s.sky;ce=REFLECT_HOOK(Rc,P,cr,ce);
     c=c*(1.-Fc)+ce*Fc*mix(.35,1.,s.ao);float cnh=sat(dot(Nc,H)),cnl=sat(dot(Nc,L));c+=E*cnl*s.coat*(.04+.96*pow(1.-vh,5.))*D_GGX(cnh,max(ca,.004))*V_Sm(cnv,cnl,max(ca,.004));}
   c+=dif*s.extra+s.emissive;return c;}
 `;
@@ -91,7 +93,7 @@ export function material({ vs, fs, uniforms = {}, defines = {}, vlib = '', ...re
 export function litMaterial({ surf, decl = '', vdecl = '', vmain = '', uniforms, defines = {}, hook, ...rest }) {
   return material({
     uniforms, defines, hook, ...rest,
-    vs: /* glsl */`out vec3 vW,vN;out vec2 vUv;
+    vs: /* glsl */`out vec3 vW;centroid out vec3 vN;out vec2 vUv;
 #ifdef USE_C
 in vec4 color;out vec4 vC;
 #endif
@@ -107,7 +109,7 @@ vC=color;
 vec4 w=M*vec4(pos,1);vN=normalize(mat3(M)*nor);
 ${vmain}
 vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
-    pre: /* glsl */`in vec3 vW,vN;in vec2 vUv;
+    pre: /* glsl */`in vec3 vW;centroid in vec3 vN;in vec2 vUv;
 #ifdef USE_C
 in vec4 vC;
 #endif
@@ -115,7 +117,7 @@ ${decl}
 `,
     fs: /* glsl */`void surf(inout Surf s){${surf}}
 void main(){if(vW.y<uClipY)discard;vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N;Surf s=newSurf(N);surf(s);s.rough=specAA(s.N,s.rough);
-vec3 em=s.emissive;s.emissive=vec3(0);vec3 c=min(shade(s,vW),vec3(12.))+em;c=applyFog(c,vW);if(!(dot(c,c)<1e9))c=vec3(0);oCol=vec4(min(c,vec3(60.)),uRefl>.5?1.:s.mask);}`,
+vec3 em=s.emissive;s.emissive=vec3(0);vec3 c=min(shade(s,vW),vec3(uMaxL))+em;c=applyFog(c,vW);if(!(dot(c,c)<1e9))c=vec3(0);oCol=vec4(min(c,vec3(60.)),uRefl>.5?1.:s.mask);}`,
   });
 }
 /** decode a log-encoded LDR image into a half-float texture so filtering happens in linear light */
