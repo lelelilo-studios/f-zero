@@ -1,6 +1,6 @@
 // OVERTIDE race simulation. Fixed 120 Hz, deterministic, no rendering imports.
 import { SHIPS, RIVALS, SCALE } from './ships.js';
-export const DT = 1 / 120, KMH = 5.6;             // KMH: display scale
+export const DT = 1 / 120, KMH = 5.6, PAD = [7, 4.4];             // KMH: display scale
 const HOVER = .74, HALF_W = 2.35 * SCALE, LEN = 8.4 * SCALE, GRAV = 40, W = 17;   // W: suspension frequency, rad/s
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x, lerp = (a, b, t) => a + (b - a) * t;
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -14,14 +14,14 @@ export class Craft {
   constructor(track, spec, id) {
     this.track = track; this.spec = spec; this.id = id; this.isPlayer = false; this.name = spec.name;
     this.pos = [0, 0, 0]; this.vel = [0, 0, 0]; this.fwd = [0, 0, 1]; this.up = [0, 1, 0]; this.right = [1, 0, 0];
-    this.in = { steer: 0, thrust: 0, brake: 0, abL: 0, abR: 0, surge: false, shunt: 0, pitch: 0 };
+    this.in = { steer: 0, thrust: 0, brake: 0, abL: 0, abR: 0, surge: false, shunt: 0, spin: false, pitch: 0 }; this.out = false; this.kos = 0;
     this.sf = track.newFrame(); this.q = { s: 0, u: 0, h: 0 };
     this.reset(0, 0);
   }
   reset(s, u) {
     const f = this.track.ride(s, u, this.sf);
     for (let i = 0; i < 3; i++) { this.pos[i] = f.p[i] + f.n0[i] * HOVER; this.vel[i] = 0; this.fwd[i] = f.t[i]; this.up[i] = f.u[i]; this.right[i] = f.r[i]; }
-    Object.assign(this, { s, u, h: HOVER, vh: 0, head: 0, yawRate: 0, speed: 0, grounded: true, airTime: 0, steer: 0, steerV: 0, slip: 0, charge: 0, kick: 0, kickPow: 0, surgeT: 0, padT: 0, padCool: 0, linkT: 0, hull: this.spec.hull, draft: 0, shuntT: 0, shuntCool: 0, shuntDir: 0,
+    Object.assign(this, { s, u, h: HOVER, vh: 0, head: 0, yawRate: 0, speed: 0, grounded: true, airTime: 0, steer: 0, steerV: 0, slip: 0, charge: 0, kick: 0, kickPow: 0, surgeT: 0, padT: 0, padCool: 0, linkT: 0, hull: this.spec.hull, draft: 0, shuntT: 0, shuntCool: 0, shuntDir: 0, spinT: 0, spinA: 0, struck: null, stunT: 0, foe: null, foeT: 0, warnT: 0, padAt: -1,
       pitch: 0, roll: 0, lap: 0, prog: 0, finished: false, finishTime: 0, lapStart: 0, laps: [], dead: 0, scrape: 0, hit: 0, hitSide: 0, landQ: 0, charging: 0, stall: 0, lastSafe: s, abL: 0, abR: 0, slide: 0, push: 0, bumpT: 0, awayT: 0, away: 0, liftT: 0, thrustVis: 0, wrong: 0, invuln: 0 });
     this.dUp = [0, 0, 0]; this.dFw = [0, 0, 0]; this.ev = [];
   }
@@ -37,10 +37,10 @@ export class Craft {
   step(dt, assist) {
     const { track, spec, vel, fwd, up, right, pos, q, sf } = this, inp = this.in, w3 = this._w ||= [0, 0, 0];
     if (this.dead > 0) { this.dead -= dt; if (this.dead <= 0) this.respawn(); return; }
-    for (const k of ['kick', 'surgeT', 'padT', 'padCool', 'linkT', 'shuntT', 'shuntCool', 'invuln']) if (this[k] > 0) this[k] -= dt;
+    for (const k of ['kick', 'surgeT', 'padT', 'padCool', 'linkT', 'shuntT', 'shuntCool', 'spinT', 'stunT', 'foeT', 'warnT', 'invuln']) if (this[k] > 0) this[k] -= dt;
     this.hit *= Math.exp(-6 * dt); this.bumpT -= dt; this.awayT -= dt; this.liftT -= dt; this.landQ *= Math.exp(-3 * dt); this.scrape *= Math.exp(-14 * dt);
     track.project(pos[0], pos[1], pos[2], this.s, q); this.prog += track.delta(q.s, this.s); this.s = q.s; this.u = q.u; this.h = q.h;
-    track.ride(this.s, this.u, sf); const { t, r, u: n } = sf, lim = sf.hw - HALF_W, wasG = this.grounded;
+    track.ride(this.s, this.u, sf); const { t, r, u: n } = sf, ring = track.closed(this.s), lim = ring ? 1e9 : sf.hw - HALF_W, wasG = this.grounded;
     const over = !track.inGap(this.s) && Math.abs(this.u) < sf.hw + 1.5 && this.h > -2.5; this.grounded = over && (wasG || this.h < HOVER + .25);
     const v = Math.hypot(vel[0], vel[1], vel[2]); this.speed = v;
     // ---- controls: the wheel follows the thumb along an S-curve, about a quarter of a second to full lock and no overshoot
@@ -48,7 +48,7 @@ export class Craft {
     this.abL += (inp.abL - this.abL) * (1 - Math.exp(-14 * dt)); this.abR += (inp.abR - this.abR) * (1 - Math.exp(-14 * dt));
     const hs = Math.min(1, v / 165), ab = this.abR - this.abL, abSum = Math.max(this.abL, this.abR); this.slide += (abSum - this.slide) * (1 - Math.exp(-(abSum > this.slide ? 14 : 5) * dt));
     let yaw = this.steer * lerp(1.75, .66, hs) * spec.turn * (v < 12 ? v / 12 : 1) + ab * lerp(.95, .52, hs) * spec.turn * (v < 25 ? v / 25 : 1);
-    const vmaxB = 168 * spec.top * (1 + .06 * this.draft) * (this.tune || 1), lift = this.surgeT > 0 ? 1.34 * (.94 + .06 * spec.surge) * (this.linkT > 0 ? 1.06 : 1) : this.padT > 0 ? 1.26 : this.kick > 0 ? 1.16 : 1;
+    const vmaxB = 168 * spec.top * (1 + .06 * this.draft) * (this.tune || 1), lift = this.surgeT > 0 ? 1.34 * (.94 + .06 * spec.surge) * (this.linkT > 0 ? 1.06 : 1) : this.padT > 0 ? 1.34 : this.kick > 0 ? 1.16 : 1;
     const vmax = vmaxB * lift, th = inp.thrust * (this.stall > 0 ? .25 : 1); if (this.stall > 0) this.stall -= dt;
     this.thrustVis += ((this.surgeT > 0 ? 1.8 : this.padT > 0 || this.kick > 0 ? 1.4 : th) - this.thrustVis) * (1 - Math.exp(-10 * dt));
     if (this.grounded) {
@@ -57,10 +57,11 @@ export class Craft {
       if (!wasG) this.touch(sf);
       this.airTime = 0; this.pitch *= Math.exp(-7 * dt); this.lastSafe = this.s;
       const hd = this.head; if (assist > 0) yaw += -sf.k * v * assist * clamp(1 - Math.abs(hd) * 1.5, 0, 1) - hd * assist * 2.1 * (1 - Math.min(1, Math.abs(inp.steer) * 1.6));
+      if (ring) { if (yaw * hd > 0) yaw *= clamp((1.0 - Math.abs(hd)) / .45, 0, 1); if (Math.abs(hd) > .95) yaw -= Math.sign(hd) * (Math.abs(hd) - .95) * 8; }              // no rail to lean on in the tube: full lock winds round it in a corkscrew instead of turning back
       this.yawRate = yaw; let psi = hd + yaw * dt, c = Math.cos(psi), z = Math.sin(psi), a = dot(vel, t), b = dot(vel, r), vh = dot(vel, n), vf = a * c + b * z, vl = b * c - a * z;
       const slip = Math.atan2(vl, Math.max(8, Math.abs(vf))); this.slip = slip;
       { // grip bends the velocity toward the nose; sliding bleeds speed
-        const g = lerp(9.5, 3.6, this.slide) * spec.grip * (this.shuntT > 0 ? .25 : 1), nl = vl * Math.exp(-g * dt), nv = Math.sqrt(Math.max(0, vf * vf + vl * vl - nl * nl)) * Math.sign(vf || 1); vf = lerp(vf, nv, .93); vl = nl;
+        const g = lerp(9.5, 3.6, this.slide) * spec.grip * (this.shuntT > 0 ? .25 : this.stunT > 0 ? .3 : 1), nl = vl * Math.exp(-g * dt), nv = Math.sqrt(Math.max(0, vf * vf + vl * vl - nl * nl)) * Math.sign(vf || 1); vf = lerp(vf, nv, .93); vl = nl;
         vf -= vf * Math.abs(Math.sin(slip)) * dt * .42 + vf * abSum * dt * .055; }
       // slip-kick charge
       if (abSum > .5 && v > 80 && Math.abs(slip) > .07 && Math.sign(slip) === -Math.sign(ab)) { const c0 = this.charge; this.charge = Math.min(1, this.charge + dt * (0.45 + Math.abs(slip) * 2.6)); if (c0 < .5 && this.charge >= .5) this.emit('tier', 1); if (c0 < 1 && this.charge >= 1) this.emit('tier', 2); }
@@ -75,11 +76,16 @@ export class Craft {
       // ---- suspension: a stiff spring on height above the road, pressed into dips and light over crests
       vh += (W * W * (HOVER - this.h) - 1.8 * W * vh - clamp(sf.kn * a * a, -70, 70) * .5) * dt; let h = this.h + vh * dt; if (h < .14) { h = .14; vh = Math.max(0, vh); }
       // ---- move along the road
-      const ds = a * dt / sf.m; let u = this.u + b * dt; const turn = sf.k * ds, ct = Math.cos(turn), st = Math.sin(turn), a1 = a * ct - b * st; b = a * st + b * ct; a = a1; psi += turn;
+      const ds = a * dt / sf.m; let u = this.u + b * dt;
+      // ---- the tube: nothing holds a craft to the ceiling but speed, so hands off it settles slowly back towards the floor, faster as the way out comes near
+      const tb = track.tube, funnel = this.s > tb[2] && this.s < tb[3]; if (ring) { const w = sf.hw, near = clamp((this.s - tb[2] + 420) / 420, 0, 1); u -= Math.sin(u * sf.cup) * lerp(2.2, 13, near * near) * (1 - .6 * Math.abs(inp.steer)) * dt; if (u > w) u -= 2 * w; else if (u < -w) u += 2 * w; } const turn = sf.k * ds, ct = Math.cos(turn), st = Math.sin(turn), a1 = a * ct - b * st; b = a * st + b * ct; a = a1; psi += turn;
       // ---- rails
-      if (Math.abs(u) > lim) {
+      if (Math.abs(u) > lim && funnel) {          // the walls uncurl under anyone still high on them and carry them down: a ride, not a crash
+        const side = Math.sign(u), dn = (track.frame(this.s + 2, this._g ||= track.newFrame()).hw - sf.hw) / 2 * a; u = side * lim; b = side * Math.min(b * side, dn);
+      } else if (Math.abs(u) > lim) {
         const side = Math.sign(u), vo = b * side; u = side * lim;
         if (vo > 0) {
+          if (vo > 5 && this.foeT > 0) { this.strike(this.foe, 12, 0); this.foeT = 0; if (this.dead > 0) return; }          // rammed into the rail: that counts too
           b -= side * vo * (vo > 6 ? 1.26 : 1.02); const loss = 1 - clamp(vo * (this.isPlayer && assist > 0 ? .0036 : .0046), 0, .22); a *= loss; b *= loss;
           if (vo > 5) { this.damage(Math.max(0, vo - 4) * .17 / Math.sqrt(spec.mass)); this.hit = Math.min(1, vo / 34); this.hitSide = side; this.charge = 0; this.emit('wall', vo); const o = Math.sin(psi) * side; if (o > 0) psi -= side * Math.min(o * .75, .5); }
         }
@@ -90,9 +96,9 @@ export class Craft {
       for (let i = 0; i < 3; i++) { pos[i] = sf.p[i] + sf.n0[i] * h; vel[i] = t[i] * a + r[i] * b + n[i] * vh; fwd[i] = t[i] * c + r[i] * z + (F[i] *= k); up[i] = n[i] + (U[i] *= k); }
       norm(fwd); let d = dot(up, fwd); for (let i = 0; i < 3; i++) up[i] -= fwd[i] * d; norm(up); cross(fwd, up, right);
       // ---- track furniture
-      if (this.padCool <= 0) for (const [s, u] of track.pads) if (Math.abs(track.delta(this.s, s)) < 5 + v * dt && Math.abs(this.u - u) < 3.2 + HALF_W * .5) { this.padT = 1.0; this.padCool = .7; const f = Math.max(0, Math.min(34, 226 - vf)); this.kickBy(f, .3); this.emit('pad'); }
-      let on = 0; for (const [a, b, u0, u1] of track.charge) if (this.s > a && this.s < b && this.u > u0 && this.u < u1) on = 1;
-      this.charging += (on - this.charging) * (1 - Math.exp(-9 * dt)); if (on && this.hull < spec.hull) this.hull = Math.min(spec.hull, this.hull + 30 * dt);
+      if (this.padCool <= 0) for (let i = 0; i < track.pads.length; i++) { const [s, u] = track.pads[i]; if (Math.abs(track.delta(this.s, s)) < PAD[0] + 1 + v * dt && Math.abs(track.across(this.u, u, s)) < PAD[1] + HALF_W * .8) { this.padT = 1.25; this.padCool = .5; this.padAt = i; this.kickBy(clamp(244 - vf, 12, 44), .3); this.emit('pad', i); break; } }
+      let on = 0; for (const [a, b, u0, u1] of track.charge) if (this.s > a && this.s < b && this.u > u0 - HALF_W * .8 && this.u < u1 + HALF_W * .8) on = 1;
+      this.charging += (on - this.charging) * (1 - Math.exp(-(on ? 16 : 7) * dt)); if (on && !this.onStrip) this.emit('strip', 1); else if (!on && this.onStrip) this.emit('strip', 0); this.onStrip = on; if (on && this.hull < spec.hull) { this.hull = Math.min(spec.hull, this.hull + 36 * dt); if (this.hull >= spec.hull) this.emit('full'); }
     } else {
       // ==== In the air it is a glider in world space
       this.airTime += dt; yaw *= .45; this.yawRate = yaw; this.pitch += clamp(clamp(inp.pitch, -1, 1) * .42 - this.pitch, -dt * 1.9, dt * 1.9);
@@ -108,8 +114,8 @@ export class Craft {
       this.head = Math.atan2(dot(fwd, r), dot(fwd, t)); this.vh = dot(vel, n); this.charging *= Math.exp(-8 * dt); this.charge *= Math.exp(-2 * dt);
     }
     if (this.draft > .3) this.hull = Math.min(spec.hull, this.hull + 1.6 * this.draft * dt);
-    if (this.h < -14 || pos[1] < 1.5) { this.emit('fall'); this.wreck(2.0, .8); }
-    this.wrong = dot(fwd, sf.t) < -.3 && v > 10 ? this.wrong + dt : 0;
+    if (this.h < -14 || pos[1] < 1.5 && !track.under(this.s)) { this.emit('fall'); this.wreck(2.0, .8); }
+    if (this.spinT > 0) this.spinA = (1 - this.spinT / SPIN.t); this.wrong = dot(fwd, sf.t) < -.3 && v > 10 ? this.wrong + dt : 0;
   }
   /** thrust, drag, brakes and the driver's one-shot moves, in craft axes */
   engine(dt, vf, vl, vmax, th, v) {
@@ -123,8 +129,13 @@ export class Craft {
       else this.emit('deny');
     }
     inp.surge = false;
-    if (inp.shunt && this.shuntCool <= 0 && v > 30) { this.shuntT = .26; this.shuntCool = 1.0; this.shuntDir = Math.sign(inp.shunt); vf *= .988; this.emit('shunt', this.shuntDir); }
-    if (this.shuntT > .18) vl += this.shuntDir * 27 / .08 * dt;               // the jets push for a twelfth of a second: a shove, not a teleport
+    // ---- attack: a ram throws the craft sideways, a spin sweeps everything around it. Both cost a little speed and leave it open for a moment after
+    if (this.shuntCool <= 0 && v > 30 && this.stunT <= 0) {
+      if (inp.shunt) { this.shuntT = RAM.t; this.shuntCool = RAM.cool; this.shuntDir = Math.sign(inp.shunt); this.struck = []; vf *= .985; this.emit('shunt', this.shuntDir); }
+      else if (inp.spin) { this.spinT = SPIN.t; this.shuntCool = SPIN.cool; this.spinA = 0; this.struck = []; this.emit('spin', this.steer < 0 ? -1 : 1); }
+    }
+    if (this.shuntT > RAM.t - .1) vl += this.shuntDir * RAM.dv / .1 * dt;               // the jets push for a tenth of a second: a shove, not a teleport
+    if (this.spinT > 0) vf -= vf * .055 * dt; inp.spin = false;
     inp.shunt = 0; return [vf, vl];
   }
   /** wheels down: score the landing, take up a heading on the road, and let the eye catch up */
@@ -140,11 +151,18 @@ export class Craft {
     else if (-vn > 16) { const l = clamp((-vn - 16) * .006 + err * .10, 0, .16); for (let i = 0; i < 3; i++) this.vel[i] *= 1 - l; this.damage((-vn - 16) * .22); }
     this.landQ = clamp(-vn / 34, .25, 1); this.emit('land', this.landQ);
   }
+  get armed() { return this.shuntT > 0 ? RAM : this.spinT > 0 ? SPIN : null; }
+  /** a blow from another craft: hull lost, shoved off line, grip gone for a moment. The last of the hull is a knock-out, and for a rival that is the end of the race */
+  strike(by, dmg, push) {
+    if (this.finished || this.invuln > 0 || this.dead > 0) return false; dmg *= Math.sqrt((by?.spec.mass ?? 1) / this.spec.mass); this.hull -= dmg; this.stunT = Math.max(this.stunT, push ? .45 : 0); if (push) for (let i = 0; i < 3; i++) this.vel[i] += this.sf.r[i] * push / this.spec.mass; this.hit = 1; this.charge = 0;
+    if (this.hull > 0) { this.foe = by; this.foeT = 1.1; return true; } this.hull = 0; this.emit('ko', by?.name); if (by) { by.kos++; by.hull = Math.min(by.spec.hull, by.hull + by.spec.hull * .35); by.emit('kod', this); }
+    if (this.isPlayer) this.wreck(2.0, .62); else { this.out = true; this.wreck(1e9, 0); } return true;
+  }
   damage(x) { if (this.finished || this.invuln > 0 || this.dead > 0) return; this.hull -= x * (this.isPlayer ? 1 : .55); if (this.hull <= 0) { this.hull = 0; this.emit('wreck'); this.wreck(2.0, .62); } }
   wreck(t, frac) { this.dead = t; this.hullNext = Math.max(this.hull, this.spec.hull * frac); this.vel.fill(0); }
   respawn() {
     const g = this.track.gap; let s = this.lastSafe; if (s > g[0] - 260 && s < g[1] + 30) s = g[1] + 45;
-    const keep = { lap: this.lap, prog: this.prog + this.track.delta(s, this.s), laps: this.laps, lapStart: this.lapStart, finished: this.finished, finishTime: this.finishTime, hull: this.hullNext, ev: this.ev };
+    const keep = { lap: this.lap, prog: this.prog + this.track.delta(s, this.s), laps: this.laps, lapStart: this.lapStart, finished: this.finished, finishTime: this.finishTime, hull: this.hullNext, ev: this.ev, kos: this.kos };
     this.reset(s, 0); Object.assign(this, keep); this.invuln = 1.6; for (let i = 0; i < 3; i++) this.vel[i] = this.fwd[i] * 60; this.emit('respawn');
   }
 }
@@ -152,7 +170,7 @@ export class Craft {
 /** minimum-curvature line inside the rails, plus the speed each corner will take */
 export function racingLine(track, margin = 3.8) {
   const N = Math.round(track.length / 8), h = track.length / N, u = new Float64Array(N), F = []; for (let i = 0; i < N; i++) F.push(track.frame(i * h));
-  const lim = F.map(f => f.hw - margin), pt = (i, u) => { const f = F[i]; return [f.p[0] + f.r[0] * u, f.p[1] + f.r[1] * u, f.p[2] + f.r[2] * u]; };
+  const [w0, , , w3] = track.tube, lim = F.map((f, i) => Math.max(1, i * h > w0 - 40 && i * h < w3 + 40 ? Math.min(6, f.hw - margin) : f.hw - margin)), pt = (i, u) => { const f = F[i]; return [f.p[0] + f.r[0] * u, f.p[1] + f.r[1] * u, f.p[2] + f.r[2] * u]; };
   for (const D of [16, 8, 4, 2, 1]) for (let it = 0; it < 220; it++) for (let i = 0; i < N; i++) {
     const a = pt((i + N - D) % N, u[(i + N - D) % N]), b = pt((i + D) % N, u[(i + D) % N]), f = F[i];
     const t = (a[0] + b[0]) / 2 - f.p[0], y = (a[1] + b[1]) / 2 - f.p[1], z = (a[2] + b[2]) / 2 - f.p[2];
@@ -170,14 +188,16 @@ export function speedProfile(L, spec) {
   for (let p = 0; p < 2; p++) for (let i = L.N - 1; i >= 0; i--) { const n = V[(i + 1) % L.N]; V[i] = Math.min(V[i], Math.sqrt(n * n + 2 * 48 * L.h)); } return L[key] = V;
 }
 
+/** the two attack moves: seconds live, seconds before the next, hull taken, sideways throw of the victim, reach beyond the hull */
+export const RAM = { t: .32, cool: 1.0, dv: 36, dmg: 30, push: 20, reach: 1.06 }, SPIN = { t: .72, cool: 1.7, dmg: 24, push: 17, reach: 1.42 };
 const REFLEX = .11;
 export class Pilot {
-  constructor(craft, line, skill, seed) { this.c = craft; this.line = line; this.skill = skill; this.r = rng(seed); this.bias = (this.r() - .5) * 13; this.wander = 0; this.off = 0; this.surgeWait = 2 + this.r() * 8; this.ab = 0; }
+  constructor(craft, line, skill, seed) { this.c = craft; this.line = line; this.skill = skill; this.r = rng(seed); this.bias = (this.r() - .5) * 13; this.wander = 0; this.off = 0; this.surgeWait = 2 + this.r() * 8; this.ab = 0; this.wall = this.r() < .45 ? 0 : (this.r() - .5) * 80; this.hot = this.r(); this.strikeWait = 8 + this.r() * 10; this.mark = null; }
   think(dt, race) {
     const c = this.c, t = c.track, inp = c.in, v = Math.max(20, c.speed), L = this.line;
     this.wander += (this.r() - .5) * dt * 6; this.wander *= Math.exp(-dt * .5);
     // look for traffic and pick a side
-    let want = 0, shy = 0, jam = 0; for (const o of race.craft) if (o !== c && !o.dead) { const d = t.delta(o.s, c.s), du = o.u - c.u, side = du > 0 || (du === 0 && o.id > c.id) ? 1 : -1, room = (c.spec.half + o.spec.half) * SCALE + 1.3 - Math.abs(du);
+    let want = 0, shy = 0, jam = 0; for (const o of race.craft) if (o !== c && !o.dead) { const d = t.delta(o.s, c.s), du = t.across(o.u, c.u, c.s), side = du > 0 || (du === 0 && o.id > c.id) ? 1 : -1, room = (c.spec.half + o.spec.half) * SCALE + 1.3 - Math.abs(du);
       { const cl = c.speed - o.speed; if (d > 3 && cl > 1 && room > 1 && d < 6.4 + cl * .42) jam = Math.max(jam, Math.min(1, cl / 12)); }        // about to climb its exhaust: lift
       if (room > 0 && d > -7 && d < 7.5 + Math.max(0, c.speed - o.speed) * .45) shy -= side * room * (d < -5 ? .5 : 1);      // elbow room: a reflex, straight to the wheel
       if (d > 2 && d < 12 + v * .22 && Math.abs(du) < 4.4) { const close = c.speed - o.speed + 6; if (close > 0) want += (du > 0 ? -1 : 1) * (4.9 - Math.abs(du)) * 1.2; } else if (Math.abs(d) < 9 && Math.abs(du) < 4.6) want += (du > 0 ? -1 : 1) * 3.4; }
@@ -189,8 +209,9 @@ export class Pilot {
     // detour over pads and the charge strip when it pays
     for (const [s, pu] of t.pads) { const d = t.delta(s, c.s); if (d > 0 && d < 150 && Math.abs(pu - u) < 9 + this.skill * 5) u = lerp(u, pu, .85); }
     if (c.hull < c.spec.hull * .72) for (const [a, b, u0, u1] of t.charge) { const d = t.delta(a, c.s); if ((d > 0 && d < 220) || (c.s > a && c.s < b)) u = (u0 + u1) / 2; }
+    const tb = t.tube, tin = clamp((sa - tb[1]) / 160, 0, 1) * clamp((tb[2] - 330 - sa) / 160, 0, 1); if (tin > 0 && this.wall) u = lerp(u, this.wall, tin);          // some of them like the walls
     const gd = t.delta(sa, t.gap[0]); if (gd > -170 && gd < 330) u = clamp(u, -6.5, 6.5);          // take the leap down the middle
-    const base = L.at(sa), want2 = u - base; this.dev = (this.dev ?? want2) + clamp(want2 - (this.dev ?? want2), -9 * dt, 9 * dt); u = clamp(base + this.dev, -lim, lim);
+    const base = L.at(sa), want2 = u - base; this.dev = (this.dev ?? want2) + clamp(want2 - (this.dev ?? want2), -(sa > tb[1] - 60 && sa < tb[3] ? 30 : 9) * dt, (sa > tb[1] - 60 && sa < tb[3] ? 30 : 9) * dt); u = clamp(base + this.dev, -lim, lim);
     const [x, z] = c.aim(sa, u, this.a ||= []), err = Math.atan2(x, Math.max(1, z)), kreq = 2 * Math.sin(err) / Math.max(6, Math.hypot(x, z)), yreq = kreq * v - Math.sin(c.slip) * .6 + clamp(shy, -2.2, 2.2) * REFLEX * clamp((lim - c.u * Math.sign(shy) - .3) / 2.6, 0, 1);
     const ymax = lerp(1.75, .66, Math.min(1, v / 165)) * c.spec.turn; const st = clamp(yreq / ymax, -1.4, 1.4);
     inp.steer = clamp(st, -1, 1);
@@ -203,14 +224,23 @@ export class Pilot {
     inp.pitch = c.grounded ? 0 : (c.airTime < .45 ? .3 : -.75);
     this.surgeWait -= dt; const reserve = c.spec.hull * lerp(.62, .34, this.skill);
     if (this.surgeWait < 0 && c.hull > reserve && need < .5 && far < .62 && race.time > 4 && !t.inGap(c.s + v * .8)) { inp.surge = true; this.surgeWait = lerp(9, 3.4, this.skill) + this.r() * 5; }
+    this.fight(dt, race, v);
     // rubber: gentle, and only on engine tune, never on grip or teleporting
     const p = race.player; if (p) { const gap = p.prog - c.prog; c.tune = this.base * (1 + clamp(gap / 9000, -.018, .024)); } else c.tune = this.base;
   }
 }
 
+/** pick on whoever is alongside: a short tell (the wing lamps flash), then the ram. How often, and how hard, goes with the level */
+Pilot.prototype.fight = function (dt, race, v) {
+  const c = this.c, t = c.track; this.strikeWait -= dt; if (this.mark) { const m = this.mark, d = t.delta(m.s, c.s), du = t.across(m.u, c.u, c.s); this.tell -= dt; if (m.dead || Math.abs(d) > 7.5 || Math.abs(du) > 9) { this.mark = null; c.warnT = 0; this.strikeWait = 2; return; } if (this.tell <= 0) { c.in.shunt = Math.sign(du) || 1; this.mark = null; this.strikeWait = lerp([22, 13, 7.5][race.level], [13, 7.5, 4][race.level], this.hot) * (.7 + .6 * this.r()); } return; }
+  if (this.strikeWait > 0 || race.time < 9 || c.finished || !c.grounded || v < 90 || Math.abs(t.curv(c.s + 60)) > .0045 || t.delta(t.gap[0], c.s) < 420 && t.delta(t.gap[0], c.s) > -200) return;
+  for (const o of race.craft) if (o !== c && !o.dead && o.invuln <= 0) { const d = Math.abs(t.delta(o.s, c.s)), du = Math.abs(t.across(o.u, c.u, c.s)); if (d < 4.5 && du > 2.2 && du < 7.5 && (o.isPlayer || this.r() < .25)) { this.mark = o; this.tell = .42; c.warnT = .5; if (o.isPlayer) c.emit('tell', Math.sign(t.across(c.u, o.u, c.s))); return; } }
+  this.strikeWait = .15;
+};
+
 export class Race {
   constructor(track, { ship = 0, laps = 3, field = 12, level = 1, seed = 7, assist = .55, solo = false } = {}) {
-    this.track = track; this.laps = laps; this.time = -3.6; this.state = 'grid'; this.assist = assist; this.line = Race.line && Race.line.t === track ? Race.line.l : racingLine(track); Race.line = { t: track, l: this.line };
+    this.track = track; this.laps = laps; this.level = level; this.time = -3.6; this.state = 'grid'; this.assist = assist; this.line = Race.line && Race.line.t === track ? Race.line.l : racingLine(track); Race.line = { t: track, l: this.line };
     const r = rng(seed); this.craft = []; this.pilots = []; this.grid = true; const n = solo ? 1 : field;
     const slot = solo ? 0 : n - 1 - (level === 0 ? 3 : 0), skillLo = [.05, .20, .55][level], skillHi = [.60, .88, 1][level], tune = [.868, .950, 1.0][level];
     let k = 0; for (let g = 0; g < n; g++) {
@@ -229,7 +259,7 @@ export class Race {
     if (this.state === 'grid') {
       if (P && !this.auto) { if (P.in.thrust > .5) this.launch += dt; else this.launch = 0; }
       if (this.time >= 0) { this.state = 'race'; if (P) { const l = this.launch; if (this.auto || (l > .3 && l < 1.42)) { P.kickBy(34, 1.1); P.emit('launch', 1); } else if (l > 2.2) { P.stall = 1.1; P.emit('launch', -1); } else P.emit('launch', 0); } }
-      else { for (const c of this.craft) { c.thrustVis += ((c.isPlayer ? c.in.thrust : .5 + .4 * Math.sin(this.time * 7 + c.id)) * .8 - c.thrustVis) * .06; c.in.surge = false; c.in.shunt = 0; } return; }
+      else { for (const c of this.craft) { c.thrustVis += ((c.isPlayer ? c.in.thrust : .5 + .4 * Math.sin(this.time * 7 + c.id)) * .8 - c.thrustVis) * .06; c.in.surge = false; c.in.shunt = 0; c.in.spin = false; } return; }
     }
     for (const p of this.pilots) p.think(dt, this); if (this.auto) this.auto.think(dt, this);
     for (const c of this.craft) c.step(dt, c.isPlayer && !this.auto ? this.assist : 0);
@@ -241,24 +271,31 @@ export class Race {
     }
     this.rank();
   }
-  rank() { this.order.sort((a, b) => (a.finished && b.finished) ? a.finishTime - b.finishTime : (b.finished - a.finished) || b.prog - a.prog); this.order.forEach((c, i) => c.place = i + 1); }
-  draft(dt) { for (const c of this.craft) { let d = 0; for (const o of this.craft) if (o !== c && !o.dead) { const ds = this.track.delta(o.s, c.s), du = Math.abs(o.u - c.u); if (ds > 6 && ds < 70 && du < 3.6 && o.speed > 90) d = Math.max(d, (1 - (ds - 6) / 64) * (1 - du / 3.6) * 1.5); } c.draft += (Math.min(1, d) - c.draft) * (1 - Math.exp(-dt * 3.5)); } }
+  rank() { this.order.sort((a, b) => (a.finished && b.finished) ? a.finishTime - b.finishTime : (b.finished - a.finished) || (a.out - b.out) || b.prog - a.prog); this.order.forEach((c, i) => c.place = i + 1); }
+  draft(dt) { for (const c of this.craft) { let d = 0; for (const o of this.craft) if (o !== c && !o.dead) { const ds = this.track.delta(o.s, c.s), du = Math.abs(this.track.across(o.u, c.u, c.s)); if (ds > 6 && ds < 70 && du < 3.6 && o.speed > 90) d = Math.max(d, (1 - (ds - 6) / 64) * (1 - du / 3.6) * 1.5); } c.draft += (Math.min(1, d) - c.draft) * (1 - Math.exp(-dt * 3.5)); } }
   contacts() {
     const A = this.craft; for (let i = 0; i < A.length; i++) for (let j = i + 1; j < A.length; j++) {
-      const a = A[i], b = A[j]; if (a.dead || b.dead) continue; const ds = this.track.delta(b.s, a.s); if (Math.abs(ds) > LEN) continue;
-      const W = (a.spec.half + b.spec.half) * SCALE + .1, du = b.u - a.u, dh = b.h - a.h; if (Math.abs(du) > W || Math.abs(dh) > 1.7) continue;
+      const a = A[i], b = A[j]; if (a.dead || b.dead) continue; const ds = this.track.delta(b.s, a.s); if (Math.abs(ds) > LEN * 1.5) continue;
+      const W = (a.spec.half + b.spec.half) * SCALE + .1, du = this.track.across(b.u, a.u, a.s), dh = b.h - a.h; if (Math.abs(dh) > 1.7) continue;
+      if (a.armed || b.armed) this.attack(a, b, ds, du, W); if (a.dead || b.dead || Math.abs(ds) > LEN || Math.abs(du) > W) continue;
       const nx = ds / LEN, ny = du / W, d = (nx ** 6 + ny ** 6) ** (1 / 6); if (d >= 1) continue;       // rounded box the size of the hulls, so wings never slide through each other
       const side = Math.abs(ny) > Math.abs(nx) * .72, ma = a.spec.mass, mb = b.spec.mass, wa = mb / (ma + mb), wb = 1 - wa;
       const ax = side ? a.sf.r : a.sf.t, bx = side ? b.sf.r : b.sf.t, sg = Math.sign(side ? du : ds) || 1, pen = (1 - d) * (side ? W : LEN) * .6;
       for (let q = 0; q < 3; q++) { a.pos[q] -= ax[q] * sg * pen * wa; b.pos[q] += bx[q] * sg * pen * wb; }
       const rv = (dot(a.vel, ax) - dot(b.vel, bx)) * sg; if (rv <= 0) continue;
-      const J = Math.max(rv * (side ? 1.35 : 1.1), rv + (side ? 3.4 : 4.5)), slam = side && (a.shuntT > 0 || b.shuntT > 0);
-      for (let q = 0; q < 3; q++) { a.vel[q] -= ax[q] * sg * J * wa * (a.shuntT > 0 ? .5 : 1); b.vel[q] += bx[q] * sg * J * wb * (b.shuntT > 0 ? .5 : 1); }
+      const J = Math.max(rv * (side ? 1.35 : 1.1), rv + (side ? 3.4 : 4.5));
+      for (let q = 0; q < 3; q++) { a.vel[q] -= ax[q] * sg * J * wa * (a.armed ? .35 : 1); b.vel[q] += bx[q] * sg * J * wb * (b.armed ? .35 : 1); }
       if (side) { if (!a.isPlayer) { a.awayT = .55; a.away = -sg; } if (!b.isPlayer) { b.awayT = .55; b.away = sg; } } else { const q = ds > 0 ? a : b; if (!q.isPlayer) q.liftT = .3; }
       const imp = Math.min(30, rv);
-      if (imp > 2.5 && (slam || a.bumpT <= 0 || b.bumpT <= 0)) { a.bumpT = b.bumpT = .35; if (slam) { const [w, l] = a.shuntT > 0 ? [a, b] : [b, a]; const dr = Math.sign(l.u - w.u) || 1; for (let q = 0; q < 3; q++) l.vel[q] += l.sf.r[q] * dr * 15 / l.spec.mass; l.damage(15 * w.spec.mass / l.spec.mass); l.stall = .5; w.hull = Math.min(w.spec.hull, w.hull + 5); w.emit('slam', l.name); l.emit('slammed', w.name); w.shuntT = 0; }
-        else { a.damage(imp * .10 * wa * 2); b.damage(imp * .10 * wb * 2); }
+      if (imp > 2.5 && !a.armed && !b.armed && (a.bumpT <= 0 || b.bumpT <= 0)) { a.bumpT = b.bumpT = .35; a.damage(imp * .10 * wa * 2); b.damage(imp * .10 * wb * 2);
         a.hit = Math.max(a.hit, imp / 40); b.hit = Math.max(b.hit, imp / 40); a.hitSide = side ? sg : 0; b.hitSide = side ? -sg : 0; a.emit('bump', imp); b.emit('bump', imp); }
     }
+  }
+  /** settle who struck whom. A ram only counts on the side it is thrown; a spin reaches all round, and turns a ram back on whoever threw it */
+  attack(a, b, ds, du, W) {
+    const lands = (x, y, ds, du) => { const m = x.armed; if (!m || x.struck.includes(y) || y.invuln > 0 || y.dead > 0) return false; if (m === RAM && du * x.shuntDir < -.3 * W) return false; return (Math.abs(ds) / (LEN * m.reach)) ** 4 + (Math.abs(du) / (W * m.reach)) ** 4 < 1; };
+    let A = lands(a, b, ds, du), B = lands(b, a, -ds, -du); if (A && B && a.armed !== b.armed) a.armed === SPIN ? B = false : A = false;
+    for (const [x, y, d, on] of [[a, b, du, A], [b, a, -du, B]]) if (on) { const m = x.armed, counter = m === SPIN && y.armed === RAM, soft = x.isPlayer ? 1 : y.isPlayer ? [.42, .62, .8][this.level] : .34, sg = m === RAM ? x.shuntDir : Math.sign(d) || 1; x.struck.push(y); y.hitSide = -sg; if (counter) y.shuntT = 0;
+      if (!y.strike(x, m.dmg * soft * (counter ? 1.5 : 1), sg * m.push)) continue; if (!y.isPlayer) { y.awayT = .8; y.away = sg; } if (m === RAM) x.shuntT = Math.min(x.shuntT, .1); x.hitSide = sg; x.emit('slam', { who: y.name, spin: m === SPIN, counter, side: sg, c: y }); if (!y.dead) y.emit('slammed', { who: x.name, spin: m === SPIN, side: sg }); }
   }
 }

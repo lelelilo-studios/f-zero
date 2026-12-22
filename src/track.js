@@ -6,7 +6,7 @@
 
 export class Track {
   constructor(d) {
-    Object.assign(this, { name: d.name, length: d.length, n: d.n, start: d.start, gap: d.gap, tunnel: d.tunnel, corkscrew: d.corkscrew, sections: d.sections, pads: d.pads, charge: d.charge });
+    Object.assign(this, { name: d.name, length: d.length, n: d.n, start: d.start, gap: d.gap, tunnel: d.tunnel, corkscrew: d.corkscrew, sections: d.sections, pads: d.pads, charge: d.charge, loop: d.loop, tube: d.tube, sea: d.sea });
     this.step = d.length / d.n;
     this.P = Float64Array.from(d.pos); this.T = Float64Array.from(d.tan); this.U = Float64Array.from(d.up);
     this.HW = Float64Array.from(d.hw); this.CUP = Float64Array.from(d.cup); this.K = Float64Array.from(d.k);
@@ -17,6 +17,12 @@ export class Track {
   /** signed shortest distance a-b around the lap */
   delta(a, b) { const L = this.length; let d = (a - b) % L; if (d > L / 2) d -= L; if (d < -L / 2) d += L; return d; }
   inGap(s) { return s > this.gap[0] && s < this.gap[1]; }
+  /** the glass tube: past here the road has closed into a full circle, there are no rails, and u wraps round */
+  closed(s) { return s > this.tube[1] && s < this.tube[2]; }
+  /** below the waterline */
+  under(s) { return s > this.sea[0] - 90 && s < this.sea[1] + 90; }
+  /** signed way across the road from b to a: in the tube, the short way round */
+  across(a, b, s) { let d = a - b; if (this.closed(s)) { const w = this.HW[Math.floor(this.wrap(s) / this.step) % this.n] * 2; d -= Math.round(d / w) * w; } return d; }
   inTunnel(s) { return s > this.tunnel[0] && s < this.tunnel[1]; }
   sectionAt(s) { let r = this.sections[0][0]; for (const [n, a] of this.sections) if (s >= a) r = n; return r; }
 
