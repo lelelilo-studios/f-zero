@@ -170,13 +170,17 @@ export function speedProfile(L, spec) {
   for (let p = 0; p < 2; p++) for (let i = L.N - 1; i >= 0; i--) { const n = V[(i + 1) % L.N]; V[i] = Math.min(V[i], Math.sqrt(n * n + 2 * 48 * L.h)); } return L[key] = V;
 }
 
+const REFLEX = .11;
 export class Pilot {
-  constructor(craft, line, skill, seed) { this.c = craft; this.line = line; this.skill = skill; this.r = rng(seed); this.bias = (this.r() - .5) * 5; this.wander = 0; this.off = 0; this.surgeWait = 2 + this.r() * 8; this.ab = 0; }
+  constructor(craft, line, skill, seed) { this.c = craft; this.line = line; this.skill = skill; this.r = rng(seed); this.bias = (this.r() - .5) * 13; this.wander = 0; this.off = 0; this.surgeWait = 2 + this.r() * 8; this.ab = 0; }
   think(dt, race) {
     const c = this.c, t = c.track, inp = c.in, v = Math.max(20, c.speed), L = this.line;
     this.wander += (this.r() - .5) * dt * 6; this.wander *= Math.exp(-dt * .5);
     // look for traffic and pick a side
-    let want = 0; for (const o of race.craft) if (o !== c && !o.dead) { const d = t.delta(o.s, c.s), du = o.u - c.u; if (d > 2 && d < 12 + v * .22 && Math.abs(du) < 4.4) { const close = c.speed - o.speed + 6; if (close > 0) want += (du > 0 ? -1 : 1) * (4.9 - Math.abs(du)) * 1.2; } else if (Math.abs(d) < 6.5 && Math.abs(du) < 4.6) want += (du > 0 ? -1 : 1) * 1.9; }
+    let want = 0, shy = 0, jam = 0; for (const o of race.craft) if (o !== c && !o.dead) { const d = t.delta(o.s, c.s), du = o.u - c.u, side = du > 0 || (du === 0 && o.id > c.id) ? 1 : -1, room = (c.spec.half + o.spec.half) * SCALE + 1.3 - Math.abs(du);
+      { const cl = c.speed - o.speed; if (d > 3 && cl > 1 && room > 1 && d < 6.4 + cl * .42) jam = Math.max(jam, Math.min(1, cl / 12)); }        // about to climb its exhaust: lift
+      if (room > 0 && d > -7 && d < 7.5 + Math.max(0, c.speed - o.speed) * .45) shy -= side * room * (d < -5 ? .5 : 1);      // elbow room: a reflex, straight to the wheel
+      if (d > 2 && d < 12 + v * .22 && Math.abs(du) < 4.4) { const close = c.speed - o.speed + 6; if (close > 0) want += (du > 0 ? -1 : 1) * (4.9 - Math.abs(du)) * 1.2; } else if (Math.abs(d) < 6.5 && Math.abs(du) < 4.6) want += (du > 0 ? -1 : 1) * 1.9; }
     this.off += (clamp(want, -9, 9) - this.off) * (1 - Math.exp(-dt * 3));
     const la = 12 + v * lerp(.40, .33, this.skill), sa = c.s + la, f = t.surface(sa, 0, this.f || (this.f = t.newFrame())), lim = f.hw - 3.2;
     let u = L.at(sa) * lerp(.72, 1, this.skill) + this.bias * (1 - this.skill * .6) + this.wander * (1.4 - this.skill) + this.off;
@@ -186,13 +190,14 @@ export class Pilot {
     if (c.hull < c.spec.hull * .72) for (const [a, b, u0, u1] of t.charge) { const d = t.delta(a, c.s); if ((d > 0 && d < 220) || (c.s > a && c.s < b)) u = (u0 + u1) / 2; }
     const gd = t.delta(sa, t.gap[0]); if (gd > -170 && gd < 330) u = clamp(u, -6.5, 6.5);          // take the leap down the middle
     const base = L.at(sa), want2 = u - base; this.dev = (this.dev ?? want2) + clamp(want2 - (this.dev ?? want2), -11 * dt, 11 * dt); u = clamp(base + this.dev, -lim, lim);
-    const [x, z] = c.aim(sa, u, this.a ||= []), err = Math.atan2(x, Math.max(1, z)), kreq = 2 * Math.sin(err) / Math.max(6, Math.hypot(x, z)), yreq = kreq * v - Math.sin(c.slip) * .6;
+    const [x, z] = c.aim(sa, u, this.a ||= []), err = Math.atan2(x, Math.max(1, z)), kreq = 2 * Math.sin(err) / Math.max(6, Math.hypot(x, z)), yreq = kreq * v - Math.sin(c.slip) * .6 + clamp(shy, -2.2, 2.2) * REFLEX * clamp((lim - c.u * Math.sign(shy) - .3) / 2.6, 0, 1);
     const ymax = lerp(1.75, .66, Math.min(1, v / 165)) * c.spec.turn; const st = clamp(yreq / ymax, -1.4, 1.4);
     inp.steer = clamp(st, -1, 1);
     const kahead = Math.abs(L.at(c.s + v * .35, L.k)), need = kahead * v / ymax;
     if (Math.abs(st) > 1.02 || (need > .98 && Math.abs(st) > .6)) this.ab = Math.min(1, this.ab + dt * 6); else this.ab = Math.max(0, this.ab - dt * 7);
     const on = this.ab > .4 ? 1 : 0; inp.abR = on && st > 0 ? 1 : 0; inp.abL = on && st < 0 ? 1 : 0;
     const far = Math.abs(L.at(c.s + v * .9, L.k)) * v / ymax, vt = L.at(c.s + v * .12, speedProfile(L, c.spec)) * lerp(.90, 1.0, this.skill), ex = v / vt; inp.thrust = ex > 1.03 ? 0 : ex > .99 ? .5 : 1; inp.brake = ex > 1.09 ? 1 : ex > 1.04 ? .45 : 0;
+    if (jam > 0) { inp.thrust *= 1 - jam; if (jam > .8) inp.brake = Math.max(inp.brake, .35); }
     const run = t.delta(t.gap[0], c.s); if (run > 0 && run < 330) { inp.thrust = 1; inp.brake = 0; if (run < 260 && v < 186 && c.surgeT <= 0 && c.hull > 24 && c.grounded) inp.surge = true; }   // a slow craft spends a surge rather than fall short
     inp.pitch = c.grounded ? 0 : (c.airTime < .45 ? .3 : -.75);
     this.surgeWait -= dt; const reserve = c.spec.hull * lerp(.62, .34, this.skill);
