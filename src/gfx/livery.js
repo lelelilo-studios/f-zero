@@ -38,7 +38,7 @@ const PAINT = {
     p.T(BB, [1.78, 2.65], [2.4, 2.65], [2.4, 4], [1.78, 4]); p.T(AA, [.58, 1.50], [1.42, 1.62], [1.42, 1.86], [.58, 1.78]);
     p.S(AA, [-2.75, 1.2], [.95, 1.2], [.55, .60], [.30, 0], [-2.75, 0]); p.S(BB, [1.20, 1.2], [1.48, 1.2], [1.05, .60], [.82, 0], [.55, 0], [.80, .60]); p.S(BB, [2.1, 1.8], [3.9, 1.8], [3.9, 1.02], [2.6, 1.02]);
     common(p, { cuts: [[-3.3, 0, .45], [-2.35, 0, .62], [-1.62, .30, .72], [.86, .22, .85], [1.95, .18, .8], [2.7, 0, .7]], long: [[[.13, -3.3], [.30, -2.0]], [[.46, .86], [.43, 2.7]], [[.95, .3], [.92, 2.2]]], hatch: [[.52, -.55, .22, .46], [.62, 1.40, .18, .32], [1.12, 1.28, .3, .5]], px: 1.68, pw: .42, pz: [-2.6, 3.36], pcuts: [-1.55, -.35, .42, 1.95, 2.75], sy: .56, shatch: [[-.95, .72, .5, .2], [2.35, .40, .36, .2]] });
-    p.side(p.m, (g, s, Z) => { p.text(g, 'HALDEN AERO', Z(-.72), -.41, .155, { white: true, track: 4 }); p.text(g, 'KESTREL', Z(1.98), -.66, .20, { track: 8 }); p.text(g, 'RESCUE ▸', Z(-1.95), -.70, .055, { white: true, font: F2 }); p.text(g, 'HA-07 / SERIES 4', Z(2.32), -.27, .05, { font: F2, w: 600 }); p.warn(g, Z(-2.05), -.40, .15); });
+    p.side(p.m, (g, s, Z) => { p.text(g, 'HALDEN AERO', Z(-.72), -.41, .155, { white: true, track: 4 }); p.text(g, 'KESTREL', Z(1.64), -.66, .20, { track: 8 }); p.text(g, 'RESCUE ▸', Z(-1.95), -.70, .055, { white: true, font: F2 }); p.text(g, 'HA-07 / SERIES 4', Z(2.32), -.27, .05, { font: F2, w: 600 }); p.warn(g, Z(-2.05), -.40, .15); });
     small(p, [['SEVENTH TIDE', 1.68, 1.80, .105, { track: 2 }], ['NO STEP', .98, 1.86, .042], ['LIFT HERE', 1.68, 2.62, .04], ['TURBINE', .52, -.85, .04]]); p.top(p.m, g => p.warn(g, 1.68, -2.02, .15)); p.top(p.m, g => p.text(g, 'HALDEN', 0, -2.86, .135, { track: 4 }), false);
   },
   mantis(p) {
@@ -48,7 +48,7 @@ const PAINT = {
     p.T(BB, [1.9, .85], [2.7, .3], [2.7, 1.1], [1.9, 2.1]); for (let i = 0; i < 4; i++) p.T(AA, [2.02 + i * .17, -.9], [2.10 + i * .17, -.9], [2.02 + i * .17, 2.2], [1.94 + i * .17, 2.2]);
     p.T(BB, [1.1, 1.75], [2.2, 1.95], [2.2, 2.3], [1.1, 2.1]); p.S(BB, [-4.5, 1.2], [-1.6, 1.2], [-1.95, .55], [-2.1, 0], [-4.5, 0]); p.S(AA, [-1.35, 1.2], [-1.0, 1.2], [-1.35, .55], [-1.5, 0], [-1.85, 0], [-1.70, .55]); p.S(BB, [1.6, 1.8], [3.4, 1.8], [3.4, 1.25], [2.2, 1.25]);
     common(p, { cuts: [[-2.4, 0, .4], [-1.5, .30, .7], [.70, .22, .85], [1.55, 0, .75], [2.1, 0, .7]], long: [[[.12, -2.8], [.30, -1.9]], [[.45, .70], [.42, 2.1]]], hatch: [[.54, -.6, .2, .42], [1.0, .95, .28, .4]], px: 1.55, pw: .42, pz: [-4.2, 2.8], pcuts: [-3.0, -1.85, -.55, .35, 1.75, 2.35], sy: .57, shatch: [[.0, .74, .4, .18], [1.25, .38, .4, .2]] });
-    p.side(p.m, (g, s, Z) => { p.text(g, 'ORRERY WORKS', Z(-.05), -.44, .175, { track: 3 }); p.text(g, 'MANTIS', Z(1.95), -.70, .16, { track: 8 }); p.text(g, 'DANGER  INTAKE', Z(-3.2), -.46, .055, { white: true, font: F2 }); p.text(g, 'OW-23', Z(1.2), -.24, .05, { font: F2 }); });
+    p.side(p.m, (g, s, Z) => { p.text(g, 'ORRERY WORKS', Z(.10), -.36, .13, { track: 3 }); p.text(g, 'MANTIS', Z(.88), -.70, .16, { track: 8 }); p.text(g, 'DANGER  INTAKE', Z(-3.2), -.46, .055, { white: true, font: F2 }); p.text(g, 'OW-23', Z(1.2), -.24, .05, { font: F2 }); });
     small(p, [['KITTIWAKE', 1.57, -.10, .12, { track: 2 }], ['NO STEP', .92, .42, .04], ['ORRERY', 1.55, 1.60, .10, {}]]); p.top(p.m, g => p.warn(g, 1.50, -1.55, .14));
   },
   ironwood(p) {
@@ -66,12 +66,16 @@ const PAINT = {
     p.T(AA, [.60, 2.55], [1.34, 2.55], [1.34, 3.6], [.60, 3.6]); p.T(BB, [0, 1.1], [.04, 1.1], [.04, 3], [0, 3]); p.T(AA, [1.45, 2.38], [2.45, 2.66], [2.45, 2.80], [1.45, 2.52]);
     p.S(AA, [-1.2, 1.3], [-1.05, 1.3], [.9, .46], [.6, .46]); p.S(BB, [-.95, 1.3], [-.90, 1.3], [1.1, .46], [1.02, .46]); p.S(AA, [1.9, 1.8], [3.6, 1.8], [3.6, 1.30], [2.3, 1.30]); p.S(AA, [-5, .33], [-1.6, .45], [-1.6, .40], [-5, .30]);
     common(p, { cuts: [[-3.4, 0, .4], [-2.3, 0, .6], [-1.5, .28, .7], [.95, .10, .6], [2.0, .08, .6]], long: [[[.10, -3.9], [.27, -2.1]], [[.36, .95], [.30, 2.6]], [[1.40, -.2], [1.46, 2.6]], [[1.9, .7], [1.95, 2.7]]], hatch: [[.46, -.5, .16, .4], [1.62, .75, .22, .42]], px: .98, pw: .35, pz: [-1.0, 3.3], pcuts: [-.55, .75, 1.75, 2.6], sy: .74, shatch: [[.35, .86, .42, .16]] });
-    p.side(p.m, (g, s, Z) => { p.text(g, 'NOCTURNE', Z(1.35), -.80, .17, { white: true, track: 14 }); p.text(g, 'SABLE', Z(-2.2), -.40, .10, { white: true, track: 12 }); p.text(g, 'N-88', Z(2.5), -.55, .05, { white: true, font: F2 }); });
+    p.side(p.m, (g, s, Z) => { p.text(g, 'NOCTURNE', Z(1.06), -.80, .17, { white: true, track: 14 }); p.text(g, 'SABLE', Z(-2.2), -.40, .10, { white: true, track: 12 }); p.text(g, 'N-88', Z(2.5), -.55, .05, { white: true, font: F2 }); });
     small(p, [['NOCTURNE', 1.92, 1.98, .085, { white: true, track: 12 }], ['NO STEP', 1.66, .42, .04, { white: true }], ['PALLAS ICE', .98, 1.30, .07, { white: true, track: 5 }]]);
   },
 };
 export async function makeLiveries(ids) { await Promise.all([`700 40px ${F}`, `600 40px ${F2}`].map(f => document.fonts.load(f))); const o = {}; for (const id of ids) { const p = new Painter(); PAINT[id](p); o[id] = p.bake(); } return o; }
-export function digitAtlas() { const c = document.createElement('canvas'); c.width = 1280; c.height = 192; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 1280, 192); g.fillStyle = '#fff'; g.font = `700 232px ${F}`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; for (let i = 0; i < 10; i++) { g.save(); g.translate(i * 128 + 64, 178); g.scale(1.22, 1); g.fillText(i, 0, 0); g.restore(); } const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; return t; }
+export function digitAtlas() { // ten cells of 128 x 256, each numeral fitted to 104 x 214 inside its cell so that small mips never touch a neighbour
+  const c = document.createElement('canvas'); c.width = 1280; c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 1280, 256); g.fillStyle = '#fff'; g.font = `700 200px ${F}`; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; const M = [...'0123456789'].map(d => g.measureText(d)), W = Math.max(...M.map(m => m.actualBoundingBoxRight + m.actualBoundingBoxLeft)), H = Math.max(...M.map(m => m.actualBoundingBoxAscent + m.actualBoundingBoxDescent)), lo = Math.max(...M.map(m => m.actualBoundingBoxDescent));
+  M.forEach((m, i) => { const w = m.actualBoundingBoxRight + m.actualBoundingBoxLeft; g.save(); g.translate(i * 128 + 64, 235); g.scale(104 / W, 214 / H); g.fillText(i, m.actualBoundingBoxLeft - w / 2, -lo); g.restore(); });
+  const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; return t;
+}
 
 // base, A, B (linear), metalness of the base coat, numeral tone
 const h = (s, k = 1) => new THREE.Color(s).multiplyScalar(k);

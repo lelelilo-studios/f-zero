@@ -59,17 +59,20 @@ export class Ocean {
     this.uni = { D0: { value: null }, D1: { value: null }, D2: { value: null }, G0: { value: null }, G1: { value: null }, G2: { value: null }, tRefl: { value: null }, uReflM: { value: new THREE.Matrix4() }, uReflOn: { value: 0 }, tShore: { value: null }, uShoreR: { value: new THREE.Vector4(0, 0, 1, 0) }, uCentre: { value: new THREE.Vector2() }, tDbg: { value: 0 } };
     this.maps.forEach((m, i) => { this.uni['D' + i].value = m.textures[0]; this.uni['G' + i].value = m.textures[1]; });
     const B = BANDS.map(x => (1 / x).toFixed(8));
+    // the chop is looked up through a slow warp, so crests bend and no two reaches of water face quite the same way
+    const WARP = 'vec2 bend(vec2 x){vec2 q=x*.0185;return x+(vec2(vnoise(q+3.1),vnoise(q+41.7))-.5)*17.+(vec2(vnoise(q*2.7+11.3),vnoise(q*2.7+67.9))-.5)*4.6;}';
     this.mat = material({
       uniforms: this.uni, side: THREE.DoubleSide,
-      vs: `uniform sampler2D D0,D1;uniform vec2 uCentre;out vec3 vW;out vec2 vX;out float vH;
-      void main(){vec2 x=position.xz+uCentre;float d=length(vec3(x.x-uCam.x,uCam.y,x.y-uCam.z));float f=smoothstep(900.,250.,d);vec3 D=vec3(0);if(f>0.){D+=textureLod(D0,x*${B[0]},clamp(log2(d*.012),0.,6.)).xyz;D+=textureLod(D1,x*${B[1]},clamp(log2(d*.05),0.,7.)).xyz*smoothstep(260.,60.,d);}
+      vs: `uniform sampler2D D0,D1;uniform vec2 uCentre;out vec3 vW;out vec2 vX;out float vH;${WARP}
+      void main(){vec2 x=position.xz+uCentre;float d=length(vec3(x.x-uCam.x,uCam.y,x.y-uCam.z));float f=smoothstep(900.,250.,d);vec3 D=vec3(0);if(f>0.){D+=textureLod(D0,x*${B[0]},clamp(log2(d*.012),0.,6.)).xyz;D+=textureLod(D1,bend(x)*${B[1]},clamp(log2(d*.05),0.,7.)).xyz*smoothstep(260.,60.,d);}
       vec3 w=vec3(x.x,0,x.y)+D*f;vX=x;vH=D.y*f;vW=w;gl_Position=projectionMatrix*viewMatrix*vec4(w,1);}`,
-      fs: `in vec3 vW;in vec2 vX;in float vH;uniform sampler2D G0,G1,G2,tRefl,tShore;uniform mat4 uReflM;uniform float uReflOn;uniform vec4 uShoreR;
+      fs: `in vec3 vW;in vec2 vX;in float vH;uniform sampler2D G0,G1,G2,tRefl,tShore;uniform mat4 uReflM;uniform float uReflOn;uniform vec4 uShoreR;${WARP}
       void main(){vec3 V=uCam-vW;float dist=length(V);V/=dist;
       // wind lanes: glassy slicks and ruffled patches break up any repetition
       vec2 wx=mat2(.78,-.62,.62,.78)*vX;float lane=fbm(wx*vec2(.0021,.0065)+uTime*.004),lane2=fbm(vX*.011+5.-uTime*.01);float ruf=mix(.22,1.3,smoothstep(.34,.66,lane*.72+lane2*.28));
-      vec4 g0=texture(G0,vX*${B[0]}),g1=texture(G1,vX*${B[1]}),g2=texture(G2,(mat2(.8,.6,-.6,.8)*vX)*${B[2]});g2.xy=mat2(.8,-.6,.6,.8)*g2.xy;
-      vec2 s=g0.xy+g1.xy*mix(.75,1.1,ruf)+g2.xy*ruf;float var=max(0.,g0.z-dot(g0.xy,g0.xy))+max(0.,g1.z-dot(g1.xy,g1.xy))*ruf+max(0.,g2.z-dot(g2.xy,g2.xy))*ruf*ruf;
+      vec2 bx=bend(vX);float grp=mix(.55,1.42,smoothstep(.2,.8,vnoise(wx*vec2(.030,.052)-uTime*.02)*.62+vnoise(wx*.011+8.)*.38)); // waves travel in groups
+      vec4 g0=texture(G0,vX*${B[0]}),g1=texture(G1,bx*${B[1]}),g2=texture(G2,(mat2(.8,.6,-.6,.8)*bx)*${B[2]});g2.xy=mat2(.8,-.6,.6,.8)*g2.xy;
+      float gm=mix(.75,1.1,ruf)*grp;vec2 s=g0.xy+g1.xy*gm+g2.xy*ruf;float var=max(0.,g0.z-dot(g0.xy,g0.xy))+max(0.,g1.z-dot(g1.xy,g1.xy))*gm*gm+max(0.,g2.z-dot(g2.xy,g2.xy))*ruf*ruf;
       vec4 sh=vec4(1,0,0,0);vec2 su=(vX-uShoreR.xy)*uShoreR.z;if(uShoreR.w>.5&&su.x>0.&&su.x<1.&&su.y>0.&&su.y<1.)sh=texture(tShore,su);float shore=sh.r*64.;
       vec3 N=normalize(vec3(-s.x,1.,-s.y));float a2=var+.0011+ruf*.0016;a2+=min(.02,dist*1.2e-6);float a=sqrt(a2);
       float nv=max(dot(N,V),.012);float F=.02+.98*pow(1.-nv,5.*exp(-2.69*a))/(1.+22.7*pow(a,1.5));F=min(F,.93);

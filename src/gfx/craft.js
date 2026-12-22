@@ -25,9 +25,11 @@ function craftMaterial(spec, hinge, liv, digits, pal, num) {
     vmain: `int part=int(color.g*255.+.5);vMat=int(color.r*255.+.5);vP=pos;vPN=nor;
       if(part>0){float a=-(part==1?uFlap.x:uFlap.y)*.95;vec2 q=pos.yz-vec2(${f1(hinge[0])},${f1(hinge[1])});float cs=cos(a),sn=sin(a);pos.yz=vec2(q.x*cs-q.y*sn,q.x*sn+q.y*cs)+vec2(${f1(hinge[0])},${f1(hinge[1])});nor.yz=vec2(nor.y*cs-nor.z*sn,nor.y*sn+nor.z*cs);w=M*vec4(pos,1);vN=normalize(mat3(M)*nor);}`,
     decl: `in vec3 vP,vPN;flat in int vMat;uniform sampler2D tLiv,tDig;uniform vec3 uBase,uA,uB,uNumC,uFlame,uCenter,uEye;uniform float uPM,uThr,uHeat,uDmg,uSkyV,uWarm,uFlash,uNear;uniform vec2 uDigit;uniform mat3 uRot;uniform vec4 uNz[4];
-      float dig(vec2 q){ // q in 0..1 box
-        if(q.x<0.||q.x>1.||q.y<0.||q.y>1.)return 0.;float d;vec2 c;if(uDigit.x<0.){d=uDigit.y;c=vec2((q.x-.25)*2.,q.y);if(c.x<0.||c.x>1.)return 0.;}else{float k=step(.5,q.x);d=k>0.?uDigit.y:uDigit.x;c=vec2(fract(q.x*2.),q.y);}
-        return textureGrad(tDig,vec2((d+clamp(c.x,.02,.98))/10.,c.y),dFdx(q)*vec2(.2,1.),dFdy(q)*vec2(.2,1.)).r;}
+      float lm(vec3 c){return dot(c,vec3(.3,.6,.1));}
+      float dig(vec2 q,vec2 ga,vec2 gb){ // q in 0..1 box; the mip level is worked out here, because the cell jumps between digits and at the box edge
+        float in1=step(0.,q.x)*step(q.x,1.)*step(0.,q.y)*step(q.y,1.),two=step(0.,uDigit.x),k=step(.5,q.x),x=mix((q.x-.25)*2.,q.x*2.-k,two),d=mix(uDigit.y,mix(uDigit.x,uDigit.y,k),two);in1*=step(0.,x)*step(x,1.);
+        vec2 a=ga*vec2(238.,241.),b=gb*vec2(238.,241.);float A=dot(a,a),B=dot(b,b),l=.5*log2(max(mix(min(A,B),max(A,B),.35),1e-6));
+        return in1*textureLod(tDig,vec2((d+mix(.035,.965,clamp(x,0.,1.)))/10.,mix(.03,.97,clamp(q.y,0.,1.))),max(0.,l-.3)).r;}
       vec3 heat(float t){return mix(mix(mix(vec3(.50,.48,.45),vec3(.52,.38,.20),smoothstep(.0,.35,t)),vec3(.34,.20,.34),smoothstep(.35,.62,t)),vec3(.16,.24,.38),smoothstep(.62,1.,t));}`,
     hook: HOOK,
     surf: `vec3 p=vP,n=normalize(vPN);float ao=vC.b,cv=vC.a,d=length(uCam-vW);if(uNear>.5&&d<9.){float ig=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));if(ig>smoothstep(3.4,8.6,d)*1.02)discard;}s.ao=ao;s.sky=uSkyV;s.mask=1.;float grime=fbm(p.xz*2.3+p.y*3.),fine=vnoise(p.xz*31.+p.y*17.);if(uRing.x>.002){float rx=abs(fract((uRing.y+dot(vW-uDP,uDT))/24.+.5)-.5)*24.;s.extra=vec3(1.,.80,.56)*uRing.x*.62*(.10+.90*sq(sat(dot(s.N,uDN)*.5+.5)))*(.22+1.2/(1.+rx*rx*.07))*ao;}else s.extra=vec3(0);
@@ -35,8 +37,10 @@ function craftMaterial(spec, hinge, liv, digits, pal, num) {
     if(vMat==0){ // paint
       vec3 an=abs(n);bool top=an.y>an.x*.72;float sd=n.x<0.?1.:0.;vec2 uv=top?vec2((p.x+${f1(LX)}),p.z+${f1(LZ)}):vec2(${f1(LX * 2)}+sd*1.8+clamp(p.y,.01,1.79),p.z+${f1(LZ)});uv*=${f1(LS / LV)};
       vec2 g0=vec2(p.x,p.z),g1=vec2(p.y,p.z);vec2 dx=(top?dFdx(g0):dFdx(g1))*${f1(LS / LV)},dy=(top?dFdy(g0):dFdy(g1))*${f1(LS / LV)};vec4 L=textureGrad(tLiv,uv,dx,dy);
-      vec3 c=mix(mix(uBase,uA,L.r),uB,L.g);float dk=sat(1.-L.b*2.),wt=sat(L.b*2.-1.008);c=mix(c,vec3(.02,.022,.026),dk*.95);c=mix(c,vec3(.82,.81,.78),wt*.95);
-      vec2 q=top?(p.xz-vec2(${f1(nt[0])},${f1(nt[1])}))/vec2(${f1(nt[2])},${f1(nt[3])})+.5:(vec2(n.x<0.?p.z:-p.z,-p.y)-vec2(n.x<0.?${f1(ns[0])}:${f1(-ns[0])},${f1(-ns[1])}))/vec2(${f1(ns[2])},${f1(ns[3])})+.5;if(n.y>-.2)c=mix(c,uNumC,dig(q));
+      vec3 c=mix(mix(uBase,uA,L.r),uB,L.g);float dk=sat(1.-L.b*2.),wt=sat(L.b*2.-1.008);float pl=lm(c);const vec3 iD=vec3(.02,.022,.026),iL=vec3(.82,.81,.78);c=mix(c,pl<.115?iL*.86:iD,dk*.95);c=mix(c,pl>.30?iD:iL,wt*.95); // lettering takes whichever ink the paint under it can carry
+      vec2 q=top?(p.xz-vec2(${f1(nt[0])},${f1(nt[1])}))/vec2(${f1(nt[2])},${f1(nt[3])})+.5:(vec2(n.x<0.?p.z:-p.z,-p.y)-vec2(n.x<0.?${f1(ns[0])}:${f1(-ns[0])},${f1(-ns[1])}))/vec2(${f1(ns[2])},${f1(ns[3])})+.5;
+      vec2 nm=top?vec2(${f1(nt[2])},${f1(nt[3])}):vec2(${f1(ns[2])},${f1(ns[3])});float sg=n.x<0.?1.:-1.;vec2 ga=(top?dFdx(g0):vec2(sg*dFdx(p.z),-dFdx(p.y)))/nm,gb=(top?dFdy(g0):vec2(sg*dFdy(p.z),-dFdy(p.y)))/nm;
+      if(top?n.y>0.:n.y>-.86)c=mix(c,distance(c,uNumC)<.16?uBase:uNumC,dig(q,ga,gb));
       if(n.y<-.55)c=mix(c,vec3(.05),.7);
       s.metal=uPM*(1.-max(dk,wt));s.rough=mix(.42,.34,s.metal);s.coat=1.;s.coatRough=.045+.09*smoothstep(.45,.8,grime);
       if(uPM>.0||true){float fk=hash12(floor(vP.xz*260.+vP.y*180.));c*=1.+(fk-.5)*.18*exp(-d*.12)*(.4+uPM);}

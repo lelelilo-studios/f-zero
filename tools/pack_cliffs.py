@@ -36,6 +36,13 @@ def load(nm):                                                        # drop crum
         for c in 'vnc': d[c+l] = d[c+l][u]
         v, f = d['v'+l]-d['v'+l].mean(0), d['f'+l]; vol = np.einsum('ij,ij->', v[f[:, 0]], np.cross(v[f[:, 1]], v[f[:, 2]]))/6
         if vol < 0: d['f'+l] = f[:, ::-1]                             # faces must wind outwards, or the game shows the inside of the rock
+    if not nm.startswith('isle'):                                    # a summit stub a few vertices wide reads as a chimney pot against the sky: press it into the crown
+        v = d['v0'] = d['v0'].copy(); t = cKDTree(v[:, [0, 2]]); hi = np.nonzero(v[:, 1] > v[:, 1].max()-12)[0]; lim = {}
+        for i in hi:
+            q = np.array(t.query_ball_point(v[i, [0, 2]], 8.)); r = q[np.hypot(*(v[q][:, [0, 2]]-v[i, [0, 2]]).T) > 4.]
+            if len(r) and v[i, 1] > v[r, 1].max()+.8: lim[i] = v[r, 1].max()+.2
+        for i, y in lim.items(): v[i, 1] = y
+        if lim: print(nm, 'stub vertices pressed down', len(lim), 'top now', v[:, 1].max().round(1))
     return d
 near = []; isles = []; shore_v = []
 tn = P[int(T['tunnel'][0]/T['length']*len(P))-4:int(T['tunnel'][1]/T['length']*len(P))+4] if 'tunnel' in T else P[:0]; dark = cKDTree(tn)
