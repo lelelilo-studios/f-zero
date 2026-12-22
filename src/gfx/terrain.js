@@ -11,7 +11,7 @@ export function rockMaterial(tex, far = false) {
     vec3 tri(sampler2D t,vec3 p,vec3 w){vec3 dx=dFdx(p),dy=dFdy(p),c=vec3(0);if(w.x>0.)c+=textureGrad(t,p.zy,dx.zy,dy.zy).rgb*w.x;if(w.y>0.)c+=textureGrad(t,p.xz,dx.xz,dy.xz).rgb*w.y;if(w.z>0.)c+=textureGrad(t,p.xy,dx.xy,dy.xy).rgb*w.z;return c;}
     vec3 triN(sampler2D t,vec3 p,vec3 w,vec3 N,float k){vec3 dx=dFdx(p),dy=dFdy(p),o=N;if(w.x>0.){vec2 a=textureGrad(t,p.zy,dx.zy,dy.zy).xy*2.-1.;o+=vec3(0,a.y,a.x)*w.x*k;}if(w.y>0.){vec2 b=textureGrad(t,p.xz,dx.xz,dy.xz).xy*2.-1.;o+=vec3(b.x,0,b.y)*w.y*k;}if(w.z>0.){vec2 c=textureGrad(t,p.xy,dx.xy,dy.xy).xy*2.-1.;o+=vec3(c.x,c.y,0)*w.z*k;}return normalize(o);}
     float n3(vec3 p,vec3 w){float c=0.;if(w.x>0.)c+=vnoise(p.zy)*w.x;if(w.y>0.)c+=vnoise(p.xz)*w.y;if(w.z>0.)c+=vnoise(p.xy)*w.z;return c;}`,
-    surf: `vec3 N=s.N,w=pow(abs(N),vec3(5.));w=max(w/(w.x+w.y+w.z)-.03,0.);w/=w.x+w.y+w.z;vec3 P=vW;float d=length(uCam-P);float ao=vC.r,veg=vC.g,rust=vC.b,over=vC.a;
+    surf: `if(uCam.y<-1.&&vW.y<.4)discard;/* from under water the foot of a rock belongs to the sea floor's own mesh */vec3 N=s.N,w=pow(abs(N),vec3(5.));w=max(w/(w.x+w.y+w.z)-.03,0.);w/=w.x+w.y+w.z;vec3 P=vW;float d=length(uCam-P);float ao=vC.r,veg=vC.g,rust=vC.b,over=vC.a;
     // vertical stretch follows the way limestone weathers
     vec3 q=P*vec3(.058,.052,.058);vec3 r1=tri(tR,q,w);
     #ifdef FAR

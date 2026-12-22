@@ -31,6 +31,7 @@ There is no build step. It needs a browser with WebGL2 and a real graphics card.
 - **They hit back.** A rival's flank glows red just before it rams, and that edge of the screen with it. Lift, dodge or spin.
 - **Use the whole tube.** The road under the sea goes all the way round: two pads and a charging strip are up on the walls, and another pad is on the ceiling.
 - **Tuck in.** Drafting is faster and mends the hull.
+- **Mind the one behind.** The field races as a pack around you. The arrow at the bottom of the screen shows who is closing in, on which side and by how much. Win easily and the results screen offers a harder field.
 
 ## How it is put together
 
@@ -40,7 +41,7 @@ There is no build step. It needs a browser with WebGL2 and a real graphics card.
 | `src/track.js` | Track space: distance along, distance across, height |
 | `src/game.js`, `src/ui.js`, `src/stage.js` | States, menus and HUD, and the link between simulation and picture |
 | `src/audio.js` | Engines, wind, impacts and rivals synthesised live; two recorded music loops |
-| `src/gfx/` | Renderer: ocean, sky, rock, plants, track, craft, structures, effects, post |
+| `src/gfx/` | Renderer: ocean, sea floor and sandbanks, waterfalls, sky, rock, plants, villages and boats, track, craft, effects, post |
 | `tools/` | Everything that made the assets, plus test drivers |
 
 `tools/keybot.mjs` flies with on/off keys, reaction delay and a wobbly line to judge difficulty. `tools/play.cjs` drives the real page with real key events. `?dev` in the address loads a harness for stills.

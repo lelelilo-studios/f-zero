@@ -89,7 +89,7 @@ function deckMaterial(track) {
     hook: `vec3 gT,gR,gN;float gHW,gK,gS,gIn;vec3 gWall;
     // the barriers and their light lines, reflected analytically in the deck
     vec3 deckRefl(vec3 R,vec3 P,float r,vec3 c){float lat=dot(R,gR),up=max(dot(R,gN),.0005),sd=lat<0.?-1.:1.;
-      if(gIn>.01){float rn=max(dot(R,gN),.01),q2=max(rn*rn+lat*lat,1e-4),tt=min(34.*rn/q2,420.),s1=gS+tt*dot(R,gT)-uTube.x-36.,w=.35+r*r*tt*.5+tt*.004,a=abs(mod(s1+48.,96.)-48.),b=abs(mod(s1+12.,24.)-12.);vec3 sea=P.y<-2.?seaGlow(R)*1.5:c;sea+=vec3(.74,.96,1.)*exp(-sq(a/w))*2.6/(w+.25)+vec3(.55,.75,.85)*exp(-sq(b/w))*.10/(w+.3);c=mix(c,sea,gIn);}float t=(sd*gHW-vS.y)/(abs(lat)<1e-3?sd*1e-3:lat);if(t<0.||t>90.)return c;float h=t*up,w=r*r*t*.55+.03;
+      if(gIn>.01){vec3 R0=R;R=normalize(mix(reflect(normalize(P-uCam),gN),R,.12));lat=dot(R,gR);r=max(r,.24);float rn=max(dot(R,gN),.01),q2=max(rn*rn+lat*lat,1e-4),tt=min(34.*rn/q2,420.),s1=gS+tt*dot(R,gT)-uTube.x-36.,w=.35+r*r*tt*.5+tt*.004,a=abs(mod(s1+48.,96.)-48.),b=abs(mod(s1+12.,24.)-12.);vec3 sea=P.y<-2.?seaGlow(R)*1.5:c;sea+=vec3(.74,.96,1.)*exp(-sq(a/w))*2.6/(w+.25)+vec3(.55,.75,.85)*exp(-sq(b/w))*.10/(w+.3);c=mix(c,sea,gIn);R=R0;lat=dot(R,gR);}float t=(sd*gHW-vS.y)/(abs(lat)<1e-3?sd*1e-3:lat);if(t<0.||t>90.)return c;float h=t*up,w=r*r*t*.55+.03;
       float in1=smoothstep(1.15+w,1.15-w,h);vec3 wall=gWall*(.55+.45*smoothstep(0.,.9,h));c=mix(c,wall,in1);float g=exp(-sq((h-.80)/(w+.05)))*.05/(w+.05);vec3 L=sd<0.?vec3(.10,.72,1.):vec3(1.,.42,.08);return c+L*g*7.*exp(-t*.03);}
     #define REFLECT_HOOK(R,P,r,c) deckRefl(R,P,r,c)\n`,
     surf: `vec3 T=normalize(vT),N=s.N,Rt=normalize(cross(T,N));float S=vS.x,u=vS.y;vec4 tr=textureLod(tTrack,vec2(S/uLen,.5),0.);float hw=tr.a,k=tr.g*.01,ln=tr.r;s.sky=tr.b;
@@ -114,7 +114,7 @@ function deckMaterial(track) {
     float scuff=smoothstep(.66,.80,fbm(vec2(u*1.7,S*.021)+9.))*smoothstep(.1,.6,abs(k)*160.);alb*=1.-.35*scuff;
     // salt spray
     float low=smoothstep(34.,18.,vW.y);float wet=smoothstep(.52,.86,fbm(vec2(u*.16,S*.013)+3.)*.72+.28*fbm(vec2(u*.9,S*.10)+7.)+.10*low)*(.16+.66*low)*(1.-.6*rl);wet=max(wet,(.50+.16*fbm(vec2(u*.05,S*.010)+11.))*smoothstep(-1.,-9.,vW.y));
-    {float w0=vnoise(vec2(u*.45,S*.05))*.5+vnoise(vec2(u*1.3,S*.22)+5.)*.5,k=max(smoothstep(34.,2.,uSea.x-S+6.*w0)*step(S,uSea.x+90.),smoothstep(210.,10.,S-uSea.y)*step(uSea.y-90.,S));wet=max(wet,k*(.55+.5*smoothstep(.25,.6,w0)));}/* the sea has just been over it, or is about to be */
+    {float w0=vnoise(vec2(u*.45,S*.05))*.5+vnoise(vec2(u*1.3,S*.22)+5.)*.5,k=max(smoothstep(34.,2.,uSea.x-S+6.*w0)*smoothstep(uSea.x+45.,uSea.x+5.,S),smoothstep(210.,10.,S-uSea.y)*step(uSea.y-90.,S));wet=max(wet,k*(.55+.5*smoothstep(.25,.6,w0)));}/* the sea has just been over it, or is about to be */
     s.metal=0.;float paint=0.;vec3 pc=vec3(.80);
     // paint: edge line, corner kerb blocks, centre ticks
     float e=hw-abs(u);paint=max(paint,bar(e,1.35,.11));

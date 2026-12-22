@@ -99,7 +99,7 @@ export class Pipeline {
       vec3 eotf(vec3 v){const mat3 M=mat3(1.19687900512017,-.0528968517574562,-.0529716355144438,-.0980208811401368,1.15190312990417,-.0980434501171241,-.0990297440797205,-.0989611768448433,1.15107367264116);return M*v;}
       void main(){vec2 q=vUv-.5;float r2=dot(q,q);vec2 ca=q*r2*uCA*.0030,U=vUv;float mist=0.;
       // water on the lens: for an instant a running sheet, then a few beads that shrink away; nothing streams at the eye
-      if(uWet.x>.002){float k=uWet.x,t=uWet.y;vec2 as=vec2(uPx.y/uPx.x,1.),p=q*as;float sh=exp(-t*13.),l=length(p);vec2 w=vec2(p.x*4.5,p.y*2.2+t*5.);float n1=vn(w+vec2(vn(w*1.7)*.9,0.)),n2=vn(w*vec2(2.1,1.6)+vec2(7.,t*3.));U+=vec2(n1-.5,(n2-.5)*.6)*.055*sh;mist=sh*(.34+.22*n1);
+      if(uWet.x>.002){float k=uWet.x,t=uWet.y;vec2 as=vec2(uPx.y/uPx.x,1.),p=q*as;float sh=exp(-t*17.),l=length(p);vec2 w=vec2(p.x*4.5,p.y*2.2+t*5.);float n1=vn(w+vec2(vn(w*1.7)*.9,0.)),n2=vn(w*vec2(2.1,1.6)+vec2(7.,t*3.));U+=vec2(n1-.5,(n2-.5)*.6)*.055*sh;mist=exp(-t*24.)*k*(.10+.75*smoothstep(.42,.85,n1*.6+n2*.4));
         for(int L=0;L<2;L++){float g=L==0?7.:13.;vec2 z=(p+vec2(0.,t*.035))*g+float(L)*31.,id=floor(z),f=z-id;float r1=h(id+3.7),r2=h(id+17.1),r3=h(id+41.9);vec2 cn=vec2(.28+.44*r1,.28+.44*r2),d=(f-cn)*vec2(1.,.82);float rr=(.05+.20*r3*r3*r3)*smoothstep(0.,.5,k*1.2-r1*.75)*smoothstep(.10,.34,l)*step(.35,r2);if(rr>.01){float m=smoothstep(rr,rr*.55,length(d));U-=d/g/as*m*1.5;mist+=m*(smoothstep(-.2*rr,rr,d.y)*.05);}}}
       vec3 c;c.r=textureLod(tC,U+ca,0.).r;c.g=textureLod(tC,U,0.).g;c.b=textureLod(tC,U-ca,0.).b;vec3 b=textureLod(tB,vUv,0.).rgb;
       c=max(mix(c,b,uGr.z),0.);
