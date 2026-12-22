@@ -68,9 +68,11 @@ function deckMaterial(track) {
     vec3 nm=texture(tAsphN,q).xyz*2.-1.;float rg=texture(tAsphR,q).r;
     float mac=fbm(vec2(u*.23,S*.035)),mac2=fbm(vec2(u*.9,S*.11)+20.);
     vec3 alb=ag*vec3(1.02,1.02,1.05)*(.60+.62*mac);float rough=mix(.44,.66,rg)+(.5-mac2)*.12;
-    float groove=mix(.5+.5*sin(S*41.),.5,smoothstep(.08,.35,fwidth(S)*6.5));alb*=.93+.12*groove;float seam=bar(rep(S,24.),0.,.05),lane=abs(abs(u)-hw*.42);
+    float groove=mix(.5+.5*sin(S*41.),.5,smoothstep(.08,.35,fwidth(S)*6.5));alb*=.93+.12*groove;float fS=fwidth(S)+uPace*.35*smoothstep(60.,6.,d),jt=rep(S,16.),seam=smoothstep(.06+fS*.5,.05-min(fS*.5,.045),abs(jt))*min(1.,.12/max(fS,.12)),lane=abs(abs(u)-hw*.42);
     // slab-to-slab tone shift
-    float slab=hash12(vec2(floor(S/24.+.5),floor((u+hw*.42)/(hw*.84)+10.)));alb*=.80+.40*slab;rough+=(slab-.5)*.10;
+    float slab=hash12(vec2(floor(S/16.+.5),floor((u+hw*.42)/(hw*.84)+10.)));alb*=1.22+.44*slab;rough+=(slab-.5)*.10;
+    // the deck is laid in 16 m pours, light and dark by turns, with a dressed strip at each joint: this is what the eye counts at speed
+    {float w=max(fS*.5,.04),par=smoothstep(-w,w,abs(rep(S+8.,32.))-8.);alb*=mix(.74,1.26,par);rough+=(par-.5)*-.07;float dr=smoothstep(.34+fS*.5,.30-min(fS*.5,.29),abs(jt))*min(1.,.64/max(fS,.64));alb=mix(alb,vec3(.30,.30,.29)*(.8+.4*mac),dr*.85*(1.-smoothstep(3.,8.,fS)));}
     // relaid patches with tar-sealed edges, sealed cracks wandering across the slabs
     {vec2 pc0=vec2(S/9.,(u+40.)/3.6),pi=floor(pc0),pf=fract(pc0);float ph=hash12(pi+3.1);if(ph>.91){vec2 b=vec2(.5)-abs(pf-.5);float ed=min(b.x*9.,b.y*3.6)-.12;float in0=smoothstep(0.,.05+px,ed);alb*=mix(1.,.62+.62*hash12(pi+9.),in0);rough+=in0*(hash12(pi+5.)-.4)*.22;alb*=1.-.34*smoothstep(.07+px,.02,abs(ed))*min(1.,.09/px);}
     float wob=vnoise(vec2(u*.22,floor(S/48.)*7.))*9.+vnoise(vec2(u*1.3,floor(S/48.)))*1.1,ck=abs(mod(S,48.)-19.5-wob);float pS=fwidth(S);float cr=smoothstep(.075+pS*.8,.03,ck)*min(1.,.11/max(pS,.001))*step(.35,hash12(vec2(floor(S/48.),4.)));alb*=1.-.62*cr;}
@@ -101,12 +103,12 @@ function deckMaterial(track) {
     alb*=mix(vec3(.86,1.,1.20),vec3(1),paint);wet*=1.-paint*.25;alb*=1.-.45*wet;rough=mix(rough,.13,wet);
     vec3 Nn=normalize(N+(Rt*nm.x+T*nm.y)*.55*(1.-wet*.92)*(1.-rail)*(1.-.5*paint)*exp(-d*.02));s.N=Nn;
     // contact occlusion under each craft; thruster light on the deck
-    float occ=1.;vec3 gl=vec3(0);for(int i=0;i<8;i++){vec3 b=vW-uBlob[i].xyz;float r2=dot(b,b);if(r2<400.){float ax=dot(b,T),ay=dot(b,Rt);occ*=1.-.86*uBlob[i].w*exp(-sq(ax/2.15)-sq(ay/1.25));float bx=ax+3.4;gl+=mix(uGlow[i].rgb,vec3(dot(uGlow[i].rgb,vec3(.33))),.25)*uGlow[i].a*.62/(1.+bx*bx*(bx>0.?1.5:.22)+ay*ay*1.9);}}
-    float wallAO=1.-.45*exp(-max(e,0.)*1.1);s.ao=occ*wallAO;s.extra=gl;
+    float occ=1.;vec3 gl=vec3(0);for(int i=0;i<8;i++){vec3 b=vW-uBlob[i].xyz;float r2=dot(b,b);if(r2<400.){float ax=dot(b,T),ay=dot(b,Rt);occ*=1.-.86*uBlob[i].w*exp(-sq(sq(ax/3.15))-sq(sq(ay/1.85)));float bx=ax+3.4;gl+=mix(uGlow[i].rgb,vec3(dot(uGlow[i].rgb,vec3(.33))),.25)*uGlow[i].a*.62/(1.+bx*bx*(bx>0.?1.5:.22)+ay*ay*1.9);}}
+    alb*=mix(.45,1.,occ);float wallAO=1.-.45*exp(-max(e,0.)*1.1);s.ao=occ*wallAO;s.extra=gl;
     // light spilled by the barrier lines and tunnel rings
     s.extra+=(vec3(1.,.42,.08)*step(0.,u)+vec3(.10,.72,1.)*step(u,0.))*.30/(1.+e*e*1.6);
     if(S>uTunnel.x-60.&&S<uTunnel.y+60.){float in1=smoothstep(uTunnel.x-10.,uTunnel.x+40.,S)*smoothstep(uTunnel.y+10.,uTunnel.y-40.,S);float x=rep(S-uTunnel.x,24.);s.extra+=vec3(1.,.80,.56)*in1*1.15/(1.+x*x*.05);}
-    s.albedo=alb;s.rough=clamp(rough,.06,1.);s.emissive=em;gT=T;gR=Rt;gN=N;gHW=hw;gK=k;gWall=vec3(.42,.43,.45)*(irradiance(-Rt*sign(u))*s.sky*.8+.02)+vec3(.02);`,
+    s.albedo=alb;s.rough=clamp(rough,.06,1.);s.emissive=em*mix(.3,1.,occ);gT=T;gR=Rt;gN=N;gHW=hw;gK=k;gWall=vec3(.42,.43,.45)*(irradiance(-Rt*sign(u))*s.sky*.8+.02)+vec3(.02);`,
   });
 }
 function shellMaterial(track) {

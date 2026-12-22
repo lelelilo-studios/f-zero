@@ -5,18 +5,21 @@ import { SCALE } from './ships.js';
 const V = () => new THREE.Vector3(), lerp = (a, b, t) => a + (b - a) * t, damp = (r, dt) => 1 - Math.exp(-r * dt), RAD = Math.PI / 360;
 const HORIZON = .24, SEAT = .40, HOVER = .74;                          // on a level road: horizon this far above, craft this far below mid-frame (in half-heights)
 export class ChaseCam {
-  constructor(track) { this.track = track; this.f = track.newFrame(); this.up = V().set(0, 1, 0); this.dir = V(); this.dUp = V(); this.dDir = V(); this.pos = V(); this.look = V(); this.fov = 74; this.mode = 0; this.size = 6; this.psi = 0; this.air = 0; this.shake = 0; this.t = 0; this.boost = 0; this.lat = 0; this.s0 = 0; this.reset = true; }
+  constructor(track) { this.track = track; this.f = track.newFrame(); this.up = V().set(0, 1, 0); this.dir = V(); this.dUp = V(); this.dDir = V(); this.pos = V(); this.look = V(); this.fov = 74; this.mode = 0; this.size = 6; this.psi = 0; this.air = 0; this.shake = 0; this.t = 0; this.boost = 0; this.lat = 0; this.s0 = 0; this.sl = 0; this.slV = 0; this.jolt = 0; this.h0 = 0; this.reset = true; }
   update(cam, c, vis, dt, back = false) {
     this.t += dt; const P = vis.pos, F = vis.fwd, sp = Math.min(1.45, c.speed / 168), k = this.reset ? 1 : 0, f = this.track.ride(vis.s, vis.u, this.f), T = V().set(...f.t), R = V().set(...f.r), N = V().set(...f.u);
     // ---- where to look: mostly along the nose, but in a slide along the way it is really going, so the hull swings across the frame
-    const ds = this.track.delta(vis.s, this.s0); this.s0 = vis.s; if (Math.abs(ds) < 40) this.psi += f.k * ds; const want = vis.head + vis.slip * (.30 + .34 * Math.min(1, Math.abs(vis.slip) / .3));
+    const ds = this.track.delta(vis.s, this.s0); this.s0 = vis.s; if (Math.abs(ds) < 40) this.psi += f.k * ds;
+    { const w = 7, x = this.sl - vis.slip, q = this.slV + w * x, g = k ? 0 : Math.exp(-w * dt); this.sl = vis.slip + (x + q * dt) * g; this.slV = k ? 0 : (this.slV - q * w * dt) * g; }      // let go of a slide and the view swings back on its own time, with no lurch
+    const want = vis.head + this.sl * (.30 + .34 * Math.min(1, Math.abs(this.sl) / .3));
     let e = want - this.psi; e -= Math.round(e / 6.28318531) * 6.28318531; this.psi += e * (k || damp(17, dt)); const road = V().copy(T).multiplyScalar(Math.cos(this.psi)).addScaledVector(R, Math.sin(this.psi));
     if (vis.grounded || k) { this.dUp.multiplyScalar(k ? 0 : Math.exp(-7 * dt)); this.dDir.multiplyScalar(k ? 0 : Math.exp(-7 * dt)); this.up.copy(N).add(this.dUp).normalize(); this.dir.copy(road).add(this.dDir); }
     else { this.up.lerp(vis.up, damp(3, dt)).normalize(); const vd = V().copy(vis.vel).normalize().lerp(F, .55); this.dir.lerp(vd, damp(9, dt)); this.dUp.copy(this.up).sub(N); this.dDir.copy(this.dir).sub(road); }
     this.dir.addScaledVector(this.up, -this.dir.dot(this.up)).normalize(); this.air = lerp(this.air, vis.grounded ? 0 : 1, k || damp(2.6, dt));
     // ---- lens: opens with speed. Distance follows it so the craft keeps its size, giving a little on a boost
     const b = c.surgeT > 0 ? 1 : c.padT > 0 || c.kick > 0 ? .55 : 0; this.boost = lerp(this.boost, b, k || damp(b > this.boost ? 6 : 2.4, dt)); this.fov = lerp(this.fov, 62 + 15 * Math.pow(sp, 1.3), k || damp(3, dt)); const fov = this.fov + this.boost * 8, th = Math.tan(fov * RAD);
-    this.shake = Math.max(this.shake * Math.exp(-7 * dt), c.hit * .9, c.landQ * .45, this.boost * .06 + Math.max(0, sp - .9) * .04 + c.scrape * .14);
+    if (c.hit > this.h0 + .02) this.jolt = Math.max(this.jolt, (c.hit - .14) * .5); this.h0 = c.hit; this.jolt *= Math.exp(-15 * dt);          // a graze is felt in the hull; only a real blow reaches the camera, and is gone in a blink
+    this.shake = Math.max(this.shake * Math.exp(-9 * dt), this.jolt, c.landQ * .40, this.boost * .06 + Math.max(0, sp - .9) * .04 + c.scrape * .14);
     const right = V().crossVectors(this.dir, this.up).normalize();
     this.lat = lerp(this.lat, -(vis.steer * .30 + (c.abR - c.abL) * .32), k || damp(6, dt));                    // it leads a hand's breadth into the turn
     if (this.mode === 1) { this.pos.copy(P).addScaledVector(F, 1.7).addScaledVector(vis.up, .78); this.look.copy(this.pos).addScaledVector(F, 20).addScaledVector(vis.up, -.9); }
