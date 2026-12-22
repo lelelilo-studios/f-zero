@@ -191,6 +191,9 @@ export function speedProfile(L, spec) {
 /** the two attack moves: seconds live, seconds before the next, hull taken, sideways throw of the victim, reach beyond the hull */
 export const RAM = { t: .32, cool: 1.0, dv: 36, dmg: 30, push: 20, reach: 1.06 }, SPIN = { t: .72, cool: 1.7, dmg: 24, push: 17, reach: 1.42 };
 const REFLEX = .11;
+/** the three fields. lead, tail: engine tune of the quickest and slowest; spot, step: where the quickest wants to be, in metres ahead of the player, and how far apart the rest line up behind;
+ *  push, ease: how much harder or softer than its own pace a rival will go to be there; fade: how much of that ground it gives up over the last lap */
+export const PACE = [{ lead: .945, tail: .905, spot: 45, step: 15, push: .080, ease: .050, fade: 60 }, { lead: .985, tail: .950, spot: 75, step: 16, push: .070, ease: .058, fade: 50 }, { lead: 1.030, tail: .985, spot: 140, step: 20, push: .052, ease: .045, fade: 0 }];
 export class Pilot {
   constructor(craft, line, skill, seed) { this.c = craft; this.line = line; this.skill = skill; this.r = rng(seed); this.bias = (this.r() - .5) * 13; this.wander = 0; this.off = 0; this.surgeWait = 2 + this.r() * 8; this.ab = 0; this.wall = this.r() < .45 ? 0 : (this.r() - .5) * 80; this.hot = this.r(); this.strikeWait = 8 + this.r() * 10; this.mark = null; }
   think(dt, race) {
@@ -205,6 +208,7 @@ export class Pilot {
     { const o = race.player; if (o && o !== c && !o.dead && this.hot > [.62, .38, .2][race.level] && this.strikeWait < 1.2 && race.time > 9) { const d = t.delta(o.s, c.s), du = t.across(o.u, c.u, c.s); if (Math.abs(d) < 9 && Math.abs(du) > 5.2 && Math.abs(du) < 17) want += Math.sign(du) * Math.min(8, Math.abs(du) - 4.6); } }
     if (c.awayT > 0) shy += c.away * 1.5; if (c.liftT > 0) jam = Math.max(jam, .7);          // touched someone: give them room before racing them again
     this.off += (clamp(want, -9, 9) - this.off) * (1 - Math.exp(-dt * 3));
+    const keen = clamp(this.skill + (this.rub ?? 0) * 7, 0, 1);          // pressed hard, a driver brakes later and spends hull on surges it would otherwise save
     const la = 12 + v * lerp(.40, .33, this.skill), sa = c.s + la, f = t.surface(sa, 0, this.f || (this.f = t.newFrame())), lim = f.hw - 3.2;
     let u = L.at(sa) * lerp(.72, 1, this.skill) + this.bias * (1 - this.skill * .35) + this.wander * (1.4 - this.skill) + this.off;
     if (race.grid && race.time < 5) u = lerp(c.u, u, clamp(race.time / 5, 0, 1));
@@ -220,21 +224,25 @@ export class Pilot {
     const kahead = Math.abs(L.at(c.s + v * .35, L.k)), need = kahead * v / ymax;
     if (Math.abs(st) > 1.02 || (need > .98 && Math.abs(st) > .6)) this.ab = Math.min(1, this.ab + dt * 6); else this.ab = Math.max(0, this.ab - dt * 7);
     const on = this.ab > .4 ? 1 : 0; inp.abR = on && st > 0 ? 1 : 0; inp.abL = on && st < 0 ? 1 : 0;
-    const far = Math.abs(L.at(c.s + v * .9, L.k)) * v / ymax, vt = L.at(c.s + v * .12, speedProfile(L, c.spec)) * lerp(.90, 1.0, this.skill), ex = v / vt; inp.thrust = ex > 1.03 ? 0 : ex > .99 ? .5 : 1; inp.brake = ex > 1.09 ? 1 : ex > 1.04 ? .45 : 0;
+    const far = Math.abs(L.at(c.s + v * .9, L.k)) * v / ymax, vt = L.at(c.s + v * .12, speedProfile(L, c.spec)) * lerp(.90, 1.0, keen), ex = v / vt; inp.thrust = ex > 1.03 ? 0 : ex > .99 ? .5 : 1; inp.brake = ex > 1.09 ? 1 : ex > 1.04 ? .45 : 0;
     if (jam > 0) { inp.thrust *= 1 - jam; if (jam > .8) inp.brake = Math.max(inp.brake, .35); }
     const run = t.delta(t.gap[0], c.s); if (run > 0 && run < 330) { inp.thrust = 1; inp.brake = 0; if (run < 260 && v < 186 && c.surgeT <= 0 && c.hull > 24 && c.grounded) inp.surge = true; }   // a slow craft spends a surge rather than fall short
     inp.pitch = c.grounded ? 0 : (c.airTime < .45 ? .3 : -.75);
-    this.surgeWait -= dt; const reserve = c.spec.hull * lerp(.62, .34, this.skill);
-    if (this.surgeWait < 0 && c.hull > reserve && need < .5 && far < .62 && race.time > 4 && !t.inGap(c.s + v * .8)) { inp.surge = true; this.surgeWait = lerp(9, 3.4, this.skill) + this.r() * 5; }
+    this.surgeWait -= dt; const reserve = c.spec.hull * lerp(.62, .34, keen);
+    if (this.surgeWait < 0 && c.hull > reserve && need < .5 && far < .62 && race.time > 4 && !t.inGap(c.s + v * .8)) { inp.surge = true; this.surgeWait = lerp(9, 3.4, keen) + this.r() * 5; }
     this.fight(dt, race, v);
-    // rubber: gentle, and only on engine tune, never on grip or teleporting
-    const p = race.player; if (p) { const gap = p.prog - c.prog; c.tune = this.base * (1 + clamp(gap / 9000, -.018, .024)); } else c.tune = this.base;
+    // pacing: every rival has a pace of its own and a place in the pack it races for, some lengths ahead of the player or behind. Within limits it lifts or digs in to
+    // hold it, on engine tune only: never on grip, never by jumping. Out of reach of those limits the better driver simply gets away
+    const p = race.player, G = PACE[race.level]; if (p && p !== c) {
+      const L = t.length, end = clamp((c.prog - (race.laps - 1) * L) / L * 1.6 - .5, 0, 1), err = p.prog + this.spot - G.fade * end - c.prog, w = clamp(err / 2700, -G.ease, G.push); this.rub = (this.rub ?? 0) + (w - (this.rub ?? 0)) * (1 - Math.exp(-dt * .8)); c.tune = this.base * (1 + this.rub * clamp(race.time / 8, 0, 1));
+    } else c.tune = this.base;
   }
 }
 
 /** pick on whoever is alongside: a short tell (the wing lamps flash), then the ram. How often, and how hard, goes with the level */
 Pilot.prototype.fight = function (dt, race, v) {
-  const c = this.c, t = c.track; this.strikeWait -= dt; if (this.mark) { const m = this.mark, d = t.delta(m.s, c.s), du = t.across(m.u, c.u, c.s); this.tell -= dt; if (m.dead || Math.abs(d) > 7.5 || Math.abs(du) > 9) { this.mark = null; c.warnT = 0; this.strikeWait = 2; return; } if (this.tell <= 0) { c.in.shunt = Math.sign(du) || 1; this.mark = null; this.strikeWait = lerp([18, 10, 6][race.level], [10, 5.5, 3][race.level], this.hot) * (.7 + .6 * this.r()); } return; }
+  const c = this.c, t = c.track; this.strikeWait -= dt; if (this.mark) { const m = this.mark, d = t.delta(m.s, c.s), du = t.across(m.u, c.u, c.s); this.tell -= dt; if (m.dead || Math.abs(d) > 7.5 || Math.abs(du) > 9) { this.mark = null; c.warnT = 0; this.strikeWait = 2; return; } if (this.tell <= 0) { const p = race.player, side = Math.sign(du) || 1, pu = p ? t.across(p.u, c.u, c.s) * side : 0; if (p && p !== m && p !== c && Math.abs(t.delta(p.s, c.s)) < 9 && pu > -1 && pu < 10) { this.mark = null; c.warnT = 0; this.strikeWait = 1; return; }          // the player has come between: nobody hits them without a warning
+      c.in.shunt = side; this.mark = null; this.strikeWait = lerp([18, 10, 6][race.level], [10, 5.5, 3][race.level], this.hot) * (.7 + .6 * this.r()); } return; }
   if (this.strikeWait > 0 || race.time < 9 || c.finished || !c.grounded || v < 90 || Math.abs(t.curv(c.s + 60)) > .0045 || t.delta(t.gap[0], c.s) < 420 && t.delta(t.gap[0], c.s) > -200) return;
   for (const o of race.craft) if (o !== c && !o.dead && o.invuln <= 0) { const d = Math.abs(t.delta(o.s, c.s)), du = Math.abs(t.across(o.u, c.u, c.s)); if (d < 4.5 && du > 2.2 && du < 7.5 && (o.isPlayer || this.r() < .25)) { this.mark = o; this.tell = .42; c.warnT = .5; c.warnS = Math.sign(t.across(o.u, c.u, c.s)) || 1; if (o.isPlayer) c.emit('tell', Math.sign(t.across(c.u, o.u, c.s))); return; } }
   this.strikeWait = .15;
@@ -244,14 +252,15 @@ export class Race {
   constructor(track, { ship = 0, laps = 3, field = 12, level = 1, seed = 7, assist = .55, solo = false } = {}) {
     this.track = track; this.laps = laps; this.level = level; this.time = -3.6; this.state = 'grid'; this.assist = assist; this.line = Race.line && Race.line.t === track ? Race.line.l : racingLine(track); Race.line = { t: track, l: this.line };
     const r = rng(seed); this.craft = []; this.pilots = []; this.grid = true; const n = solo ? 1 : field;
-    const slot = solo ? 0 : n - 1 - (level === 0 ? 3 : 0), skillLo = [.05, .20, .55][level], skillHi = [.60, .88, 1][level], tune = [.868, .950, 1.0][level];
+    const slot = solo ? 0 : n - 1 - (level === 0 ? 3 : 0), skillLo = [.05, .20, .55][level], skillHi = [.78, .94, 1][level], G = PACE[level];
     let k = 0; for (let g = 0; g < n; g++) {
       const pl = g === slot, spec = SHIPS[pl ? ship : (g * 3 + 1 + (seed % 4)) % 4], c = new Craft(track, spec, g), s = track.wrap(track.start - 16 - g * 11), u = [-7.5, 2.5, -2.5, 7.5][g % 4];      // four files, so a good launch has clear road ahead of it
      
       c.reset(s, u); c.prog = track.delta(s, track.start); c.gridSlot = g; this.craft.push(c);
       if (pl) { c.isPlayer = true; c.name = 'You'; this.player = c; }
-      else { c.name = RIVALS[k++ % RIVALS.length]; const sk = lerp(skillHi, skillLo, (g / Math.max(1, n - 1)) * .85 + r() * .15), p = new Pilot(c, this.line, sk, seed * 131 + g * 17); p.base = tune * lerp([.930, .926, .950][level], 1.008, sk); this.pilots.push(p); }
+      else { c.name = RIVALS[k++ % RIVALS.length]; const sk = lerp(skillHi, skillLo, (g / Math.max(1, n - 1)) * .85 + r() * .15), p = new Pilot(c, this.line, sk, seed * 131 + g * 17); this.pilots.push(p); }
     }
+    [...this.pilots].sort((a, b) => b.skill - a.skill).forEach((p, i, A) => { p.base = lerp(G.lead, G.tail, A.length > 1 ? i / (A.length - 1) : 0); p.spot = G.spot - i * G.step; });
     this.livery(); this.order = [...this.craft]; this.launch = 0; this.rank();
   }
   livery() { this.craft.forEach((c, i) => { c.livery = c.isPlayer ? 0 : 1 + (i % 7); }); }
