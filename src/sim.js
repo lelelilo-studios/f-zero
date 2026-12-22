@@ -22,12 +22,12 @@ export class Craft {
     const f = this.track.ride(s, u, this.sf);
     for (let i = 0; i < 3; i++) { this.pos[i] = f.p[i] + f.n0[i] * HOVER; this.vel[i] = 0; this.fwd[i] = f.t[i]; this.up[i] = f.u[i]; this.right[i] = f.r[i]; }
     Object.assign(this, { s, u, h: HOVER, vh: 0, head: 0, yawRate: 0, speed: 0, grounded: true, airTime: 0, steer: 0, steerV: 0, slip: 0, charge: 0, kick: 0, kickPow: 0, surgeT: 0, padT: 0, padCool: 0, linkT: 0, hull: this.spec.hull, draft: 0, shuntT: 0, shuntCool: 0, shuntDir: 0,
-      pitch: 0, roll: 0, lap: 0, prog: 0, finished: false, finishTime: 0, lapStart: 0, laps: [], dead: 0, scrape: 0, hit: 0, hitSide: 0, landQ: 0, charging: 0, stall: 0, lastSafe: s, abL: 0, abR: 0, thrustVis: 0, wrong: 0, invuln: 0 });
+      pitch: 0, roll: 0, lap: 0, prog: 0, finished: false, finishTime: 0, lapStart: 0, laps: [], dead: 0, scrape: 0, hit: 0, hitSide: 0, landQ: 0, charging: 0, stall: 0, lastSafe: s, abL: 0, abR: 0, slide: 0, push: 0, thrustVis: 0, wrong: 0, invuln: 0 });
     this.dUp = [0, 0, 0]; this.dFw = [0, 0, 0]; this.ev = [];
   }
   emit(t, v) { this.ev.push([t, v]); }
-  /** speed boost sources share this: raise forward speed now, and lift the ceiling for t seconds */
-  kickBy(dv, t) { for (let i = 0; i < 3; i++) this.vel[i] += this.fwd[i] * dv; this.kick = Math.max(this.kick, t); }
+  /** speed boost sources share this: owe the craft some forward speed, paid out as a shove over a tenth of a second or so, and lift the ceiling for t seconds */
+  kickBy(dv, t) { this.push += dv; this.kick = Math.max(this.kick, t); }
   /** where a point on the road lies as a driver sees it, with the road unrolled flat: o = [metres right of the nose, metres ahead] */
   aim(s, u, o = []) {
     const t = this.track, L = t.delta(s, this.s), n = 8, h = L / n; let a = 0, x = 0, z = 0; for (let i = 0; i < n; i++) { const k = t.curv(this.s + (i + .5) * h) * h; a += k / 2; x -= Math.sin(a) * h; z += Math.cos(a) * h; a += k / 2; }
@@ -46,7 +46,7 @@ export class Craft {
     // ---- controls: the wheel follows the thumb along an S-curve, about a quarter of a second to full lock and no overshoot
     { const x = this.steer - inp.steer, w = Math.abs(inp.steer) < Math.abs(this.steer) || inp.steer * this.steer < 0 ? 26 : 23, c = this.steerV + w * x, d = Math.exp(-w * dt); this.steer = inp.steer + (x + c * dt) * d; this.steerV = (this.steerV - c * w * dt) * d; }
     this.abL += (inp.abL - this.abL) * (1 - Math.exp(-14 * dt)); this.abR += (inp.abR - this.abR) * (1 - Math.exp(-14 * dt));
-    const hs = Math.min(1, v / 165), ab = this.abR - this.abL, abSum = Math.max(this.abL, this.abR);
+    const hs = Math.min(1, v / 165), ab = this.abR - this.abL, abSum = Math.max(this.abL, this.abR); this.slide += (abSum - this.slide) * (1 - Math.exp(-(abSum > this.slide ? 14 : 5) * dt));
     let yaw = this.steer * lerp(1.75, .66, hs) * spec.turn * (v < 12 ? v / 12 : 1) + ab * lerp(.95, .52, hs) * spec.turn * (v < 25 ? v / 25 : 1);
     const vmaxB = 168 * spec.top * (1 + .06 * this.draft) * (this.tune || 1), lift = this.surgeT > 0 ? 1.34 * (.94 + .06 * spec.surge) * (this.linkT > 0 ? 1.06 : 1) : this.padT > 0 ? 1.26 : this.kick > 0 ? 1.16 : 1;
     const vmax = vmaxB * lift, th = inp.thrust * (this.stall > 0 ? .25 : 1); if (this.stall > 0) this.stall -= dt;
@@ -60,12 +60,12 @@ export class Craft {
       this.yawRate = yaw; let psi = hd + yaw * dt, c = Math.cos(psi), z = Math.sin(psi), a = dot(vel, t), b = dot(vel, r), vh = dot(vel, n), vf = a * c + b * z, vl = b * c - a * z;
       const slip = Math.atan2(vl, Math.max(8, Math.abs(vf))); this.slip = slip;
       { // grip bends the velocity toward the nose; sliding bleeds speed
-        const g = lerp(9.5, 2.0, abSum) * spec.grip * (this.shuntT > 0 ? .25 : 1), nl = vl * Math.exp(-g * dt), nv = Math.sqrt(Math.max(0, vf * vf + vl * vl - nl * nl)) * Math.sign(vf || 1); vf = lerp(vf, nv, .93); vl = nl;
+        const g = lerp(9.5, 3.6, this.slide) * spec.grip * (this.shuntT > 0 ? .25 : 1), nl = vl * Math.exp(-g * dt), nv = Math.sqrt(Math.max(0, vf * vf + vl * vl - nl * nl)) * Math.sign(vf || 1); vf = lerp(vf, nv, .93); vl = nl;
         vf -= vf * Math.abs(Math.sin(slip)) * dt * .42 + vf * abSum * dt * .055; }
       // slip-kick charge
       if (abSum > .5 && v > 80 && Math.abs(slip) > .07 && Math.sign(slip) === -Math.sign(ab)) { const c0 = this.charge; this.charge = Math.min(1, this.charge + dt * (0.45 + Math.abs(slip) * 2.6)); if (c0 < .5 && this.charge >= .5) this.emit('tier', 1); if (c0 < 1 && this.charge >= 1) this.emit('tier', 2); }
       else if (abSum < .35 && this.charge > 0) {
-        if (this.charge > .3) { this.kickPow = this.charge; vf += 13 + 25 * this.charge * spec.surge; this.kick = Math.max(this.kick, .35 + .65 * this.charge); this.emit('slipkick', this.charge); }
+        if (this.charge > .3) { this.kickPow = this.charge; this.push += 14 + 28 * this.charge * spec.surge; this.kick = Math.max(this.kick, .45 + .8 * this.charge); this.emit('slipkick', this.charge); }
         this.charge = 0;
       }
       [vf, vl] = this.engine(dt, vf, vl, vmax, th, v);
@@ -113,13 +113,13 @@ export class Craft {
   }
   /** thrust, drag, brakes and the driver's one-shot moves, in craft axes */
   engine(dt, vf, vl, vmax, th, v) {
-    const inp = this.in, spec = this.spec;
+    const inp = this.in, spec = this.spec, shove = this.push * (1 - Math.exp(-13 * dt)); this.push -= shove; vf += shove;
     if (vf < vmax) vf += th * (this.surgeT > 0 ? 88 : 54 * spec.accel) * (1 - Math.pow(Math.max(0, vf) / vmax, 2.4)) * dt; else vf -= (vf - vmax) * .85 * dt;
     vf -= vf * .012 * dt + (1 - th) * vf * .16 * dt + inp.brake * (vf > 0 ? 62 : 0) * dt;
     if (inp.brake > 0 && vf < 1 && vf > -12 && !th) vf -= 14 * dt;
     if (inp.surge && this.surgeT < .15 && v > 20) {
       const link = this.padT > .55 || this.kick > .5, cost = (link ? 6.5 : 11);
-      if (this.hull > cost + 2) { this.hull -= cost; this.surgeT = 1.25; this.linkT = link ? 1.25 : 0; vf += link ? 26 : 17; this.emit('surge', link ? 1 : 0); }
+      if (this.hull > cost + 2) { this.hull -= cost; this.surgeT = 1.25; this.linkT = link ? 1.25 : 0; this.push += link ? 26 : 17; this.emit('surge', link ? 1 : 0); }
       else this.emit('deny');
     }
     inp.surge = false;
@@ -136,7 +136,7 @@ export class Craft {
     if (this.airTime < .22) return;
     // clean if the nose follows the flight path on contact
     const v = Math.max(20, this.speed), slope = Math.asin(clamp(-vn / v, -1, 1)), want = -slope, err = Math.abs(this.pitch - clamp(want * 1.4, -.42, .05));
-    if (err < .13 && this.airTime > .5) { this.kick = .8; for (let i = 0; i < 3; i++) this.vel[i] += this.fwd[i] * 18; this.emit('clean'); }
+    if (err < .13 && this.airTime > .5) { this.kick = .8; this.push += 18; this.emit('clean'); }
     else if (-vn > 16) { const l = clamp((-vn - 16) * .006 + err * .10, 0, .16); for (let i = 0; i < 3; i++) this.vel[i] *= 1 - l; this.damage((-vn - 16) * .22); }
     this.landQ = clamp(-vn / 34, .25, 1); this.emit('land', this.landQ);
   }
@@ -206,7 +206,7 @@ export class Race {
   constructor(track, { ship = 0, laps = 3, field = 12, level = 1, seed = 7, assist = .55, solo = false } = {}) {
     this.track = track; this.laps = laps; this.time = -3.6; this.state = 'grid'; this.assist = assist; this.line = Race.line && Race.line.t === track ? Race.line.l : racingLine(track); Race.line = { t: track, l: this.line };
     const r = rng(seed); this.craft = []; this.pilots = []; this.grid = true; const n = solo ? 1 : field;
-    const slot = solo ? 0 : n - 1 - (level === 0 ? 3 : 0), skillLo = [.05, .20, .55][level], skillHi = [.60, .88, 1][level], tune = [.868, .938, 1.0][level];
+    const slot = solo ? 0 : n - 1 - (level === 0 ? 3 : 0), skillLo = [.05, .20, .55][level], skillHi = [.60, .88, 1][level], tune = [.868, .950, 1.0][level];
     let k = 0; for (let g = 0; g < n; g++) {
       const pl = g === slot, spec = SHIPS[pl ? ship : (g * 3 + 1 + (seed % 4)) % 4], c = new Craft(track, spec, g), s = track.wrap(track.start - 16 - g * 11), u = (g % 2 ? 7.2 : -7.2);
       c.reset(s, u); c.prog = track.delta(s, track.start); c.gridSlot = g; this.craft.push(c);
