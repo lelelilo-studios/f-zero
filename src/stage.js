@@ -26,7 +26,7 @@ export class Stage {
       // spray torn off damp deck near the water
       if (k < 4 && c.grounded && c.speed > 90 && c.pos[1] < 27 && Math.random() < dt * 90) { fx.lit = sun; fx.puff(f.pos.clone().addScaledVector(f.vis.fwd, -5.5).addScaledVector(f.vis.up, -1).addScaledVector(f.vis.right, (Math.random() - .5) * 3.4), c.vel.map(x => x * .62), 1, .42, .05, 0, 3, .5); }
     });
-    fx.update(dt, this.time, fleet, R.craft, cam); const cs = P ? P.s : 0, [sv] = this.light(cs); this.pipe.sunVis = sv; fx.uMote.value = 1 - this.W.inside(cs) * .7;
+    fx.update(dt, this.time, fleet, R.craft, cam); TU.uPace.value = Math.min(1, fx.camVel.length() / 150); const cs = P ? P.s : 0, [sv] = this.light(cs); this.pipe.sunVis = sv; fx.uMote.value = 1 - this.W.inside(cs) * .7;
   }
   event([t, v], c, f) {
     const fx = this.fx, p = f.pos.clone(), V = f.vis; if (t === 'wall') { const s = c.hitSide || 1; fx.sparks(p.clone().addScaledVector(V.right, s * 2.4), V.right.clone().multiplyScalar(-s), null, c.vel, Math.min(90, 14 + v * 3), 1.1); if (v > 12) fx.puff(p.addScaledVector(V.right, s * 2), c.vel.map(x => x * .6), 4, .8, .4, .6); }

@@ -6,7 +6,7 @@ export function trackTexture(track, line, sky) {
   const N = 2048, a = new Float32Array(N * 4); for (let i = 0; i < N; i++) { const s = i / N * track.length, f = track.frame(s); a[i * 4] = line.at(s); a[i * 4 + 1] = f.k * 100; a[i * 4 + 2] = sky ? sky(s) : 1; a[i * 4 + 3] = f.hw; }
   const h = Uint16Array.from(a, THREE.DataUtils.toHalfFloat), t = new THREE.DataTexture(h, N, 1, THREE.RGBAFormat, THREE.HalfFloatType); t.wrapS = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
 }
-export const TU = { tTrack: { value: null }, uLen: { value: 1 }, tAsph: { value: null }, tAsphN: { value: null }, tAsphR: { value: null }, tBanner: { value: null }, uBlob: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, -999, 0, 0)) }, uGlow: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uPads: { value: [] }, uCharge: { value: [] }, uGap: { value: new THREE.Vector2() }, uStart: { value: 0 }, uTunnel: { value: new THREE.Vector2() } };
+export const TU = { tTrack: { value: null }, uLen: { value: 1 }, tAsph: { value: null }, tAsphN: { value: null }, tAsphR: { value: null }, tBanner: { value: null }, uBlob: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, -999, 0, 0)) }, uGlow: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uPads: { value: [] }, uCharge: { value: [] }, uGap: { value: new THREE.Vector2() }, uStart: { value: 0 }, uPace: { value: 0 }, uTunnel: { value: new THREE.Vector2() } };
 
 // barrier + hull cross-section, right-hand side. [du from deck edge, h]
 const BAR = [[0, 0], [.16, .10], [.30, .12], [.34, .30], [.52, .98], [.60, 1.12], [.76, 1.18], [1.02, 1.16], [1.16, 1.02], [1.42, .30], [1.62, -.35], [1.58, -.95], [1.10, -1.55], [-.60, -2.05]];
@@ -44,7 +44,7 @@ export function buildTrack(track, { ds = 2, dsFar = 2 } = {}) {
   }
   group.userData = { deckMat, shellMat }; return group;
 }
-const PRE = `in vec3 vT;in vec4 vS;uniform sampler2D tTrack,tAsph,tAsphN,tAsphR,tBanner;uniform float uLen,uStart;uniform vec4 uBlob[8],uGlow[8];uniform vec2 uGap,uTunnel;
+const PRE = `in vec3 vT;in vec4 vS;uniform sampler2D tTrack,tAsph,tAsphN,tAsphR,tBanner;uniform float uLen,uStart,uPace;uniform vec4 uBlob[8],uGlow[8];uniform vec2 uGap,uTunnel;
 float bar(float x,float c,float w){float f=fwidth(x)*.75+1e-4;return smoothstep(w+f,w-f,abs(x-c))*min(1.,w*2./max(f*2.,1e-4)+.0);}
 float rep(float x,float p){return (fract(x/p+.5)-.5)*p;}
 vec3 stripLight(float s,float side){return side<0.?vec3(.10,.72,1.):vec3(1.,.42,.08);}
@@ -84,7 +84,7 @@ function deckMaterial(track) {
     s.metal=0.;float paint=0.;vec3 pc=vec3(.80);
     // paint: edge line, corner kerb blocks, centre ticks
     float e=hw-abs(u);paint=max(paint,bar(e,1.35,.11));
-    float cor=smoothstep(.0014,.0024,abs(k));float kb=step(e,1.0)*cor;float blk=step(.5,fract(S/7.));if(kb>0.){paint=max(paint,kb);pc=mix(vec3(.80,.79,.76),vec3(.78,.13,.035),blk);}
+    float cor=smoothstep(.0014,.0024,abs(k));float kb=step(e,1.0)*cor;float bw=fwidth(S/7.)+uPace*.07,bt=abs(fract(S/7.+.25)-.5)*2.;float blk=mix(smoothstep(.5-bw,.5+bw,bt),.5,smoothstep(.30,.75,bw)*.8);/* exposure-long blur along the lane: hard blocks would strobe at this speed */if(kb>0.){paint=max(paint,kb);pc=mix(vec3(.80,.79,.76),vec3(.78,.13,.035),blk);}
     float cent=bar(u,0.,.07)*step(fract(S/16.),.42)*(1.-cor);paint=max(paint,cent*.9);
     // start line and grid
     float gs=mod(uStart-S+uLen,uLen);float sl=S-uStart;if(abs(sl)<1.8&&abs(u)<hw-1.2){vec2 c=floor(vec2(sl+1.8,u+40.)/1.2);paint=1.;pc=mod(c.x+c.y,2.)<.5?vec3(.82):vec3(.02);}
@@ -122,7 +122,7 @@ function shellMaterial(track) {
     if(inner>.5){float y=(v-.28)/.77;float bay=S/48.;vec2 uvb=vec2(sd>0.?1.-fract(bay):fract(bay),1.-y);float idx=mod(floor(bay)*5.+(sd>0.?3.:0.),8.);
       // printed panels
       vec4 b=textureGrad(tBanner,vec2(uvb.x,(idx+clamp(uvb.y,.02,.98))/8.),dFdx(vec2(S/48.,(v/.77)/8.))*vec2(1,1),dFdy(vec2(S/48.,(v/.77)/8.)));alb=b.rgb*.86;
-      float cor=smoothstep(.0021,.0030,abs(k));float outside=step(0.,k*sd);if(cor*outside>.5){float ch=fract((S*.36-abs(y-.42)*1.1*sign(1.)));float cc=smoothstep(.0,.03,ch)*smoothstep(.53,.50,ch);alb=mix(vec3(.030,.032,.038),vec3(.93,.70,.07),cc);}
+      float cor=smoothstep(.0021,.0030,abs(k));float outside=step(0.,k*sd);if(cor*outside>.5){float cq=S*.36-abs(y-.42)*1.1,cw=fwidth(cq)+uPace*.13*smoothstep(90.,20.,d),ct=abs(fract(cq)-.5)*2.;float cc=mix(smoothstep(.5-cw,.5+cw,ct),.5,smoothstep(.30,.8,cw));alb=mix(vec3(.030,.032,.038),vec3(.93,.70,.07),cc);}
       float led=bar(v,.80,.030);vec3 lc=stripLight(S,sd);float seg=1.-bar(rep(S,3.),0.,.03);s.emissive+=lc*led*seg*11.;alb*=1.-.8*smoothstep(.075,.05,abs(v-.80))*(1.-led);
       // scrape marks along the face, heavier outside corners
       float sc=smoothstep(.62,.72,fbm(vec2(S*.32,v*16.+sd*3.)))*(.25+.75*cor);alb=mix(alb,vec3(.12),sc*.7);s.coat*=1.-sc;s.coat*=.8;s.ao=mix(.55,1.,smoothstep(.2,.8,v));}

@@ -22,13 +22,16 @@ vec2 hash22(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q
 float vnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash12(i),hash12(i+vec2(1,0)),f.x),mix(hash12(i+vec2(0,1)),hash12(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vnoise(p);p=mat2(1.6,1.2,-1.2,1.6)*p+7.3;a*=.5;}return s;}
 vec3 decodeHDR(vec3 c){return (exp2(c*log2(1.+uEnc.x*uEnc.y))-1.)/uEnc.x;}
+// The sky photo was taken mid-afternoon. This turns it into the last hour of sun: gold on cloud faces and along the horizon, a little rose in their shade, a quieter blue.
+vec3 lateSun(vec3 c,vec3 d){float cl=smoothstep(.58,.98,c.r/max(c.b,1e-4)),l=dot(c,vec3(.2126,.7152,.0722));vec2 h=normalize(d.xz+vec2(1e-5,0)),su=normalize(uSunDir.xz);float t=.5+.5*dot(h,su),hz=exp(-abs(d.y)*5.);
+  vec3 gold=mix(vec3(1.10,.965,.84),vec3(1.20,.945,.73),t),rose=vec3(1.07,.945,.985);c*=mix(vec3(.90,.955,.93),mix(rose,gold,smoothstep(.25,.95,l)),cl);return c*mix(vec3(1),gold,hz*.62*(1.-.5*cl));}
 vec2 octUV(vec3 d){d/=abs(d.x)+abs(d.y)+abs(d.z);vec2 p=d.y>=0.?d.xz:(1.-abs(d.zx))*vec2(d.x>=0.?1.:-1.,d.z>=0.?1.:-1.);return p*.5+.5;}
 vec3 envLevel(vec2 u,float l){u=(clamp(u*128.,.5,127.5))/128.;return texture(uEnv,vec2(u.x,(l+u.y)/7.)).rgb;}
 vec3 envSample(vec3 d,float r){
   float l=r<.12?r/.12:r<.25?1.+(r-.12)/.13:r<.4?2.+(r-.25)/.15:r<.55?3.+(r-.4)/.15:r<.75?4.+(r-.55)/.2:5.+(r-.75)/.25;
-  l=clamp(l,0.,6.);vec2 u=octUV(d);float a=floor(l);return mix(envLevel(u,a),envLevel(u,min(a+1.,6.)),l-a);}
+  l=clamp(l,0.,6.);vec2 u=octUV(d);float a=floor(l);return lateSun(mix(envLevel(u,a),envLevel(u,min(a+1.,6.)),l-a),d);}
 vec3 irradiance(vec3 n){return max(vec3(0),uSH[0]*.282095+uSH[1]*.488603*n.y+uSH[2]*.488603*n.z+uSH[3]*.488603*n.x+uSH[4]*1.092548*n.x*n.y+uSH[5]*1.092548*n.y*n.z+uSH[6]*.315392*(3.*n.y*n.y-1.)+uSH[7]*1.092548*n.x*n.z+uSH[8]*.546274*(n.x*n.x-n.z*n.z));}
-vec3 horizonColor(vec3 d){float a=atan(d.z,d.x)/(2.*PI)+.5;return decodeHDR(textureLod(uHorizon,vec2(a,.5),0.).rgb);}
+vec3 horizonColor(vec3 d){float a=atan(d.z,d.x)/(2.*PI)+.5;return lateSun(decodeHDR(textureLod(uHorizon,vec2(a,.5),0.).rgb),vec3(d.x,0.,d.z));}
 // Aerial perspective: exponential-height haze that converges on the real horizon colour of the sky photo.
 vec4 fogAt(vec3 P){vec3 d=P-uCam;float L=length(d);d/=max(L,1e-3);float b=uFog.y,y0=max(uCam.y,0.),k=d.y*L*b;float f=abs(k)<1e-3?1.:(1.-exp(-k))/k;float od=uFog.x*exp(-y0*b)*f*L;if(uRefl>.5)od=uFog.x*exp(-max(P.y,0.)*b*.5)*L*sat(P.y/max(P.y-uCam.y,.01));
   vec3 c=horizonColor(d)*vec3(.90,.95,1.03);float m=sat(dot(d,uSunDir));c+=uSunE*(.030*pow(m,6.)+.10*pow(m,64.));return vec4(c,od*uFog.z);}
@@ -109,7 +112,7 @@ ${decl}
 `,
     fs: /* glsl */`void surf(inout Surf s){${surf}}
 void main(){if(vW.y<uClipY)discard;vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N;Surf s=newSurf(N);surf(s);s.rough=specAA(s.N,s.rough);
-vec3 c=shade(s,vW);c=applyFog(c,vW);if(!(dot(c,c)<1e9))c=vec3(0);oCol=vec4(min(c,vec3(60.)),uRefl>.5?1.:s.mask);}`,
+vec3 em=s.emissive;s.emissive=vec3(0);vec3 c=min(shade(s,vW),vec3(12.))+em;c=applyFog(c,vW);if(!(dot(c,c)<1e9))c=vec3(0);oCol=vec4(min(c,vec3(60.)),uRefl>.5?1.:s.mask);}`,
   });
 }
 /** decode a log-encoded LDR image into a half-float texture so filtering happens in linear light */
