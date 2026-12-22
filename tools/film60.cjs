@@ -1,4 +1,4 @@
-// 60 fps clips of the player's own view, flown with on/off keys like a person would. node tools/film60.cjs outdir w h q clip [clip...]   (resumable)
+// 60 fps clips of the player's own view, flown with on/off keys like a person would. node tools/film60.cjs outdir w h q clip [clip...]  (resumable; FROM=n skips drawing the first n)
 const { open } = require('./shot.cjs'), fs = require('fs');
 const CLIPS = {
   start: { n: 330, ship: 0, seed: 4, at: null, lane: '(s,L)=>L*.7' },
@@ -16,7 +16,7 @@ const CLIPS = {
       R.craft.forEach((o, i) => { D.stage.snap(o, D.stage.prev[i]); o.ev.length = 0; }); D.stage.fx.reset(); D.stage.acc = 0; D.chase.reset = true; D.W.pipe.first = true; D.stage.nearFade = true; D.stage.time = 40;
       window.__drive = () => { const v = Math.max(30, P.speed), la = 14 + v * .42, [x, z] = P.aim(P.s + la, lane(P.s + la * .5, R.line.at(P.s + la))); w = w * .7 + P.yawRate * .3; const e = Math.atan2(x, z) - w * .15 - Math.sin(P.slip) * .28, k = T.curv(P.s + v * .5), hard = Math.abs(k) * v > .74 && e * -Math.sign(k) > -.03, I = P.in; I.steer = e > .035 ? 1 : e < -.035 ? -1 : 0; I.abR = hard && k < 0 ? 1 : 0; I.abL = hard && k > 0 ? 1 : 0; I.thrust = R.time < -1.1 ? 0 : 1; I.pitch = P.airTime > .08 && P.airTime < .45 ? .7 : P.airTime > .45 ? -.6 : 0; if (c.surge && n === 40) I.surge = true; n++; };
     }, c);
-    for (let i = 0; i < c.n; i++) { const d = await s.p.evaluate(draw => { const D = __dev, p = D.W.pipe, r = p.render; __drive(); if (!draw) { p.render = () => { }; D.frame(1 / 60); p.render = r; p.first = true; return null; } D.frame(1 / 60); return document.getElementById('c').toDataURL('image/jpeg', .95); }, i >= from); if (d) { fs.writeFileSync(file(i) + '.part', Buffer.from(d.split(',')[1], 'base64')); fs.renameSync(file(i) + '.part', file(i)); } }
+    for (let i = 0; i < c.n; i++) { const d = await s.p.evaluate(draw => { const D = __dev, p = D.W.pipe, r = p.render; __drive(); if (!draw) { p.render = () => { }; D.frame(1 / 60); p.render = r; p.first = true; return null; } D.frame(1 / 60); return document.getElementById('c').toDataURL('image/jpeg', .95); }, i >= +(process.env.FROM || 0) && !fs.existsSync(file(i))); if (d) { fs.writeFileSync(file(i) + '.part', Buffer.from(d.split(',')[1], 'base64')); fs.renameSync(file(i) + '.part', file(i)); } }
     console.log(k, c.n, 'frames', ((Date.now() - t0) / 1000).toFixed(0) + ' s', s.logs.length ? s.logs.slice(0, 3) : ''); await s.close();
   }
   process.exit(0);

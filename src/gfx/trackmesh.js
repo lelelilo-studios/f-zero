@@ -107,7 +107,7 @@ function deckMaterial(track) {
     alb*=mix(.45,1.,occ);float wallAO=1.-.45*exp(-max(e,0.)*1.1);s.ao=occ*wallAO;s.extra=gl;
     // light spilled by the barrier lines and tunnel rings
     s.extra+=(vec3(1.,.42,.08)*step(0.,u)+vec3(.10,.72,1.)*step(u,0.))*.30/(1.+e*e*1.6);
-    if(S>uTunnel.x-60.&&S<uTunnel.y+60.){float in1=smoothstep(uTunnel.x-10.,uTunnel.x+40.,S)*smoothstep(uTunnel.y+10.,uTunnel.y-40.,S);float x=rep(S-uTunnel.x,24.);s.extra+=vec3(1.,.80,.56)*in1*1.15/(1.+x*x*.05);}
+    if(S>uTunnel.x-60.&&S<uTunnel.y+60.){float in1=smoothstep(uTunnel.x-10.,uTunnel.x+40.,S)*smoothstep(uTunnel.y+10.,uTunnel.y-40.,S);float x=rep(S-uTunnel.x,24.);s.extra+=vec3(1.,.80,.56)*in1*(.36+.24/(1.+x*x*.05));/* rings overlap: at speed deep pools would strobe the whole road */}
     s.albedo=alb;s.rough=clamp(rough,.06,1.);s.emissive=em*mix(.3,1.,occ);gT=T;gR=Rt;gN=N;gHW=hw;gK=k;gWall=vec3(.42,.43,.45)*(irradiance(-Rt*sign(u))*s.sky*.8+.02)+vec3(.02);`,
   });
 }
@@ -130,7 +130,7 @@ function shellMaterial(track) {
       float sc=smoothstep(.62,.72,fbm(vec2(S*.32,v*16.+sd*3.)))*(.25+.75*cor);alb=mix(alb,vec3(.12),sc*.7);s.coat*=1.-sc;s.coat*=.8;s.ao=mix(.55,1.,smoothstep(.2,.8,v));}
     // weather: rain-streaks down the outer hull, salt bloom low down
     float ou=step(1.5,v)*step(.5,abs(sd));float st=smoothstep(.55,.85,vnoise(vec2(S*3.1,v*.18+sd)))*grime;alb*=1.-ou*st*.55*smoothstep(1.5,3.5,v);s.rough+=ou*st*.25;s.ao*=mix(1.,.55,smoothstep(4.2,6.5,v)*ou);
-    if(S>uTunnel.x-60.&&S<uTunnel.y+60.){float in1=smoothstep(uTunnel.x-10.,uTunnel.x+40.,S)*smoothstep(uTunnel.y+10.,uTunnel.y-40.,S);float x=rep(S-uTunnel.x,24.);s.extra+=vec3(1.,.80,.56)*in1*.9/(1.+x*x*.05);}
+    if(S>uTunnel.x-60.&&S<uTunnel.y+60.){float in1=smoothstep(uTunnel.x-10.,uTunnel.x+40.,S)*smoothstep(uTunnel.y+10.,uTunnel.y-40.,S);float x=rep(S-uTunnel.x,24.);s.extra+=vec3(1.,.80,.56)*in1*(.32+.22/(1.+x*x*.05));}
     s.albedo=alb;`,
   });
 }
