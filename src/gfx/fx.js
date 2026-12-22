@@ -1,6 +1,7 @@
 // Everything that glows, burns, sprays or trails. All motion is analytic in the vertex shader; the CPU only writes spawns.
 import { THREE, U, material } from './lib.js';
 import { SCALE } from '../ships.js';
+import { Splash } from './splash.js';
 const KEEP = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, transparent: true, depthWrite: false };
 const ADD = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor, transparent: true, depthWrite: false };
 const inst = (g, n, defs) => { const I = new THREE.InstancedBufferGeometry(); I.index = g.index; for (const k in g.attributes) I.setAttribute(k, g.attributes[k]); const a = {}; for (const [k, s] of Object.entries(defs)) { a[k] = new THREE.InstancedBufferAttribute(new Float32Array(n * s), s); a[k].setUsage(THREE.DynamicDrawUsage); I.setAttribute(k, a[k]); } I.instanceCount = 0; return [I, a]; };
@@ -28,7 +29,7 @@ export class FX {
         if(iK.w<.5){vec3 rv=(v-uCV)*uShut+v*.004;float L=length(rv);vec3 d=rv/max(L,1e-4),x=normalize(cross(d,V));float w=max(sz,length(uCam-P)*.0009);vC*=smoothstep(2.5,8.,length(uCam-P));q=P+d*position.y*(L*.5+w)+x*position.x*w;}
         else{sz*=(1.+iK.w*vA);vec3 r=normalize(cross(V,vec3(0,1,0)+1e-4)),u=cross(r,V);float a=iP.w*17.+t*.7;q=P+(r*cos(a)+u*sin(a))*position.x*sz+(u*cos(a)-r*sin(a))*position.y*sz;}vQ=position.xy;vK=iK;vC=iC;vW=q;gl_Position=projectionMatrix*viewMatrix*vec4(q,1);}`,
         fs: 'in vec2 vQ;in vec4 vK;in vec3 vC,vW;in float vA;void main(){' + kindFS + '}' }), order, name); return { a, n, i: 0, o }; };
-    this.sp = mkP(`float e=exp(-vQ.x*vQ.x*3.)*max(0.,1.-vQ.y*vQ.y);float k=pow(max(0.,1.-vA),1.5);vec3 c=vC*e*k;oCol=vec4(c,min(1.,dot(c,vec3(.05))));`, ADD, parts, 42, 'sparks');
+    this.sp = mkP(`float e=exp(-vQ.x*vQ.x*3.)*max(0.,1.-vQ.y*vQ.y);float k=pow(max(0.,1.-vA),1.5);vec3 c=vC*e*k;oCol=vec4(c,vK.w<-.5?min(1.,e*k*1.5):min(1.,dot(c,vec3(.05))));/* water drops (kind -1) keep the blur of the road behind them off themselves */`, ADD, parts, 42, 'sparks');
     this.pf = mkP(`float r=length(vQ);float n=fbm(vQ*1.7+vK.x*9.+vC.xy*3.+vA*.6);float a=smoothstep(1.,.15,r+(n-.5)*.7)*vC.r*pow(1.-vA,1.4)*smoothstep(0.,.08,vA);if(a<.004)discard;vec3 V=normalize(uCam-vW);float ph=.55+.9*pow(sat(dot(-V,uSunDir)),5.);vec3 c=mix(vec3(.80,.82,.84),vec3(.10),vC.g)*(irradiance(vec3(0,1,0))*.62+uSunE*.12*vC.b*ph*(.6+.8*n));float nr=smoothstep(.6,3.5,length(uCam-vW));a*=nr;oCol=vec4(applyFog(c,vW)*a,a);`, KEEP, 500, 36, 'puffs');
     // ---- airborne salt: wraps around the camera, streaks with speed
     { const [I, a] = inst(quad(), motes, { iR: 4 }); for (let i = 0; i < motes * 4; i++) a.iR.array[i] = Math.random(); I.instanceCount = motes; this.uMote = { value: 1 }; add(scene, I, material({ ...ADD, uniforms: { uCV, uShut, uMote: this.uMote }, side: THREE.DoubleSide, vs: `in vec4 iR;uniform vec3 uCV;uniform float uShut,uMote;out vec2 vQ;out float vA;void main(){vec3 B=vec3(46.,22.,46.);vec3 P=uCam+(fract(iR.xyz+(vec3(uTime*1.3,uTime*.35+sin(uTime+iR.w*9.)*.02,uTime*.8)-uCam)/B)-.5)*B;vec3 V=uCam-P;float D=length(V);V/=D;vec3 rv=-uCV*uShut*.45;float L=length(rv);vec3 d=L>.01?rv/L:vec3(0,1,0),x=normalize(cross(d,V)+1e-5);float w=max(.006+.010*iR.w,D*.0012);vec3 q=P+d*position.y*(L*.5+w)+x*position.x*w;vQ=position.xy;vA=smoothstep(22.,12.,D)*smoothstep(1.2,4.,D)*smoothstep(70.,22.,length(uCV))*uMote*w/(w+L*.012)*pow(iR.w,2.);vA*=.05+1.3*pow(sat(dot(-V,uSunDir)),6.);gl_Position=projectionMatrix*viewMatrix*vec4(q,1);}`,
@@ -71,6 +72,7 @@ export class FX {
         void main(){const float L=25.;float len=2.2+4.2*iR.w,z0=13.-mod(iR.x*L+uRun*(.85+.45*iR.w),L),z=z0+(position.y-.5)*len;vec3 p=path(z),q=path(z-.25);vec3 P=(uShip*vec4(p,1.)).xyz,d=normalize((uShip*vec4(q-p,0.)).xyz),V=uCam-P;float D=length(V);V/=D;
         float w=max((.005+.011*iR.w*iR.w)*(1.+.7*smoothstep(-1.,-8.,z)),D*.0007);P+=normalize(cross(d,V)+1e-5)*position.x*w;vQ=vec2(position.x,position.y*2.-1.);vK=iR.w;float n=uRush.w+uAir*.45;vA=smoothstep(12.,4.5,z)*smoothstep(-8.6,-2.2,z)*smoothstep(3.,6.5,D)*smoothstep(iR.z*.9,iR.z*.9+.22,n)*(1.-.45*iR.z)*(.35+.65*fract(iR.x*7.3+iR.w*3.1));gl_Position=projectionMatrix*viewMatrix*vec4(P,1);}`,
         fs: `in vec2 vQ;in float vA,vK;uniform vec4 uRush;uniform float uAir;void main(){float e=exp(-vQ.x*vQ.x*3.)*(1.-vQ.y*vQ.y)*vA;vec3 air=irradiance(vec3(0,1,0))*.34+uSunE*.035;oCol=vec4((mix(uRush.rgb,vec3(1.),.30*vK)*1.7*uRush.w+air*uAir*(.35+.4*vK))*e,0.);}` }), 45, 'slipstream'); }
+    this.sea = new Splash(scene, this.uShip);
     this.tmp = new THREE.Vector3(); this.tmp2 = new THREE.Vector3(); this.acc = new Map();
   }
   emit(P, x, y, z, vx, vy, vz, life, size, grav, drag, kind, r, g, b) { const i = P.i = (P.i + 1) % P.n, a = P.a; a.iP.array.set([x, y, z, this.t], i * 4); a.iV.array.set([vx, vy, vz, life], i * 4); a.iK.array.set([size, grav, drag, kind], i * 4); a.iC.array.set([r, g, b], i * 3); P.dirty = true; }
@@ -113,5 +115,5 @@ export class FX {
       for (const o of [0, 1]) { P.array.set([q.x, q.y, q.z], (b + o) * 3); aD.array.set([dx / l, dy / l, dz / l], (b + o) * 3); aS.array.set([o ? 1 : -1, W, I, r.kind], (b + o) * 4); aC.array.set(q.c, (b + o) * 3); } } });
     for (const a of [P, aD, aS, aC]) a.needsUpdate = true;
   }
-  reset() { this.rib.forEach(r => r.h.length = 0); this.lastCam = null; this.uRush.value.w = this.uAir.value = 0; for (const P of [this.sp, this.pf, this.bl, this.db]) { for (let i = 0; i < P.n; i++) P.a.iP.array[i * 4 + 3] = -1e4; P.dirty = true; } }
+  reset() { this.sea.reset(); this.rib.forEach(r => r.h.length = 0); this.lastCam = null; this.uRush.value.w = this.uAir.value = 0; for (const P of [this.sp, this.pf, this.bl, this.db]) { for (let i = 0; i < P.n; i++) P.a.iP.array[i * 4 + 3] = -1e4; P.dirty = true; } }
 }

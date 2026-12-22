@@ -25,6 +25,10 @@ export class Stage {
       f.mat.uniforms.uNear.value = c !== P ? +this.nearFade : 0;
       f.update(c, this.prev[i], al, dt, this.time, cam); const V = f.vis; tr.ride(V.s, V.u, this.f); const [sun, sky] = this.light(V.s), tun = this.W.inside(V.s); f.deck(this.f, V.u, sky, tun * .5, sun, !tr.inGap(V.s) && V.h > -3, V.s - tr.tunnel[0]);
       if (k < 8) { const on = c.dead > 0 ? 0 : 1, h = Math.max(.3, V.h / SCALE); TU.uBlob.value[k].set(this.f.p[0], this.f.p[1], this.f.p[2], on * Math.min(1, 1.5 / (h * h * .8 + .5))); const fl = f.mat.uniforms.uFlame.value, m = (f.magenta || 0) * .9, g = c.charging * 3.2, e = on * (.2 + f.thr * 2.4 + (c.surgeT > 0 ? 3.6 : 0) + m * 1.5) / (1 + Math.max(0, h - 1.2) * .6); TU.uGlow.value[k].set((fl.r + (1 - fl.r) * m) * e + .05 * g * on, (fl.g + (.06 - fl.g) * m) * e + g * on, (fl.b + (.42 - fl.b) * m) * e + .5 * g * on, 1); }
+      { // through the skin of the sea, on the way down or on the way out
+        const s0 = f.lastS ?? c.s; f.lastS = c.s; const q = !c.dead && Math.abs(c.s - s0) < 60 && c.s !== s0 ? tr.sea.findIndex(x => s0 < x && c.s >= x) : -1; if (q >= 0) { this.splash(c, f, q); this.onEvent(['splash', q], c, f); }
+        if (f.drip > 0 && k < 6 && dt > 0) { f.drip -= dt; const m = c === P ? 90 : 40, n = Math.floor(dt * m * f.drip + Math.random()); for (let i = 0; i < n; i++) { const e = Math.random() < .5 ? -1 : 1; fx.emit(fx.sp, ...f.pos.clone().addScaledVector(V.right, e * (.5 + Math.random()) * c.spec.half * SCALE).addScaledVector(V.fwd, -1.8 - Math.random() * 1.6).addScaledVector(V.up, .1 + Math.random() * .3).toArray(), ...c.vel.map((x, i) => x * .965 + V.right.getComponent(i) * e * (1 + Math.random() * 3) + V.up.getComponent(i) * 2 * Math.random()), .2 + .3 * Math.random(), .006 + .010 * Math.random(), 16, .3, -1, 1.3, 1.6, 1.7); } }
+      }
       const ds = 170; if (c.ev.length) { for (const e of c.ev) { this.event(e, c, f); this.onEvent(e, c, f); } c.ev.length = 0; }
       if (c.scrape > .3 && c.speed > 20 && !c.dead) { const s = c.scrapeSide, p = f.pos.clone().addScaledVector(f.vis.right, s * 2.3 * SCALE).addScaledVector(f.vis.fwd, (-1 + Math.random() * 3) * SCALE); const n = f.vis.right.clone().multiplyScalar(-s); fx.sparks(p, n, null, c.vel, Math.min(14, Math.ceil(dt * 420 * Math.min(1, c.speed / 120))), .8); }
       if (c.hull < c.spec.hull * .3 && !c.dead && Math.random() < dt * 30) fx.puff(f.pos.clone().addScaledVector(f.vis.fwd, -1.4).addScaledVector(f.up, .2), c.vel.map(x => x * .55), 1, .6, .35, .9, 2, .6);
@@ -38,8 +42,17 @@ export class Stage {
       // the harder it pulls, and the faster it goes, the more of the air shows
       const pull = P.dead > 0 ? 0 : Math.max(0, Math.min(1, (P.speed - 70) / 90)) * (.35 + .65 * Math.min(1, f0.thr)) + r.k * .4; r.a = (r.a || 0) + (pull - (r.a || 0)) * (1 - Math.exp(-dt * 5)); fx.uAir.value = r.a * on * (f0.hidden ? 0 : 1); fx.uRun.value += (16 + P.speed * .30 + r.k * 26) * dt;
       const V = f0.vis, d = this.air ||= new THREE.Vector3(); d.copy(V.vel).normalize().lerp(V.fwd, .5); if (P.speed < 20) d.copy(V.fwd); d.normalize(); const x = new THREE.Vector3().crossVectors(d, V.up).normalize(), y = new THREE.Vector3().crossVectors(x, d); fx.uShip.value.makeBasis(x, y, d).setPosition(f0.origin || f0.pos); fx.uHull.value.set(P.spec.half * SCALE, .62); }
+    { fx.sea.t = this.time; fx.sea.update(dt, P ? P.speed : 0); const y = cam.position.y, y0 = this.camY ?? y, far = !P || Math.min(...tr.sea.map(x => Math.abs(P.s - x))) > 120; this.camY = y; if (!far && dt > 0 && y * y0 <= 0 && Math.abs(y - y0) < 20 && this.riding !== false) this.wetT = 0; else this.wetT = (this.wetT ?? 9) + dt; const w = this.pipe.pComp.uniforms.uWet.value, L = .95; w.set(this.wetT < L ? (1 - this.wetT / L) ** 1.3 : 0, this.wetT); }
     { const F = this.lamp, a = F ? this.time - F.t : 9; if (F && a >= 0 && a < F.life) U.uLamp.value.set(F.p.x + F.v[0] * a, F.p.y + F.v[1] * a, F.p.z + F.v[2] * a, F.I * (1 - a / F.life) ** 2 * (.8 + .2 * Math.sin(this.time * 71))); else U.uLamp.value.w = 0; }
     fx.update(dt, this.time, fleet, R.craft, cam); TU.uPace.value = Math.min(1, fx.camVel.length() / 150); const cs = P ? P.s : 0, [sv] = this.light(cs); this.pipe.sunVis = sv; fx.uMote.value = 1 - this.W.inside(cs) * .7;
+  }
+  /** a craft goes through the surface: q 0 on the way in, 1 on the way out */
+  splash(c, f, q) {
+    const fx = this.fx, V = f.vis, p = f.pos.clone(), me = c === this.race.player, k = Math.min(1, .35 + c.speed / 230), d = new THREE.Vector3(...c.vel).normalize(), R = () => Math.random() * 2 - 1; fx.lit = q ? 1 : .6; fx.sea.hit(this.time, p, d, k * (me ? 1 : .85));
+    // drops thrown wide of the hull; they keep nearly all of its speed, so they hang beside it before they fall behind
+    for (let i = 0, n = me ? 110 : 40; i < n; i++) { const e = i & 1 ? 1 : -1, a = Math.random(), o = 3 + 15 * Math.random() ** 1.6; fx.emit(fx.sp, p.x + V.right.x * e * 1.3 + R() * .4, p.y + .1, p.z + V.right.z * e * 1.3 + R() * .4, ...c.vel.map((x, j) => x * (.80 + .16 * a) + V.right.getComponent(j) * e * o + (j === 1 ? 1 + 7 * Math.random() : 0)), .25 + .45 * Math.random(), .006 + .016 * Math.random() ** 3, 20, .5, -1, 1.5, 1.8, 1.9); }
+    for (const e of [-1, 1]) fx.puff(p.clone().addScaledVector(V.right, e * 2.2), c.vel.map((x, j) => x * .62 + V.right.getComponent(j) * e * 9), me ? 7 : 4, 1.5, .5, 0, 5, .8); fx.puff(p, c.vel.map(x => x * .16), 6, 2.6, .55, 0, 6, 1.3);
+    if (me) { fx.sea.bow(k, c.spec.half * SCALE); this.quake = Math.max(this.quake, .55 * k); } f.drip = q ? 1.5 : .8;
   }
   /** a craft goes up: fire, a wave through the air, bodywork and smoke */
   blow(p, v, f, k = 1) {
