@@ -6,7 +6,7 @@
 
 export class Track {
   constructor(d) {
-    Object.assign(this, { name: d.name, length: d.length, n: d.n, start: d.start, gap: d.gap, tunnel: d.tunnel, corkscrew: d.corkscrew, sections: d.sections, pads: d.pads, charge: d.charge, loop: d.loop, tube: d.tube, sea: d.sea });
+    Object.assign(this, { name: d.name, length: d.length, n: d.n, start: d.start, gap: d.gap, tunnel: d.tunnel, corkscrew: d.corkscrew, sections: d.sections, pads: d.pads, charge: d.charge, loop: d.loop, tube: d.tube, sea: d.sea, sky: d.sky });
     this.step = d.length / d.n;
     this.P = Float64Array.from(d.pos); this.T = Float64Array.from(d.tan); this.U = Float64Array.from(d.up);
     this.HW = Float64Array.from(d.hw); this.CUP = Float64Array.from(d.cup); this.K = Float64Array.from(d.k);
@@ -23,6 +23,8 @@ export class Track {
   curl(s) { const q = this.tube; if (s <= q[0] || s >= q[3]) return 0; const x = s / this.step, i = Math.floor(x) % this.n, t = x - i, j = (i + 1) % this.n; return Math.min(1, (this.HW[i] * (1 - t) + this.HW[j] * t) * (this.CUP[i] * (1 - t) + this.CUP[j] * t) / Math.PI); }
   paved(s) { const q = this.tube, hw = this.frameHW(s); if (s <= q[0] || s >= q[3]) return hw; return Math.min(hw, 15 + 2 * Math.max(0, Math.min(1, (s - q[1]) / (q[2] - q[1])))); }
   frameHW(s) { const x = this.wrap(s) / this.step, i = Math.floor(x) % this.n, t = x - Math.floor(x); return this.HW[i] * (1 - t) + this.HW[(i + 1) % this.n] * t; }
+  /** how steeply the road falls (+) or climbs (-) where that is steep enough to matter: 0 on every ordinary slope, 1 straight down */
+  steep(t) { const g = -t[1], x = Math.min(1, Math.max(0, (Math.abs(g) - .42) / .5)); return Math.sign(g) * x * x * (3 - 2 * x); }
   /** below the waterline */
   under(s) { return s > this.sea[0] - 90 && s < this.sea[1] + 90; }
   /** signed way across the road from b to a: in the tube, the short way round */

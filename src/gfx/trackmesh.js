@@ -3,7 +3,7 @@ import { THREE, U, litMaterial, material } from './lib.js';
 
 /** per-metre data the shaders need, as a 1-D texture: racing-line u, curvature, sky visibility, wetness */
 export function trackTexture(track, line, sky) {
-  const N = 4096, a = new Float32Array(N * 4); for (let i = 0; i < N; i++) { const s = i / N * track.length, f = track.frame(s); a[i * 4] = line.at(s); a[i * 4 + 1] = f.k * 100; a[i * 4 + 2] = sky ? sky(s) : 1; a[i * 4 + 3] = track.paved(s); }
+  const N = 6144, a = new Float32Array(N * 4); for (let i = 0; i < N; i++) { const s = i / N * track.length, f = track.frame(s); a[i * 4] = line.at(s); a[i * 4 + 1] = f.k * 100; a[i * 4 + 2] = sky ? sky(s) : 1; a[i * 4 + 3] = track.paved(s); }
   const h = Uint16Array.from(a, THREE.DataUtils.toHalfFloat), t = new THREE.DataTexture(h, N, 1, THREE.RGBAFormat, THREE.HalfFloatType); t.wrapS = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
 }
 export const TU = { uSea: { value: new THREE.Vector2() }, tTrack: { value: null }, uLen: { value: 1 }, tAsph: { value: null }, tAsphN: { value: null }, tAsphR: { value: null }, tBanner: { value: null }, uBlob: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, -999, 0, 0)) }, uGlow: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uPads: { value: [] }, uCharge: { value: [] }, uGap: { value: new THREE.Vector2() }, uStart: { value: 0 }, uPace: { value: 0 }, uTunnel: { value: new THREE.Vector2() }, uTube: { value: new THREE.Vector4() }, uLoop: { value: new THREE.Vector2() }, uPadT: { value: [] }, uOn: { value: new THREE.Vector4(0, 0, 0, 0) } };

@@ -3,7 +3,7 @@ import fs from 'fs'; import { Track } from '../src/track.js'; import { Race, DT,
 const t = new Track(JSON.parse(fs.readFileSync(new URL('../assets/track.json', import.meta.url))));
 export function run({ level = 1, seed = 3, ship = 0, delay = .16, look = .42, slide = true, surge = true, assist = .55, laps = 3, skill = .8, fight = false }) {
   const r = new Race(t, { level, seed, ship, laps, assist }), P = r.player, q = [], st = { walls: 0, falls: 0, wrecks: 0, kicks: 0, hits: 0, taken: 0, kos: 0, koed: 0 }; let k = { l: 0, r: 0, a: 0, th: 1 }, n = 0, wait = 0, near = 0, all = 0, swaps = 0, pl = 0;
-  while (!(P.finished && r.craft.some(c => c !== P && c.finished)) && r.time < 260) {
+  while (!(P.finished && r.craft.some(c => c !== P && c.finished)) && r.time < 330) {
     if (n++ % 4 === 0) { const v = Math.max(30, P.speed), la = 14 + v * look, [x, z] = P.aim(P.s + la, r.line.at(P.s + la) * .62); st.w = (st.w ?? 0) * .6 + P.yawRate * .4; const e = Math.atan2(x, z) - st.w * (delay + .05) * skill - Math.sin(P.slip) * .35 * skill; const kk = t.frame(P.s + v * .55).k, hard = Math.abs(kk) * v > .72;
       q.push([r.time, { l: e < -.035 ? 1 : 0, r: e > .035 ? 1 : 0, a: slide && hard && e * -Math.sign(kk) > -.03 ? -Math.sign(kk) : 0, th: Math.abs(kk) * v > 1.12 ? 0 : 1, br: Math.abs(kk) * v > 1.35 ? 1 : 0, su: surge && Math.abs(kk) < .0015 && P.hull > 52 && r.time > 5 }]); }
     while (q.length && q[0][0] < r.time - delay) k = q.shift()[1];

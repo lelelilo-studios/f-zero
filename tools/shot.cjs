@@ -11,5 +11,5 @@ exports.open = async ({ w = 1280, h = 720, q = 'low', args = '', page = 'index.h
 };
 if (require.main === module) (async () => {
   const [out, w = 1280, h = 720, q = 'low', ...js] = process.argv.slice(2); const t0 = Date.now(), s = await exports.open({ w: +w, h: +h, q }); console.log('load', Date.now() - t0, 'ms');
-  for (let i = 0; i < js.length; i++) { const t = Date.now(); await s.p.evaluate(js[i]); await s.p.screenshot({ path: js.length > 1 ? out.replace(/\.(\w+)$/, `_${i}.$1`) : out }); console.log('shot', i, Date.now() - t, 'ms'); } await s.close(); process.exit(0);
+  for (let i = 0; i < js.length; i++) { const t = Date.now(); await s.p.evaluate(js[i]); await s.p.screenshot({ timeout: 70000, path: js.length > 1 ? out.replace(/\.(\w+)$/, `_${i}.$1`) : out }); console.log('shot', i, Date.now() - t, 'ms'); } await s.close(); process.exit(0);
 })().catch(e => { console.error(String(e).slice(0, 800)); process.exit(1); });

@@ -92,7 +92,7 @@ export class Game {
       [9, () => { this.at = -1e9; cam.position.set(-250 - T * 5, 45 + T * 2, 330 - T * 4); cam.up.set(0, 1, 0); cam.lookAt(-545, 84, 135); cam.fov = 58; }],
       [7, () => { this.at = lf.vis.s; this.cine.orbit(cam, lf.vis, .55 + T * .10, 8.6 - T * .15, 1.5 + T * .08, 46, .8, .4); }],
       [8, () => { const s = tr.sea[0] + 210 + T * 46, f = tr.surface(s, 3); this.at = s; cam.position.set(f.p[0] + f.u[0] * 11, f.p[1] + f.u[1] * 11, f.p[2] + f.u[2] * 11); cam.up.set(...f.u); const q = tr.surface(s + 70, 8); cam.lookAt(q.p[0] + q.u[0] * 9, q.p[1] + q.u[1] * 9, q.p[2] + q.u[2] * 9); cam.fov = 66; }],
-      [8, () => { this.at = -1e9; const f = tr.surface(7500 + T * 5, 0), q = tr.surface(7590 + T * 3, 0); cam.position.set(f.p[0] - f.r[0] * 95, 16 + T, f.p[2] - f.r[2] * 95); cam.up.set(0, 1, 0); cam.lookAt(q.p[0], q.p[1] + 4, q.p[2]); cam.fov = 54; }],
+      [8, () => { this.at = -1e9; const f = tr.surface(tr.loop[0] - 569 + T * 5, 0), q = tr.surface(tr.loop[0] - 479 + T * 3, 0); cam.position.set(f.p[0] - f.r[0] * 95, 16 + T, f.p[2] - f.r[2] * 95); cam.up.set(0, 1, 0); cam.lookAt(q.p[0], q.p[1] + 4, q.p[2]); cam.fov = 54; }],
       [7, () => { this.at = lf.vis.s; this.cine.orbit(cam, lf.vis, 2.75 - T * .05, 11.5, 2.6, 58, 2, 1); }]];
     if (T > list[this.shot % list.length][0]) { this.shot++; this.shotT = 0; this.pipe.first = true; return this.shots(0, cam); } list[this.shot % list.length][1]();
   }
