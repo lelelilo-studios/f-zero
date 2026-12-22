@@ -1,7 +1,7 @@
 // Scanned trees and shrubs as 16-angle impostors: per-pixel normals, translucency, canopy shadowing.
 import { THREE, U, material } from './lib.js';
 import { inflate } from '../meshpack.js';
-export const SIZE = [8.6, 7.0, 8.8, 10.5, 3.6, 3.4, 3.7, 4.2];                       // metres tall in the world
+export const SIZE = [5.6, 4.7, 6.0, 7.0, 3.6, 3.4, 3.7, 4.2];                       // metres tall in the world
 const VS = `in vec4 iP;in vec3 iQ;uniform vec2 uCell[8];uniform float uSize[8];uniform float uDens;out vec2 vA,vB,vC2;out vec4 vK;out vec3 vR,vU,vF,vW;flat out float vAo,vHt;flat out vec3 vTint,vTone;uniform vec3 uTone[8];
 void main(){int t=int(iQ.x+.5);float h=uSize[t]*iP.w,S=h*uCell[t].x/uCell[t].y;vec3 c=iP.xyz+vec3(0,h*.5,0);
 #ifdef SHADOW

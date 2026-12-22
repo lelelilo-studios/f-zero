@@ -52,9 +52,9 @@ export class Pipeline {
   size(w, h) { this.W = w; this.H = h; this.gl.setPixelRatio(1); this.gl.setSize(w, h, false); this.alloc(); }
   alloc() {
     const s = this.q.scale * this.dyn, w = Math.max(320, Math.round(this.W * s) & ~1), h = Math.max(180, Math.round(this.H * s) & ~1); if (this.rw === w && this.rh === h && this.rtMs === this.q.msaa) return; this.rw = w; this.rh = h; this.rtMs = this.q.msaa;
-    for (const k of ['hdr', 'mb', 'mb2', 'ldr', 'refl']) this[k]?.dispose(); this.bl?.forEach(t => t.dispose()); this.bu?.forEach(t => t.dispose());
+    for (const k of ['hdr', 'mb', 'mb2', 'vel', 'tile', 'nbr', 'ldr', 'refl']) this[k]?.dispose(); this.bl?.forEach(t => t.dispose()); this.bu?.forEach(t => t.dispose());
     const H = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }, d = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
-    this.hdr = new THREE.WebGLRenderTarget(w, h, { ...H, samples: this.q.msaa, depthTexture: d }); this.mb = new THREE.WebGLRenderTarget(w, h, { ...H, depthBuffer: false }); this.mb2 = new THREE.WebGLRenderTarget(w, h, { ...H, depthBuffer: false }); this.ldr = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
+    this.hdr = new THREE.WebGLRenderTarget(w, h, { ...H, samples: this.q.msaa, depthTexture: d }); this.mb = new THREE.WebGLRenderTarget(w, h, { ...H, depthBuffer: false }); this.mb2 = new THREE.WebGLRenderTarget(w, h, { ...H, depthBuffer: false }); { const N = { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false }, K = this.tileK = Math.max(16, Math.round(h / 1080 * 32 / 8) * 8); this.vel = new THREE.WebGLRenderTarget(w, h, N); this.tile = new THREE.WebGLRenderTarget(Math.ceil(w / K), Math.ceil(h / K), N); this.nbr = new THREE.WebGLRenderTarget(Math.ceil(w / K), Math.ceil(h / K), N); } this.ldr = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
     const rs = this.q.refl; this.refl = new THREE.WebGLRenderTarget(Math.round(w * rs), Math.round(h * rs), { ...H, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true }); this.bl = []; this.bu = [];
     let a = w >> 1, b = h >> 1; for (let i = 0; i < this.q.bloom; i++) { this.bl.push(new THREE.WebGLRenderTarget(a, b, { ...H, depthBuffer: false })); this.bu.push(new THREE.WebGLRenderTarget(a, b, { ...H, depthBuffer: false })); a = Math.max(2, a >> 1); b = Math.max(2, b >> 1); }
     this.cam.aspect = this.W / this.H; this.first = true;
@@ -62,13 +62,23 @@ export class Pipeline {
   initPost() {
     const S = v => ({ value: v }), v2 = () => S(new THREE.Vector2());
     this.exp = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }));
-    this.pMB = pass(`uniform sampler2D tC,tD;uniform mat4 uInv,uPrev;uniform vec2 uPx;uniform float uAmt;uniform int uN,uFill;
-      vec2 vel(vec2 uv,float d){vec4 p=uInv*vec4(uv*2.-1.,d*2.-1.,1);vec4 q=uPrev*vec4(p.xyz/p.w,1);if(q.w<=0.)return vec2(0);return (uv-(q.xy/q.w*.5+.5))*uAmt;}
+    // motion blur by gathering along the fastest motion nearby, so a pylon that crosses 100 pixels in a frame smears over the calm cliff behind it instead of keeping a hard edge
+    this.pVel = pass(`uniform sampler2D tC,tD;uniform mat4 uInv,uPrev;uniform vec2 uPx;uniform float uAmt,uMax;
+      void main(){float d=texture(tD,vUv).r,a=texture(tC,vUv).a;vec4 p=uInv*vec4(vUv*2.-1.,d*2.-1.,1);vec4 q=uPrev*vec4(p.xyz/p.w,1);vec2 v=q.w<=0.?vec2(0):(vUv-(q.xy/q.w*.5+.5))*uAmt;v*=1.-smoothstep(0.,.6,a);
+      float l=length(v/uPx);if(l>uMax)v*=uMax/l;o=vec4(v/uPx,min(1./max(p.w,1e-5),6e4),a);}`, { tC: S(null), tD: S(null), uInv: S(new THREE.Matrix4()), uPrev: S(new THREE.Matrix4()), uPx: v2(), uAmt: S(.5), uMax: S(60) });
+    this.pTile = pass(`uniform sampler2D t;uniform int uK;void main(){ivec2 b=ivec2(gl_FragCoord.xy)*uK,m=textureSize(t,0)-1;vec2 r=vec2(0);float q=0.;int s=uK/8;for(int y=0;y<8;y++)for(int x=0;x<8;x++){vec2 v=texelFetch(t,min(b+ivec2(x,y)*s+s/2,m),0).xy;float l=dot(v,v);if(l>q){q=l;r=v;}}o=vec4(r,0,0);}`, { t: S(null), uK: S(32) });
+    this.pNbr = pass(`uniform sampler2D t;void main(){ivec2 p=ivec2(gl_FragCoord.xy),m=textureSize(t,0)-1;vec2 r=vec2(0);float q=0.;for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 v=texelFetch(t,clamp(p+ivec2(x,y),ivec2(0),m),0).xy;float l=dot(v,v);if(l>q){q=l;r=v;}}o=vec4(r,0,0);}`, { t: S(null) });
+    this.pMB = pass(`uniform sampler2D tC,tV,tN;uniform vec2 uPx;uniform int uN,uFill,uK;
       float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
-      void main(){vec4 c=texture(tC,vUv);float d=texture(tD,vUv).r;vec2 v=vel(vUv,d)*(1.-smoothstep(.0,.6,c.a));float l=length(v/uPx),mx=float(uN)*3.2+6.;if(l>mx)v*=mx/l;if(l<.6){o=vec4(c.rgb,c.a);return;}
-      if(uFill>0){v/=float(uN);vec3 s=c.rgb;float w=1.;for(int i=0;i<4;i++){float t=(float(i)+.5)/4.-.5;vec4 q=textureLod(tC,vUv+v*t*1.6,0.);float k=1.-smoothstep(.0,.14,q.a);s+=min(q.rgb,vec3(40.))*k;w+=k;}o=vec4(s/w,c.a);return;} // second pass closes the gaps between the first pass's samples
-      float j=ign(gl_FragCoord.xy)-.5;vec3 s=c.rgb;float w=1.;for(int i=0;i<uN;i++){float t=(float(i)+.5+j)/float(uN)-.5;vec4 q=textureLod(tC,vUv+v*t,0.);float k=1.-smoothstep(.0,.14,q.a);s+=min(q.rgb,vec3(40.))*k;w+=k;}o=vec4(s/w,c.a);}`,
-      { tC: S(null), tD: S(null), uInv: S(new THREE.Matrix4()), uPrev: S(new THREE.Matrix4()), uPx: v2(), uAmt: S(.5), uN: S(12), uFill: S(0) });
+      vec3 sq(vec3 c){c=min(c,vec3(40.));return c/(1.+max(c.r,max(c.g,c.b)));} // averaged compressed, so one bright tap cannot leave a dot pattern
+      float cov(float T,float l){return 1.-smoothstep(.85,1.15,T/(l*.5+.4));}
+      void main(){vec4 c=texture(tC,vUv);if(c.a>.6){o=c;return;}ivec2 p=ivec2(gl_FragCoord.xy);vec4 V=texelFetch(tV,p,0);float j=ign(gl_FragCoord.xy)-.5,j2=ign(gl_FragCoord.yx+17.)-.5;
+      vec2 vn=texelFetch(tN,clamp(ivec2((gl_FragCoord.xy+vec2(j,j2)*float(uK)*.7)/float(uK)),ivec2(0),textureSize(tN,0)-1),0).xy;float ln=length(vn),lc=length(V.xy);if(ln<.7){o=c;return;}
+      int n=uFill>0?4:uN;float sp=uFill>0?1.5/float(uN):1.;if(uFill>0)j*=.5;vec3 s=vec3(0),c0=sq(c.rgb);vec2 vo=lc>.7?V.xy:vn;
+      for(int i=0;i<n;i++){float t=((float(i)+.5+j)/float(n)-.5)*sp;vec2 d=((i&1)==0?vn:vo)*t,u=vUv+d*uPx;float T=length(d)/(uFill>0?sp:1.);vec4 Q=textureLod(tV,u,0.);vec3 q=sq(textureLod(tC,u,0.).rgb);
+        float r=(V.z-Q.z)/min(V.z,Q.z),fr=smoothstep(.02,.12,r),bk=smoothstep(.02,.12,-r),ct=cov(T,length(Q.xy)),cc=cov(T,lc);float k=(fr*ct+bk*cc+(1.-fr-bk)*(uFill>0?1.:max(ct,cc)))*(1.-smoothstep(0.,.14,Q.a));s+=mix(c0,q,k);}
+      s/=float(n);o=vec4(s/max(1.-max(s.r,max(s.g,s.b)),.02),c.a);}`,
+      { tC: S(null), tV: S(null), tN: S(null), uPx: v2(), uN: S(12), uFill: S(0), uK: S(32) });
     this.pDown = pass(`uniform sampler2D t;uniform vec2 uPx;uniform float uFirst;vec3 S(float x,float y){vec3 c=textureLod(t,vUv+vec2(x,y)*uPx,0.).rgb;return dot(c,c)<1e9?min(max(c,0.),vec3(200.)):vec3(0);}float K(vec3 c){return 1./(1.+dot(c,vec3(.25,.5,.25))*.55);}
       void main(){vec3 a=S(-2.,2.),b=S(0.,2.),c=S(2.,2.),d=S(-2.,0.),e=S(0.,0.),f=S(2.,0.),g=S(-2.,-2.),h=S(0.,-2.),i=S(2.,-2.),j=S(-1.,1.),k=S(1.,1.),l=S(-1.,-1.),m=S(1.,-1.);
       if(uFirst>.5){vec3 A=(j+k+l+m)*.25,B=(a+b+d+e)*.25,C=(b+c+e+f)*.25,D=(d+e+g+h)*.25,E=(e+f+h+i)*.25;float wa=K(A)*.5,wb=K(B)*.125,wc=K(C)*.125,wd=K(D)*.125,we=K(E)*.125;o=vec4((A*wa+B*wb+C*wc+D*wd+E*we)/(wa+wb+wc+wd+we),1);}
@@ -115,7 +125,9 @@ export class Pipeline {
     const VP = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), iVP = VP.clone().invert(); if (this.sky) this.sky.material.uniforms.uInvVP.value.copy(iVP);
     cam.layers.set(LAYER.MAIN); gl.setRenderTarget(this.hdr); gl.setClearColor(0, 0); gl.clear(true, true, false); gl.render(scene, cam);
     const px = [1 / this.rw, 1 / this.rh]; let src = this.hdr; if (this.first) this.prevVP.copy(VP);
-    if (this.q.mb && this.blurScale > 0) { const u = this.pMB.uniforms; u.tC.value = this.hdr.texture; u.tD.value = this.hdr.depthTexture; u.uInv.value.copy(iVP); u.uPrev.value.copy(this.prevVP); u.uPx.value.set(...px); u.uAmt.value = this.blurScale * .5 * Math.min(2.2, (1 / 60) / Math.max(dt, 1 / 400)); u.uN.value = this.q.mb; u.uFill.value = 0; draw(gl, this.pMB, this.mb); src = this.mb; if (this.mb2) { u.tC.value = this.mb.texture; u.uFill.value = 1; draw(gl, this.pMB, this.mb2); src = this.mb2; } }
+    if (this.q.mb && this.blurScale > 0) { const v = this.pVel.uniforms, u = this.pMB.uniforms, K = this.tileK; v.tC.value = this.hdr.texture; v.tD.value = this.hdr.depthTexture; v.uInv.value.copy(iVP); v.uPrev.value.copy(this.prevVP); v.uPx.value.set(...px); v.uAmt.value = this.blurScale * .5 * Math.min(2.2, (1 / 60) / Math.max(dt, 1 / 400)); v.uMax.value = Math.min(K * 1.9, this.q.mb * 4.6 + 6);
+      draw(gl, this.pVel, this.vel); this.pTile.uniforms.t.value = this.vel.texture; this.pTile.uniforms.uK.value = K; draw(gl, this.pTile, this.tile); this.pNbr.uniforms.t.value = this.tile.texture; draw(gl, this.pNbr, this.nbr);
+      u.tC.value = this.hdr.texture; u.tV.value = this.vel.texture; u.tN.value = this.nbr.texture; u.uPx.value.set(...px); u.uN.value = this.q.mb; u.uK.value = K; u.uFill.value = 0; draw(gl, this.pMB, this.mb); u.tC.value = this.mb.texture; u.uFill.value = 1; draw(gl, this.pMB, this.mb2); src = this.mb2; }
     this.prevVP.copy(VP);
     let s = src; this.bl.forEach((b, i) => { const u = this.pDown.uniforms; u.t.value = s.texture; u.uPx.value.set(1 / s.width, 1 / s.height); u.uFirst.value = i === 0 ? 1 : 0; draw(gl, this.pDown, b); s = b; });
     let up = this.bl[this.bl.length - 1]; for (let i = this.bl.length - 2; i >= 0; i--) { const u = this.pUp.uniforms; u.t.value = up.texture; u.u.value = this.bl[i].texture; u.uPx.value.set(1 / up.width, 1 / up.height); u.uW.value = 1; draw(gl, this.pUp, this.bu[i]); up = this.bu[i]; }

@@ -7,7 +7,7 @@ import { rng } from '../sim.js';
 const N = 256, BANDS = [421, 67, 11.3], C = 3, CHOP = 1.05;
 
 function spectrum() {
-  const r = rng(4242), a = new Float32Array(N * N * C * 4), g = 9.81, U10 = 6.4, fetch = 9e3, gam = 2.2, wd = [.78, .62];
+  const r = rng(4242), a = new Float32Array(N * N * C * 4), g = 9.81, U10 = 4.7, fetch = 5.5e3, gam = 1.7, wd = [.78, .62];
   const al = .076 * Math.pow(U10 * U10 / (fetch * g), .22), wp = 22 * Math.pow(g * g / (U10 * fetch), 1 / 3);
   const gauss = () => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r()), h0 = new Float32Array(N * N * C * 2);
   for (let c = 0; c < C; c++) {
@@ -18,9 +18,9 @@ function spectrum() {
       const w = Math.sqrt(g * k * (1 + k * k * 7.4e-5)), sg = w <= wp ? .07 : .09, rr = Math.exp(-((w - wp) ** 2) / (2 * sg * sg * wp * wp));
       // sheltered water: a young local chop, spread wide so crests are short and broken, over a faint remnant of open-sea swell from another quarter
       let S = al * g * g / w ** 5 * Math.exp(-1.25 * (wp / w) ** 4) * gam ** rr;
-      const r0 = w / wp, sp = r0 < 1 ? 1.6 : Math.max(.35, 1.6 * r0 ** -1.1), ct = (kx * wd[0] + kz * wd[1]) / k, NRM = [1.02, .86, .70, .64][Math.min(3, Math.round(sp * 2))] || .7, D = (ct > 0 ? ct ** (2 * sp) : 0) * .5 * NRM + .10;
+      const r0 = w / wp, sp = r0 < 1 ? 1 : Math.max(.3, r0 ** -1.1), ct = (kx * wd[0] + kz * wd[1]) / k, NRM = [1.02, .86, .70, .64][Math.min(3, Math.round(sp * 2))] || .7, D = (ct > 0 ? ct ** (2 * sp) : 0) * .42 * NRM + .16;
       S *= D * (g / (2 * w)) / k * Math.exp(-k * k * 1.2e-4);
-      const ws = .92, cs = (kx * -.35 + kz * .94) / k; S += .0016 * Math.exp(-((w - ws) ** 2) / .012) * (cs > 0 ? cs ** 6 : 0) * (g / (2 * w)) / k;
+      const ws = .92, cs = (kx * -.35 + kz * .94) / k; S += .0010 * Math.exp(-((w - ws) ** 2) / .012) * (cs > 0 ? cs ** 6 : 0) * (g / (2 * w)) / k;
       const A = Math.sqrt(S / 2) * dk; h0[i] = g1 * A; h0[i + 1] = g2 * A;
     }
   }
@@ -66,7 +66,7 @@ export class Ocean {
       fs: `in vec3 vW;in vec2 vX;in float vH;uniform sampler2D G0,G1,G2,tRefl,tShore;uniform mat4 uReflM;uniform float uReflOn;uniform vec4 uShoreR;
       void main(){vec3 V=uCam-vW;float dist=length(V);V/=dist;
       // wind lanes: glassy slicks and ruffled patches break up any repetition
-      vec2 wx=mat2(.78,-.62,.62,.78)*vX;float lane=fbm(wx*vec2(.0021,.0065)+uTime*.004),lane2=fbm(vX*.011+5.-uTime*.01);float ruf=mix(.42,1.25,smoothstep(.28,.72,lane*.7+lane2*.3));
+      vec2 wx=mat2(.78,-.62,.62,.78)*vX;float lane=fbm(wx*vec2(.0021,.0065)+uTime*.004),lane2=fbm(vX*.011+5.-uTime*.01);float ruf=mix(.22,1.3,smoothstep(.34,.66,lane*.72+lane2*.28));
       vec4 g0=texture(G0,vX*${B[0]}),g1=texture(G1,vX*${B[1]}),g2=texture(G2,(mat2(.8,.6,-.6,.8)*vX)*${B[2]});g2.xy=mat2(.8,-.6,.6,.8)*g2.xy;
       vec2 s=g0.xy+g1.xy*mix(.75,1.1,ruf)+g2.xy*ruf;float var=max(0.,g0.z-dot(g0.xy,g0.xy))+max(0.,g1.z-dot(g1.xy,g1.xy))*ruf+max(0.,g2.z-dot(g2.xy,g2.xy))*ruf*ruf;
       vec4 sh=vec4(1,0,0,0);vec2 su=(vX-uShoreR.xy)*uShoreR.z;if(uShoreR.w>.5&&su.x>0.&&su.x<1.&&su.y>0.&&su.y<1.)sh=texture(tShore,su);float shore=sh.r*64.;

@@ -16,9 +16,9 @@ export function rockMaterial(tex, far = false) {
     #ifdef FAR
     vec3 r2=r1;vec3 Nn=triN(tRN,q,w,N,.8);
     #else
-    vec3 q2=P*vec3(.023,.021,.023)+.37;vec3 r2=tri(tR2,q2,w);vec3 Nn=triN(tRN,q,w,N,mix(1.25,.7,sat(d/900.)));Nn=triN(tR2N,q2*1.0,w,Nn,.80);
+    vec3 q2=P*vec3(.023,.021,.023)+.37;vec3 r2=tri(tR2,q2,w);vec3 Nn=triN(tRN,q,w,N,mix(.95,.65,sat(d/900.)));Nn=triN(tR2N,q2*1.0,w,Nn,.62);
     #ifndef LITE
-    if(d<140.){vec3 q3=P*.21;Nn=triN(tR2N,q3,w,Nn,.55*smoothstep(140.,30.,d));r1*=mix(vec3(1),tri(tR2,q3,w)*1.75,.55*smoothstep(140.,30.,d));}
+    if(d<140.){vec3 q3=P*.21;Nn=triN(tR2N,q3,w,Nn,.40*smoothstep(140.,30.,d));r1*=mix(vec3(1),tri(tR2,q3,w)*1.75,.55*smoothstep(140.,30.,d));}
     #endif
     #endif
     float g=dot(r1,vec3(.33)),big=n3(P*vec3(.017,.011,.017),w),mid=n3(P*vec3(.09,.05,.09)+7.,w);
