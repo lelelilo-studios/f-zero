@@ -5,7 +5,7 @@ import { SCALE } from './ships.js';
 const V = () => new THREE.Vector3(), lerp = (a, b, t) => a + (b - a) * t, damp = (r, dt) => 1 - Math.exp(-r * dt), RAD = Math.PI / 360;
 const HORIZON = .24, SEAT = .40, HOVER = .74;                          // on a level road: horizon this far above, craft this far below mid-frame (in half-heights)
 export class ChaseCam {
-  constructor(track) { this.track = track; this.f = track.newFrame(); this.up = V().set(0, 1, 0); this.dir = V(); this.dUp = V(); this.dDir = V(); this.pos = V(); this.look = V(); this.fov = 74; this.mode = 0; this.size = 6; this.psi = 0; this.air = 0; this.shake = 0; this.t = 0; this.boost = 0; this.lat = 0; this.s0 = 0; this.sl = 0; this.slV = 0; this.jolt = 0; this.h0 = 0; this.reset = true; }
+  constructor(track) { this.track = track; this.f = track.newFrame(); this.up = V().set(0, 1, 0); this.dir = V(); this.dUp = V(); this.dDir = V(); this.pos = V(); this.look = V(); this.fov = 74; this.mode = 0; this.size = 6; this.psi = 0; this.air = 0; this.shake = 0; this.t = 0; this.boost = 0; this.lat = 0; this.s0 = 0; this.sl = 0; this.slV = 0; this.jolt = 0; this.h0 = 0; this.kt = 9; this.kp = 0; this.p0 = 0; this.g0 = 0; this.reset = true; }
   update(cam, c, vis, dt, back = false) {
     this.t += dt; const P = vis.pos, F = vis.fwd, sp = Math.min(1.45, c.speed / 168), k = this.reset ? 1 : 0, f = this.track.ride(vis.s, vis.u, this.f), T = V().set(...f.t), R = V().set(...f.r), N = V().set(...f.u);
     // ---- where to look: mostly along the nose, but in a slide along the way it is really going, so the hull swings across the frame
@@ -17,14 +17,16 @@ export class ChaseCam {
     else { this.up.lerp(vis.up, damp(3, dt)).normalize(); const vd = V().copy(vis.vel).normalize().lerp(F, .55); this.dir.lerp(vd, damp(9, dt)); this.dUp.copy(this.up).sub(N); this.dDir.copy(this.dir).sub(road); }
     this.dir.addScaledVector(this.up, -this.dir.dot(this.up)).normalize(); this.air = lerp(this.air, vis.grounded ? 0 : 1, k || damp(2.6, dt));
     // ---- lens: opens with speed. Distance follows it so the craft keeps its size, giving a little on a boost
-    const b = c.surgeT > 0 ? 1 : c.padT > 0 || c.kick > 0 ? .55 : 0; this.boost = lerp(this.boost, b, k || damp(b > this.boost ? 6 : 2.4, dt)); this.fov = lerp(this.fov, 62 + 15 * Math.pow(sp, 1.3), k || damp(3, dt)); const fov = this.fov + this.boost * 8, th = Math.tan(fov * RAD);
+    if (c.padT > this.p0 + .1) { this.kt = 0; this.kp = 1; } else if (c.surgeT > this.g0 + .1) { this.kt = 0; this.kp = .7; } this.p0 = c.padT; this.g0 = c.surgeT; if (k) this.kt = 9; this.kt += dt;
+    // on a pad or a surge the craft leaps ahead and the view is dragged after it
+    const punch = this.kp * Math.exp(-this.kt * 3.1) * (1 - Math.exp(-this.kt * 26)), b = c.surgeT > 0 ? 1 : c.padT > .15 ? .9 : c.kick > 0 ? .5 : 0; this.boost = lerp(this.boost, b, k || damp(b > this.boost ? 6 : 2.4, dt)); this.fov = lerp(this.fov, 62 + 15 * Math.pow(sp, 1.3), k || damp(3, dt)); const fov = this.fov + this.boost * 8 + punch * 11, th = Math.tan(fov * RAD);
     if (c.hit > this.h0 + .02) this.jolt = Math.max(this.jolt, (c.hit - .14) * .5); this.h0 = c.hit; this.jolt *= Math.exp(-15 * dt);          // a graze is felt in the hull; only a real blow reaches the camera, and is gone in a blink
-    this.shake = Math.max(this.shake * Math.exp(-9 * dt), this.jolt, c.landQ * .40, this.boost * .06 + Math.max(0, sp - .9) * .04 + c.scrape * .14);
+    this.shake = Math.max(this.shake * Math.exp(-9 * dt), this.jolt, c.landQ * .40, this.boost * .06 + Math.max(0, sp - .9) * .04 + c.scrape * .14 + punch * .22);
     const right = V().crossVectors(this.dir, this.up).normalize();
     this.lat = lerp(this.lat, -(vis.steer * .30 + (c.abR - c.abL) * .32), k || damp(6, dt));                    // it leads a hand's breadth into the turn
     if (this.mode === 1) { this.pos.copy(P).addScaledVector(F, 1.7).addScaledVector(vis.up, .78); this.look.copy(this.pos).addScaledVector(F, 20).addScaledVector(vis.up, -.9); }
     else {
-      const far = this.mode === 2 ? 1.45 : 1, s = back ? -1 : 1, pitch = Math.atan(HORIZON * th), d = (6.1 + this.boost * .9 + this.air * .8) * far / th, H = d * Math.tan(pitch + Math.atan(SEAT * th)), g = 1 - this.air;
+      const far = this.mode === 2 ? 1.45 : 1, s = back ? -1 : 1, pitch = Math.atan(HORIZON * th), d = (6.1 + this.boost * .9 + this.air * .8 + punch * 2.1) * far / th, H = d * Math.tan(pitch + Math.atan(SEAT * th)), g = 1 - this.air;
       this.pos.copy(P).addScaledVector(this.dir, -d * s).addScaledVector(this.up, H - Math.max(-.4, Math.min(.4, vis.h - HOVER)) * .75 * g).addScaledVector(right, this.lat); this.look.copy(this.pos).addScaledVector(this.dir, 30 * s * Math.cos(pitch)).addScaledVector(this.up, -30 * Math.sin(pitch));
     }
     const n = (a, b) => Math.sin(this.t * a) * Math.sin(this.t * b + 1.3), q = this.shake * (this.shakeScale ?? 1); this.pos.addScaledVector(right, q * .15 * n(61, 23)).addScaledVector(this.up, q * .18 * n(53, 31)); this.look.addScaledVector(right, q * .6 * n(47, 29)).addScaledVector(this.up, q * .7 * n(59, 19));

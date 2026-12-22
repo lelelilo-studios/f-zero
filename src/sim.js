@@ -14,7 +14,7 @@ export class Craft {
   constructor(track, spec, id) {
     this.track = track; this.spec = spec; this.id = id; this.isPlayer = false; this.name = spec.name;
     this.pos = [0, 0, 0]; this.vel = [0, 0, 0]; this.fwd = [0, 0, 1]; this.up = [0, 1, 0]; this.right = [1, 0, 0];
-    this.in = { steer: 0, thrust: 0, brake: 0, abL: 0, abR: 0, surge: false, shunt: 0, spin: false, pitch: 0 }; this.out = false; this.kos = 0;
+    this.in = { steer: 0, thrust: 0, brake: 0, abL: 0, abR: 0, surge: false, shunt: 0, spin: false, attack: false, pitch: 0 }; this.koV = [0, 0, 0]; this.out = false; this.kos = 0;
     this.sf = track.newFrame(); this.q = { s: 0, u: 0, h: 0 };
     this.reset(0, 0);
   }
@@ -155,7 +155,7 @@ export class Craft {
   /** a blow from another craft: hull lost, shoved off line, grip gone for a moment. The last of the hull is a knock-out, and for a rival that is the end of the race */
   strike(by, dmg, push) {
     if (this.finished || this.invuln > 0 || this.dead > 0) return false; dmg *= Math.sqrt((by?.spec.mass ?? 1) / this.spec.mass); this.hull -= dmg; this.stunT = Math.max(this.stunT, push ? .45 : 0); if (push) for (let i = 0; i < 3; i++) this.vel[i] += this.sf.r[i] * push / this.spec.mass; this.hit = 1; this.charge = 0;
-    if (this.hull > 0) { this.foe = by; this.foeT = 1.1; return true; } this.hull = 0; this.emit('ko', by?.name); if (by) { by.kos++; by.hull = Math.min(by.spec.hull, by.hull + by.spec.hull * .35); by.emit('kod', this); }
+    if (this.hull > 0) { this.foe = by; this.foeT = 1.1; return true; } this.hull = 0; for (let i = 0; i < 3; i++) this.koV[i] = this.vel[i]; this.koSide = Math.sign(push) || 1; this.emit('ko', by?.name); if (by) { by.kos++; by.hull = Math.min(by.spec.hull, by.hull + by.spec.hull * .35); by.emit('kod', this); }
     if (this.isPlayer) this.wreck(2.0, .62); else { this.out = true; this.wreck(1e9, 0); } return true;
   }
   damage(x) { if (this.finished || this.invuln > 0 || this.dead > 0) return; this.hull -= x * (this.isPlayer ? 1 : .55); if (this.hull <= 0) { this.hull = 0; this.emit('wreck'); this.wreck(2.0, .62); } }
@@ -234,7 +234,7 @@ export class Pilot {
 Pilot.prototype.fight = function (dt, race, v) {
   const c = this.c, t = c.track; this.strikeWait -= dt; if (this.mark) { const m = this.mark, d = t.delta(m.s, c.s), du = t.across(m.u, c.u, c.s); this.tell -= dt; if (m.dead || Math.abs(d) > 7.5 || Math.abs(du) > 9) { this.mark = null; c.warnT = 0; this.strikeWait = 2; return; } if (this.tell <= 0) { c.in.shunt = Math.sign(du) || 1; this.mark = null; this.strikeWait = lerp([22, 13, 7.5][race.level], [13, 7.5, 4][race.level], this.hot) * (.7 + .6 * this.r()); } return; }
   if (this.strikeWait > 0 || race.time < 9 || c.finished || !c.grounded || v < 90 || Math.abs(t.curv(c.s + 60)) > .0045 || t.delta(t.gap[0], c.s) < 420 && t.delta(t.gap[0], c.s) > -200) return;
-  for (const o of race.craft) if (o !== c && !o.dead && o.invuln <= 0) { const d = Math.abs(t.delta(o.s, c.s)), du = Math.abs(t.across(o.u, c.u, c.s)); if (d < 4.5 && du > 2.2 && du < 7.5 && (o.isPlayer || this.r() < .25)) { this.mark = o; this.tell = .42; c.warnT = .5; if (o.isPlayer) c.emit('tell', Math.sign(t.across(c.u, o.u, c.s))); return; } }
+  for (const o of race.craft) if (o !== c && !o.dead && o.invuln <= 0) { const d = Math.abs(t.delta(o.s, c.s)), du = Math.abs(t.across(o.u, c.u, c.s)); if (d < 4.5 && du > 2.2 && du < 7.5 && (o.isPlayer || this.r() < .25)) { this.mark = o; this.tell = .42; c.warnT = .5; c.warnS = Math.sign(t.across(o.u, c.u, c.s)) || 1; if (o.isPlayer) c.emit('tell', Math.sign(t.across(c.u, o.u, c.s))); return; } }
   this.strikeWait = .15;
 };
 
@@ -261,6 +261,7 @@ export class Race {
       if (this.time >= 0) { this.state = 'race'; if (P) { const l = this.launch; if (this.auto || (l > .3 && l < 1.42)) { P.kickBy(34, 1.1); P.emit('launch', 1); } else if (l > 2.2) { P.stall = 1.1; P.emit('launch', -1); } else P.emit('launch', 0); } }
       else { for (const c of this.craft) { c.thrustVis += ((c.isPlayer ? c.in.thrust : .5 + .4 * Math.sin(this.time * 7 + c.id)) * .8 - c.thrustVis) * .06; c.in.surge = false; c.in.shunt = 0; c.in.spin = false; } return; }
     }
+    if (P?.in.attack) { P.in.attack = false; const d = this.aim(P); if (d) P.in.shunt = d; else P.in.spin = true; }
     for (const p of this.pilots) p.think(dt, this); if (this.auto) this.auto.think(dt, this);
     for (const c of this.craft) c.step(dt, c.isPlayer && !this.auto ? this.assist : 0);
     this.contacts(dt); this.draft(dt);
@@ -291,11 +292,16 @@ export class Race {
         a.hit = Math.max(a.hit, imp / 40); b.hit = Math.max(b.hit, imp / 40); a.hitSide = side ? sg : 0; b.hitSide = side ? -sg : 0; a.emit('bump', imp); b.emit('bump', imp); }
     }
   }
+  /** one button to attack with: which side is there someone to ram? 0 when they are on both, close behind, or nowhere near: then a spin is the better move */
+  aim(c) {
+    if (Math.abs(c.in.steer) > .45) return Math.sign(c.in.steer); const near = [0, 0]; for (const o of this.craft) if (o !== c && !o.dead) { const d = this.track.delta(o.s, c.s), du = this.track.across(o.u, c.u, c.s); if (Math.abs(d) < 8 && Math.abs(du) > 1.2 && Math.abs(du) < 9.5) near[du > 0 ? 1 : 0]++; }
+    return near[0] && near[1] ? 0 : near[1] ? 1 : near[0] ? -1 : 0;
+  }
   /** settle who struck whom. A ram only counts on the side it is thrown; a spin reaches all round, and turns a ram back on whoever threw it */
   attack(a, b, ds, du, W) {
     const lands = (x, y, ds, du) => { const m = x.armed; if (!m || x.struck.includes(y) || y.invuln > 0 || y.dead > 0) return false; if (m === RAM && du * x.shuntDir < -.3 * W) return false; return (Math.abs(ds) / (LEN * m.reach)) ** 4 + (Math.abs(du) / (W * m.reach)) ** 4 < 1; };
     let A = lands(a, b, ds, du), B = lands(b, a, -ds, -du); if (A && B && a.armed !== b.armed) a.armed === SPIN ? B = false : A = false;
     for (const [x, y, d, on] of [[a, b, du, A], [b, a, -du, B]]) if (on) { const m = x.armed, counter = m === SPIN && y.armed === RAM, soft = x.isPlayer ? 1 : y.isPlayer ? [.42, .62, .8][this.level] : .34, sg = m === RAM ? x.shuntDir : Math.sign(d) || 1; x.struck.push(y); y.hitSide = -sg; if (counter) y.shuntT = 0;
-      if (!y.strike(x, m.dmg * soft * (counter ? 1.5 : 1), sg * m.push)) continue; if (!y.isPlayer) { y.awayT = .8; y.away = sg; } if (m === RAM) x.shuntT = Math.min(x.shuntT, .1); x.hitSide = sg; x.emit('slam', { who: y.name, spin: m === SPIN, counter, side: sg, c: y }); if (!y.dead) y.emit('slammed', { who: x.name, spin: m === SPIN, side: sg }); }
+      const h0 = y.hull; if (!y.strike(x, m.dmg * soft * (counter ? 1.5 : 1), sg * m.push)) continue; if (!y.isPlayer) { y.awayT = .8; y.away = sg; } if (m === RAM) x.shuntT = Math.min(x.shuntT, .1); x.hitSide = sg; x.emit('slam', { who: y.name, spin: m === SPIN, counter, side: sg, c: y, dmg: Math.round(h0 - y.hull) }); if (!y.dead) y.emit('slammed', { who: x.name, spin: m === SPIN, side: sg, c: x, dmg: Math.round(h0 - y.hull) }); }
   }
 }

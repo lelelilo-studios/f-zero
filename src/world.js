@@ -10,6 +10,7 @@ import { Track } from './track.js';
 import { racingLine } from './sim.js';
 import { loadShips } from './gfx/craft.js';
 import { buildStructures } from './gfx/structs.js';
+import { buildBeacons } from './gfx/beacons.js';
 import { buildUndersea } from './gfx/undersea.js';
 import { unpack } from './meshpack.js';
 const A = 'assets/';
@@ -38,7 +39,7 @@ export async function loadWorld(canvas, quality, progress = () => { }) {
   const buf = await pBuf, meta = await pMeta, ter = await buildTerrain(meta, buf, tex, pipe.q.lite); pipe.scene.add(ter.near, ter.far); pipe.cull = ter.far.cull; pipe.terrainMats = ter.mats; const cast = (o, st, re) => o.traverse(m => { if (m.isMesh) { if (st) m.layers.enable(LAYER.STATIC); if (re) m.layers.enable(LAYER.REFLECT); pipe.addCaster(m); } }); cast(ter.near, true, true); cast(ter.far, true, true);
   const fol = await buildFoliage(meta, buf, await pVeg, tex, pipe.q.foliage); pipe.scene.add(fol); pipe.foliageDens = fol.material.uniforms.uDens; fol.layers.enable(LAYER.STATIC); if (pipe.q.refl > .4) fol.layers.enable(LAYER.REFLECT); pipe.addCaster(fol, fol.userData.depth);
   const st = await buildStructures({ track, light, inside }, tex); pipe.scene.add(st.group); st.group.children.forEach(m => { if (m.name.startsWith('struct')) { m.layers.enable(LAYER.STATIC); m.layers.enable(LAYER.REFLECT); pipe.addCaster(m); } });
-  const sea = buildUndersea(track, meta, tex, ter.far, pipe.q); sea.visible = false; pipe.scene.add(sea); const [sa, sb] = track.sea, surf = [ter.near, ter.far, fol, st.group];
+  pipe.scene.add(buildBeacons(track)); const sea = buildUndersea(track, meta, tex, ter.far, pipe.q); sea.visible = false; pipe.scene.add(sea); const [sa, sb] = track.sea, surf = [ter.near, ter.far, fol, st.group];
   /** called with the camera and its place on the road just before drawing: is it near the glass, and which half of the world can it see? */
   pipe.world = (cam, s) => { const y = cam.position.y, on = s > track.tube[0] - 260 && s < track.tube[3] + 60, deep = y < -40 && s > sa + 60 && s < sb - 60; U.uDive.value = on ? 1 : 0; sea.visible = on; for (const o of surf) o.visible = !deep; };
   Object.assign(pipe.ocean.uni.tShore, { value: stampFoam(await pShore, st.foam, meta.shore) }); pipe.ocean.uni.uShoreR.value.set(meta.shore[0], meta.shore[1], 1 / meta.shore[2], 1); pipe.bounds = [-1450, 1450, -1400, 2560, 0, 235];

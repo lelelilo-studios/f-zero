@@ -78,11 +78,21 @@ export async function loadShips(metaP, bufP) {
   return out;
 }
 const v3 = () => new THREE.Vector3(), damp = (r, dt) => 1 - Math.exp(-r * dt);
+/** energy that clings to the bodywork: green crawling arcs while it charges, a magenta sheath off a pad, a white flash when struck, a red warning on the side a rival will ram from */
+const auraMaterial = () => material({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { uE: { value: new THREE.Vector4() } },
+  vs: 'uniform vec4 uE;out vec3 vL,vN,vW;void main(){vec3 p=position+normal*(.05+.05*uE.y);vL=p;vN=mat3(modelMatrix)*normal;vec4 w=modelMatrix*vec4(p,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
+  fs: `uniform vec4 uE;in vec3 vL,vN,vW;void main(){vec3 N=normalize(vN),V=normalize(uCam-vW);float f=pow(1.-abs(dot(N,V)),2.),t=uTime;vec3 c=vec3(0);
+    if(uE.x>.01){float k=floor(t*26.),a=0.;for(int i=0;i<3;i++){float fi=float(i),n=vnoise(vec2(vL.z*1.1+fi*17.,vL.x*1.3+vL.y*1.5+k*3.7+fi*9.))-.5+.4*(vnoise(vec2(vL.z*4.5+k,vL.x*3.5+vL.y*4.+fi*5.))-.5);a+=exp(-abs(n)*42.);}float b=pow(.5+.5*sin(vL.z*1.7+t*13.),8.);c+=(vec3(.03,1.,.46)*(f*2.4+b*.55+.10)+vec3(.45,1.,.78)*a*1.9)*uE.x;}
+    if(uE.y>.01){float z=1.-(vL.z+4.)/8.,sw=exp(-sq((z-(1.-uE.y)*1.9+.2)/.16));c+=vec3(1.,.05,.40)*(f*1.9*uE.y+sw*1.5)+vec3(1.,.6,.8)*sw*f*2.;}
+    if(uE.z>.01)c+=mix(vec3(1.,.16,.07),vec3(1.,.92,.84),uE.z)*(f*2.6+.9*uE.z)*uE.z;
+    if(abs(uE.w)>.01)c+=vec3(1.,.045,.02)*smoothstep(-.4,1.6,vL.x*sign(uE.w))*(.9+f*3.2)*abs(uE.w);
+    oCol=vec4(c*smoothstep(1.,3.,length(uCam-vW)),0.);}` });
 export class CraftVisual {
   constructor(lib, spec, pal, num, seed = 0) {
     const L = lib[spec.id]; this.spec = spec; this.seed = seed; this.root = new THREE.Group(); this.root.name = 'craft'; this.root.matrixAutoUpdate = false; this.mat = craftMaterial(spec, L.hinge, L.liv, L.dig, pal, num); this.lods = L.lods.map(g => { const m = new THREE.Mesh(g, this.mat); m.visible = false; this.root.add(m); return m; });
     this.shadow = new THREE.Mesh(L.lods[1], this.mat); this.shadow.layers.set(LAYER.DYNAMIC); this.shadow.userData.depthMat = depthMat; this.root.add(this.shadow);
-    this.roll = 0; this.rollV = 0; this.pitchV = 0; this.yawV = 0; this.yawVV = 0; this.hit0 = 0; this.pos = v3(); this.fwd = v3(); this.up = v3(); this.right = v3(); this.flap = [0, 0]; this.bob = 0; this.spin = 0; this.vis = { pos: this.pos, fwd: v3(), up: v3(), right: v3(), vel: v3(), s: 0, u: 0, h: 0, head: 0, steer: 0, slip: 0, grounded: true }; this.thr = 0; this.hidden = false;
+    this.aura = new THREE.Mesh(L.lods[1], auraMaterial()); this.aura.visible = false; this.aura.renderOrder = 43; this.root.add(this.aura);
+    this.roll = 0; this.rollV = 0; this.pitchV = 0; this.yawV = 0; this.yawVV = 0; this.hit0 = 0; this.pos = v3(); this.fwd = v3(); this.up = v3(); this.right = v3(); this.flap = [0, 0]; this.bob = 0; this.spin = 0; this.vis = { pos: this.pos, fwd: v3(), up: v3(), right: v3(), vel: v3(), s: 0, u: 0, h: 0, head: 0, steer: 0, slip: 0, grounded: true }; this.thr = 0; this.hidden = false; this.spinDir = 1; this.fall = null;
   }
   /** c: sim craft; a: interpolation 0..1 between previous and current sim state */
   update(c, pv, a, dt, t, cam) {
@@ -96,12 +106,14 @@ export class CraftVisual {
     for (let n = Math.ceil(dt * 240), h = dt / Math.max(1, n); n > 0; n--) { this.yawVV += (225 * (point - this.yawV) - 21 * this.yawVV) * h; this.yawV += this.yawVV * h; }           // a shade under critical: each tap shows
     const acc = (c.surgeT > 0 ? .035 : 0) - c.in.brake * .04 * Math.min(1, sp * 2); this.pitchV += ((c.grounded ? acc : c.pitch * .9) - c.landQ * .05 - this.pitchV) * damp(8, dt);
     const s = this.seed, bob = ((Math.sin(t * 2.1 + s) * .035 + Math.sin(t * 3.7 + s * 2.) * .018) * (1.15 - Math.min(1, sp)) + Math.sin(t * 41 + s) * .004 * sp) * SCALE;
-    const f = this.fwd.copy(V.fwd).multiplyScalar(Math.cos(this.yawV)).addScaledVector(V.right, Math.sin(this.yawV)), r0 = v3().crossVectors(f, V.up), u0 = V.up; f.multiplyScalar(Math.cos(this.pitchV)).addScaledVector(u0, Math.sin(this.pitchV)); const u1 = v3().crossVectors(r0, f), cr = Math.cos(this.roll), sr = Math.sin(this.roll);
-    this.up.copy(u1).multiplyScalar(cr).addScaledVector(r0, sr); this.right.crossVectors(f, this.up); const o = this.pos.clone().addScaledVector(V.up, ORIGIN_Y + bob + Math.abs(sr) * .62); const back = v3().copy(f).negate(), M = this.root.matrix.makeBasis(this.right, this.up, back); this.mat.uniforms.uRot.value.setFromMatrix4(M); M.scale(v3().setScalar(SCALE)).setPosition(o); this.root.matrixWorldNeedsUpdate = true; this.origin = o;
-    const dist = cam.position.distanceTo(o), fovK = Math.tan(cam.fov * Math.PI / 360) / .75, ld = dist * fovK < 19 ? 0 : dist * fovK < 60 ? 1 : 2; const show = !this.hidden && !(c.dead > 0) && !(c.invuln > 0 && Math.sin(t * 40) > .4); this.lods.forEach((m, i) => m.visible = show && i === ld); this.shadow.visible = show;
+    const yaw = this.yawV + (c.spinT > 0 ? this.spinDir * 12.56637 * (1 - (1 - c.spinA) ** 2.2) : 0), f = this.fwd.copy(V.fwd).multiplyScalar(Math.cos(yaw)).addScaledVector(V.right, Math.sin(yaw)), r0 = v3().crossVectors(f, V.up), u0 = V.up; f.multiplyScalar(Math.cos(this.pitchV)).addScaledVector(u0, Math.sin(this.pitchV)); const u1 = v3().crossVectors(r0, f), cr = Math.cos(this.roll), sr = Math.sin(this.roll);
+    this.up.copy(u1).multiplyScalar(cr).addScaledVector(r0, sr); this.right.crossVectors(f, this.up); const o = this.pos.clone().addScaledVector(V.up, ORIGIN_Y + bob + Math.abs(sr) * .62); const back = v3().copy(f).negate(), M = this.root.matrix.makeBasis(this.right, this.up, back); this.mat.uniforms.uRot.value.setFromMatrix4(M); M.scale(v3().setScalar(SCALE)).setPosition(o); if (this.fall) this.tumble(dt, M, o); this.root.matrixWorldNeedsUpdate = true; this.origin = o;
+    const dist = cam.position.distanceTo(o), fovK = Math.tan(cam.fov * Math.PI / 360) / .75, ld = dist * fovK < 19 ? 0 : dist * fovK < 60 ? 1 : 2; const show = !this.hidden && (!(c.dead > 0) || !!this.fall) && !(c.invuln > 0 && Math.sin(t * 40) > .4); this.lods.forEach((m, i) => m.visible = show && i === ld); this.shadow.visible = show;
     const u = this.mat.uniforms, k = damp(12, dt); this.flap[0] += (Math.max(c.abL, c.in.brake * .8) - this.flap[0]) * k; this.flap[1] += (Math.max(c.abR, c.in.brake * .8) - this.flap[1]) * k; u.uFlap.value.set(...this.flap); this.thr += (c.thrustVis - this.thr) * damp(14, dt); u.uThr.value = this.thr; u.uHeat.value += (Math.max(.25 * this.thr, this.thr - .55) - u.uHeat.value) * damp(1.4, dt); u.uDmg.value = 1 - c.hull / c.spec.hull;
     u.uEye.value.copy(cam.position).applyMatrix4(M.clone().invert());
   }
+  /** knocked out: the hull is thrown clear and rolls over in the air until it goes up */
+  tumble(dt, M, o) { const F = this.fall; F.t += dt; F.v.y -= 15 * dt; F.p.addScaledVector(F.v, dt); F.a += F.w * dt; o.copy(F.p); M.makeRotationAxis(F.k, F.a).multiply(new THREE.Matrix4().makeBasis(F.x, F.y, F.z)); this.mat.uniforms.uRot.value.setFromMatrix4(M); M.scale(v3().setScalar(SCALE)).setPosition(o); }
   /** where the deck is, so the bodywork can reflect it */
   deck(f, u, sky, warm, lit, on, ring = 0) { const m = this.mat.uniforms; m.uRing.value.set(warm * 2, ring); m.uDP.value.set(...f.p); m.uDN.value.set(...f.u); m.uDT.value.set(...f.t); m.uDR.value.set(...f.r); m.uDW.value.set(f.hw, u, sky, on ? 1 : 0); m.uSkyV.value = sky; m.uWarm.value = warm; m.uDCol.value.set(.075 * sky + .06 * lit, .078 * sky + .05 * lit, .088 * sky + .032 * lit).addScalar(.004).add(v3().set(1, .8, .56).multiplyScalar(warm * .035)); }
 }
