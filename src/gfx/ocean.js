@@ -6,8 +6,10 @@ import { pass, draw } from './fullscreen.js';
 import { rng } from '../sim.js';
 const N = 256, BANDS = [421, 67, 11.3], C = 3, CHOP = 1.05;
 
+// where each sea comes from (radians), its share of the energy, and its peak against the wind chop's
+const SEAS = [[.67, .50, 1], [2.35, .42, 1.12], [-1.15, .30, .86]];
 function spectrum() {
-  const r = rng(4242), a = new Float32Array(N * N * C * 4), g = 9.81, U10 = 4.7, fetch = 5.5e3, gam = 1.7, wd = [.78, .62];
+  const r = rng(4242), a = new Float32Array(N * N * C * 4), g = 9.81, U10 = 4.2, fetch = 2.4e3, gam = 1;
   const al = .076 * Math.pow(U10 * U10 / (fetch * g), .22), wp = 22 * Math.pow(g * g / (U10 * fetch), 1 / 3);
   const gauss = () => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r()), h0 = new Float32Array(N * N * C * 2);
   for (let c = 0; c < C; c++) {
@@ -15,11 +17,14 @@ function spectrum() {
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const n = x < N / 2 ? x : x - N, m = y < N / 2 ? y : y - N, kx = n * dk, kz = m * dk, k = Math.hypot(kx, kz), i = ((c * N + y) * N + x) * 2, g1 = gauss(), g2 = gauss();
       if (k < 1e-6 || k < lo || k >= hi || Math.abs(n) === N / 2 || Math.abs(m) === N / 2) continue;
-      const w = Math.sqrt(g * k * (1 + k * k * 7.4e-5)), sg = w <= wp ? .07 : .09, rr = Math.exp(-((w - wp) ** 2) / (2 * sg * sg * wp * wp));
-      // sheltered water: a young local chop, spread wide so crests are short and broken, over a faint remnant of open-sea swell from another quarter
-      let S = al * g * g / w ** 5 * Math.exp(-1.25 * (wp / w) ** 4) * gam ** rr;
-      const r0 = w / wp, sp = r0 < 1 ? 1 : Math.max(.3, r0 ** -1.1), ct = (kx * wd[0] + kz * wd[1]) / k, NRM = [1.02, .86, .70, .64][Math.min(3, Math.round(sp * 2))] || .7, D = (ct > 0 ? ct ** (2 * sp) : 0) * .42 * NRM + .16;
-      S *= D * (g / (2 * w)) / k * Math.exp(-k * k * 1.2e-4);
+      const w = Math.sqrt(g * k * (1 + k * k * 7.4e-5));
+      // sheltered water: a young wind chop, and the same chop coming back off the cliffs and piers from two other quarters. Crossing seas break one
+      // another's crests into short facets; a single system, however wide, still rules the water with parallel lines
+      let S = 0; for (const [ang, e, pk] of SEAS) {
+        const p = wp * pk, sg = w <= p ? .07 : .09, rr = Math.exp(-((w - p) ** 2) / (2 * sg * sg * p * p)), sp = Math.max(.35, (w / p) ** (w < p ? 2 : -1.1)), ct = (kx * Math.cos(ang) + kz * Math.sin(ang)) / k, D = (ct > 0 ? ct ** (2 * sp) : 0) * .52 + .10;
+        S += e * al * g * g / w ** 5 * Math.exp(-1.25 * (p / w) ** 4) * gam ** rr * D;
+      }
+      S *= (g / (2 * w)) / k * Math.exp(-k * k * 1.2e-4);
       const ws = .92, cs = (kx * -.35 + kz * .94) / k; S += .0010 * Math.exp(-((w - ws) ** 2) / .012) * (cs > 0 ? cs ** 6 : 0) * (g / (2 * w)) / k;
       const A = Math.sqrt(S / 2) * dk; h0[i] = g1 * A; h0[i + 1] = g2 * A;
     }
@@ -70,9 +75,9 @@ export class Ocean {
       void main(){vec3 V=uCam-vW;float dist=length(V);V/=dist;
       // wind lanes: glassy slicks and ruffled patches break up any repetition
       vec2 wx=mat2(.78,-.62,.62,.78)*vX;float lane=fbm(wx*vec2(.0021,.0065)+uTime*.004),lane2=fbm(vX*.011+5.-uTime*.01);float ruf=mix(.22,1.3,smoothstep(.34,.66,lane*.72+lane2*.28));
-      vec2 bx=bend(vX);float grp=mix(.55,1.42,smoothstep(.2,.8,vnoise(wx*vec2(.030,.052)-uTime*.02)*.62+vnoise(wx*.011+8.)*.38)); // waves travel in groups
+      vec2 bx=bend(vX);float cat=smoothstep(.26,.74,vnoise(wx*vec2(.0125,.021)-uTime*.006)*.58+vnoise(vX*.0047+8.)*.42),grp=mix(.20,1.,cat)*mix(.62,1.25,vnoise(wx*vec2(.034,.060)-uTime*.02)); // cat's-paws: the chop stands up where a gust touches down and dies to a skin of ripples between, and what there is travels in groups
       vec4 g0=texture(G0,vX*${B[0]}),g1=texture(G1,bx*${B[1]}),g2=texture(G2,(mat2(.8,.6,-.6,.8)*bx)*${B[2]});g2.xy=mat2(.8,-.6,.6,.8)*g2.xy;
-      float gm=mix(.75,1.1,ruf)*grp;vec2 s=g0.xy+g1.xy*gm+g2.xy*ruf;float var=max(0.,g0.z-dot(g0.xy,g0.xy))+max(0.,g1.z-dot(g1.xy,g1.xy))*gm*gm+max(0.,g2.z-dot(g2.xy,g2.xy))*ruf*ruf;
+      float gm=mix(.70,1.02,ruf)*grp;vec2 s=g0.xy+g1.xy*gm+g2.xy*ruf;float var=max(0.,g0.z-dot(g0.xy,g0.xy))+max(0.,g1.z-dot(g1.xy,g1.xy))*gm*gm+max(0.,g2.z-dot(g2.xy,g2.xy))*ruf*ruf;
       vec4 sh=vec4(1,0,0,0);vec2 su=(vX-uShoreR.xy)*uShoreR.z;if(uShoreR.w>.5&&su.x>0.&&su.x<1.&&su.y>0.&&su.y<1.)sh=texture(tShore,su);float shore=sh.r*64.;
       vec3 N=normalize(vec3(-s.x,1.,-s.y));float a2=var+.0011+ruf*.0016;a2+=min(.02,dist*1.2e-6);float a=sqrt(a2);
       float nv=max(dot(N,V),.012);float F=.02+.98*pow(1.-nv,5.*exp(-2.69*a))/(1.+22.7*pow(a,1.5));F=min(F,.93);
