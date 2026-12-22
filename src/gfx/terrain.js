@@ -12,19 +12,22 @@ export function rockMaterial(tex, far = false) {
     float n3(vec3 p,vec3 w){return vnoise(p.zy)*w.x+vnoise(p.xz)*w.y+vnoise(p.xy)*w.z;}`,
     surf: `vec3 N=s.N,w=pow(abs(N),vec3(5.));w/=w.x+w.y+w.z;vec3 P=vW;float d=length(uCam-P);float ao=vC.r,veg=vC.g,rust=vC.b,over=vC.a;
     // vertical stretch follows the way limestone weathers
-    vec3 q=P*vec3(.052,.036,.052);vec3 r1=tri(tR,q,w);
+    vec3 q=P*vec3(.058,.052,.058);vec3 r1=tri(tR,q,w);
     #ifdef FAR
     vec3 r2=r1;vec3 Nn=triN(tRN,q,w,N,.8);
     #else
-    vec3 q2=P*vec3(.021,.0125,.021)+.37;vec3 r2=tri(tR2,q2,w);vec3 Nn=triN(tRN,q,w,N,mix(1.4,.7,sat(d/900.)));Nn=triN(tR2N,q2*1.0,w,Nn,.95);
+    vec3 q2=P*vec3(.023,.021,.023)+.37;vec3 r2=tri(tR2,q2,w);vec3 Nn=triN(tRN,q,w,N,mix(1.25,.7,sat(d/900.)));Nn=triN(tR2N,q2*1.0,w,Nn,.80);
     if(d<140.){vec3 q3=P*.21;Nn=triN(tR2N,q3,w,Nn,.55*smoothstep(140.,30.,d));r1*=mix(vec3(1),tri(tR2,q3,w)*1.75,.55*smoothstep(140.,30.,d));}
     #endif
     float g=dot(r1,vec3(.33)),big=n3(P*vec3(.017,.011,.017),w),mid=n3(P*vec3(.09,.05,.09)+7.,w);
-    vec3 alb=mix(r1*vec3(.98,.97,.95),r2*vec3(.72,.71,.70),.42);alb*=.56+.46*big;
-    // black algae streaks run down from every ledge; pale tufa beside them
-    float cs=n3(P*vec3(.42,.012,.42),w)*.62+n3(P*vec3(1.15,.03,1.15)+3.,w)*.38;float st=smoothstep(.50,.72,cs+(big-.5)*.55)*(1.-.75*w.y);alb*=mix(vec3(1),vec3(.30,.31,.33),st*.80);
-    float tufa=smoothstep(.62,.78,n3(P*vec3(.33,.014,.33)+19.,w)+(mid-.5)*.3)*(1.-w.y);alb=mix(alb,vec3(.56,.52,.45)*(.55+g*1.1),tufa*.42*(1.-st));
-    float ru=smoothstep(.38,.75,rust*.85+(mid-.5)*.75+(cs-.5)*.6);alb=mix(alb,alb*vec3(1.52,1.0,.66)+vec3(.030,.011,0),ru*.72);
+    float bigA=n3(P*vec3(.031,.019,.031)+11.,w),g2=dot(r2,vec3(.33));
+    // exposed limestone skins over dark grey; only fresh breaks and undercuts stay pale or iron-stained
+    vec3 alb=mix(vec3(g),r1,.45)*vec3(1.,.985,.955);alb=mix(alb,mix(vec3(g2),r2,.35)*vec3(.80,.80,.81),.45);
+    float skin=smoothstep(.34,.66,bigA*.62+big*.26+(mid-.5)*.42+(g2-.3)*.5+.10-over*.25);alb*=mix(vec3(1.12,1.09,1.03),vec3(.46,.48,.50),skin);
+    // runs of algae start under ledges and die out: a patch mask keeps them from combing the whole face
+    float cs=n3(P*vec3(.42,.026,.42),w)*.55+n3(P*vec3(1.25,.07,1.25)+3.,w)*.45,run=smoothstep(.46,.70,n3(P*vec3(.045,.030,.045)+31.,w));float st=smoothstep(.52,.74,cs+(big-.5)*.4)*(1.-.75*w.y)*run;alb*=mix(vec3(1),vec3(.34,.35,.37),st*.72);
+    float tufa=smoothstep(.62,.80,n3(P*vec3(.33,.030,.33)+19.,w)+(mid-.5)*.3)*(1.-w.y)*(1.-run);alb=mix(alb,vec3(.54,.51,.45)*(.55+g*1.1),tufa*.30*(1.-skin*.6));
+    float ru=smoothstep(.42,.80,rust*.85+(mid-.5)*.75+(cs-.5)*.5);alb=mix(alb,alb*vec3(1.42,1.0,.70)+vec3(.026,.011,0),ru*.62);
     // crevices hold dirt
     alb*=mix(.42,1.,smoothstep(.15,.75,ao));
     // living cover

@@ -6,8 +6,8 @@ os.makedirs(OUT, exist_ok=True)
 def rs(a, m, n, name, q=88, gray=False):
     im = Image.open(f'{SRC}/{a}/{m}.jpg').convert('L' if gray else 'RGB').resize((n, n), Image.LANCZOS); im.save(f'{OUT}/{name}.jpg', quality=q, subsampling=0)
 rs('asphalt_pit_lane', 'Diffuse', 1024, 'asphalt_d'); rs('asphalt_pit_lane', 'nor_gl', 1024, 'asphalt_n', 90); rs('asphalt_pit_lane', 'Rough', 512, 'asphalt_r', 85, True)
-rs('marble_cliff_05', 'Diffuse', 2048, 'rock_d', 86); rs('marble_cliff_05', 'nor_gl', 2048, 'rock_n', 88)
-rs('rock_boulder_dry', 'Diffuse', 1024, 'rock2_d', 86); rs('rock_boulder_dry', 'nor_gl', 1024, 'rock2_n', 88)
+rs('marble_cliff_06', 'Diffuse', 2048, 'rock_d', 85); rs('marble_cliff_06', 'nor_gl', 2048, 'rock_n', 86)
+rs('marble_cliff_01', 'Diffuse', 2048, 'rock2_d', 84); rs('marble_cliff_01', 'nor_gl', 2048, 'rock2_n', 86)
 rs('concrete_layers_02', 'Diffuse', 1024, 'conc_d', 86); rs('concrete_layers_02', 'nor_gl', 1024, 'conc_n', 88)
 rs('aerial_rocks_04', 'Diffuse', 1024, 'scrub_d', 84); rs('aerial_rocks_04', 'nor_gl', 1024, 'scrub_n', 86)
 # 8 panels, each 48 m x 0.77 m of barrier -> 4096 x 128 per row

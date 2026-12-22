@@ -7,7 +7,7 @@ import { rng } from '../sim.js';
 const N = 256, BANDS = [421, 67, 11.3], C = 3, CHOP = 1.05;
 
 function spectrum() {
-  const r = rng(4242), a = new Float32Array(N * N * C * 4), g = 9.81, U10 = 6.2, fetch = 42e3, gam = 3.3, wd = [.78, .62];
+  const r = rng(4242), a = new Float32Array(N * N * C * 4), g = 9.81, U10 = 6.4, fetch = 9e3, gam = 2.2, wd = [.78, .62];
   const al = .076 * Math.pow(U10 * U10 / (fetch * g), .22), wp = 22 * Math.pow(g * g / (U10 * fetch), 1 / 3);
   const gauss = () => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r()), h0 = new Float32Array(N * N * C * 2);
   for (let c = 0; c < C; c++) {
@@ -16,9 +16,11 @@ function spectrum() {
       const n = x < N / 2 ? x : x - N, m = y < N / 2 ? y : y - N, kx = n * dk, kz = m * dk, k = Math.hypot(kx, kz), i = ((c * N + y) * N + x) * 2, g1 = gauss(), g2 = gauss();
       if (k < 1e-6 || k < lo || k >= hi || Math.abs(n) === N / 2 || Math.abs(m) === N / 2) continue;
       const w = Math.sqrt(g * k * (1 + k * k * 7.4e-5)), sg = w <= wp ? .07 : .09, rr = Math.exp(-((w - wp) ** 2) / (2 * sg * sg * wp * wp));
+      // sheltered water: a young local chop, spread wide so crests are short and broken, over a faint remnant of open-sea swell from another quarter
       let S = al * g * g / w ** 5 * Math.exp(-1.25 * (wp / w) ** 4) * gam ** rr;
-      const ct = (kx * wd[0] + kz * wd[1]) / k, sp = c === 0 ? 4 : c === 1 ? 2 : 1, D = (ct > 0 ? ct ** (2 * sp) : 0) * [0, .85, 0, 1.15][Math.min(3, sp)] * .9 + .09;   // broad in the short waves
+      const r0 = w / wp, sp = r0 < 1 ? 1.6 : Math.max(.35, 1.6 * r0 ** -1.1), ct = (kx * wd[0] + kz * wd[1]) / k, NRM = [1.02, .86, .70, .64][Math.min(3, Math.round(sp * 2))] || .7, D = (ct > 0 ? ct ** (2 * sp) : 0) * .5 * NRM + .10;
       S *= D * (g / (2 * w)) / k * Math.exp(-k * k * 1.2e-4);
+      const ws = .92, cs = (kx * -.35 + kz * .94) / k; S += .0016 * Math.exp(-((w - ws) ** 2) / .012) * (cs > 0 ? cs ** 6 : 0) * (g / (2 * w)) / k;
       const A = Math.sqrt(S / 2) * dk; h0[i] = g1 * A; h0[i + 1] = g2 * A;
     }
   }

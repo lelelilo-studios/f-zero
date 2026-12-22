@@ -8,7 +8,7 @@ It belongs to the same genre as F-Zero and Wipeout and uses nothing from either.
 | 3D library | [three.js](https://threejs.org) r188, in `vendor/` | MIT, `vendor/three.LICENSE.txt` |
 | Typeface | Saira, Omnibus-Type, in `assets/fonts/` | SIL OFL 1.1, `assets/fonts/OFL-Saira.txt` |
 | Sky | Poly Haven: Table Mountain 2 (Pure Sky) | CC0 |
-| Surface scans | Poly Haven: Asphalt Pit Lane, Marble Cliff 05, Rock Boulder Dry, Concrete Layers 02, Aerial Rocks 04 | CC0 |
+| Surface scans | Poly Haven: Asphalt Pit Lane, Marble Cliff 01 and 06, Concrete Layers 02, Aerial Rocks 04 | CC0 |
 | Trees and shrubs | Poly Haven: Island Tree 01 and 02, Jacaranda Tree, Tree Small 02, Searsia Burchellii, Searsia Lucida and Didelta Spinosa, rendered to impostors by `tools/bl_impostor.py` | CC0 |
 
 The barrier panels also use Krona One, Unica One and Playfair Display SC (all SIL OFL 1.1), drawn into the texture. The font files are not shipped.
