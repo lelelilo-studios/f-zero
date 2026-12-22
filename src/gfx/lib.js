@@ -68,7 +68,7 @@ vec3 shade(Surf s,vec3 P){
   vec3 E=uSunE*sh;float nl=sat(dot(N,L));vec3 H=normalize(V+L);float nh=sat(dot(N,H)),vh=sat(dot(V,H));
   vec3 F0=mix(s.spec,s.albedo,s.metal),dif=s.albedo*(1.-s.metal);vec3 F=F0+(1.-F0)*pow(1.-vh,5.);float a=r*r;
   vec3 c=E*nl*(dif/PI*(1.-F)+F*D_GGX(nh,a)*V_Sm(nv,nl,a));
-  if(s.trans>0.){float b=sat(dot(-N,L)*.6+.4);float g=pow(sat(dot(-V,L)),4.);c+=E*s.albedo*vec3(1.15,1.2,.45)*s.trans*(b*.24+g*.55);}
+  if(s.trans>0.){float b=sat(dot(-N,L)*.6+.4);float g=pow(sat(dot(-V,L)),4.);c+=E*s.albedo*(s.albedo.g>s.albedo.r?vec3(1.12,1.08,.50):vec3(1.05,1.,.92))*s.trans*(b*.24+g*.55);}
   vec3 amb=irradiance(N)*s.sky;c+=dif*amb*s.ao;
   vec3 R=reflect(-V,N);R=normalize(mix(R,N,a*.6));vec3 env=envSample(R,r)*s.sky;env=REFLECT_HOOK(R,P,r,env);
   float so=sat(pow(nv+s.ao,exp2(-16.*r-1.))-1.+s.ao);c+=env*envBRDF(F0,r,nv)*so;

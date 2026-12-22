@@ -84,8 +84,11 @@ export class Ocean {
       c+=uSunE*shd*nl*Fs*min(D_GGX(nh,ag)*V_Sm(nv,nl,ag),900.);
       // foam: sparse caps offshore, a broken surge line where swell meets rock
       vec2 fq=vX*.55;float n1=fbm(fq*1.7+s*1.5+uTime*.05),n2=fbm(fq*.33-uTime*.03);float cap=(g0.w*.5+g1.w*.55)*smoothstep(.45,.8,n1)*ruf*smoothstep(700.,120.,dist);
-      float sw=sin(shore*.55-uTime*1.15+n2*7.);float surf=sat(exp(-shore/2.6)*1.5+exp(-shore/7.)*(.45+.55*sw)*.9)*sh.g;float lace=smoothstep(1.-surf*1.05,1.45-surf*.75,n1*1.05+.28*vnoise(vX*2.3+s*2.));float foam=sat(cap*.6+lace*.9*step(.004,surf));
-      foam*=mix(1.,.55,sat(dist/2500.));vec3 fc=(irradiance(vec3(0,1,0))+uSunE*sat(dot(normalize(N+vec3(0,.6,0)),uSunDir))*shd/PI)*.62;c=mix(c,fc,foam);
+      float sw=sin(shore*.55-uTime*1.15+n2*7.);float surf=sat(exp(-shore/2.6)*1.5+exp(-shore/7.)*(.45+.55*sw)*.9)*sh.g;
+      // foam is a torn net, not a sheet: strands are the ridges of a warped noise, thick rafts only where the surge has just broken
+      vec2 fw=vX*.42+vec2(n2,n1)*2.6-s*.8+uTime*.02;float r1=1.-abs(2.*vnoise(fw)-1.),r2=1.-abs(2.*vnoise(fw*2.7+9.)-1.),r3=1.-abs(2.*vnoise(fw*6.9+4.)-1.);float net=mix(r1*r1*.46+r2*r2*.34+r3*r3*.20,.36,smoothstep(120.,900.,dist));
+      surf*=.35+.95*smoothstep(.25,.75,n2+.25*sw);float thin=smoothstep(1.02-surf*1.05,1.22-surf*.70,net+n1*.34),thick=smoothstep(.62,1.25,surf*(.55+.75*n1)+net*.18);float lace=sat(thin*(.34+.4*net)+thick*.75);float foam=sat(cap*.6+lace*step(.004,surf));
+      foam*=mix(1.,.55,sat(dist/2500.));vec3 fc=(irradiance(vec3(0,1,0))+uSunE*sat(dot(normalize(N+vec3(0,.6,0)),uSunDir))*shd/PI)*(.40+.34*net+.12*n1);c=mix(c,fc,foam);
       c=applyFog(c,vW);oCol=vec4(min(c,vec3(48.)),0.);}`,
     });
     this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.name = 'ocean'; this.mesh.renderOrder = 5;

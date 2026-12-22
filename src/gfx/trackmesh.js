@@ -95,10 +95,10 @@ function deckMaterial(track) {
     alb*=1.-.75*seam;float comb=step(abs(rep(S,96.)),.26);if(comb>0.){float tooth=step(.5,fract(u*3.2+step(0.,rep(S,96.))*.5));alb=mix(vec3(.13),vec3(.03),tooth*.7);s.metal=.35;rough=.5;}
     // boost pads and charge strip
     vec3 em=vec3(0);vec2 PD[${track.pads.length}]=vec2[](${pads});for(int i=0;i<${track.pads.length};i++){vec2 b=vec2(S,u)-PD[i];if(abs(b.x)<5.4&&abs(b.y)<4.2){float ed=min(5.4-abs(b.x),4.2-abs(b.y));float ch=fract((b.x-abs(b.y)*.85)/2.7-uTime*2.2);float cv=smoothstep(.0,.08,ch)*smoothstep(.52,.40,ch)*step(.35,ed)*step(abs(b.y),3.7);
-      alb=mix(vec3(.035),alb,.06);s.metal=.0;rough=.24;paint=0.;em+=vec3(1.,.36,.05)*(cv*8.5+bar(ed,.16,.06)*6.+.05);wet=0.;}}
+      alb=mix(vec3(.035),alb,.06);s.metal=.0;rough=.24;paint=0.;em+=vec3(1.,.045,.42)*(cv*2.6+bar(ed,.16,.06)*3.0+.03)+vec3(.55,.5,.6)*cv*smoothstep(.16,.30,ch)*smoothstep(.42,.32,ch)*.55;wet=0.;}}
     vec4 CH[${track.charge.length}]=vec4[](${ch});for(int i=0;i<${track.charge.length};i++){vec4 c=CH[i];if(S>c.x&&S<c.y&&u>c.z&&u<c.w){float ed=min(min(S-c.x,c.y-S),min(u-c.z,c.w-u));vec2 g=vec2(u-c.z,S-c.x);float cx=abs(g.x-(c.w-c.z)*.5)/((c.w-c.z)*.5);float cell=fract(g.y/1.5),cid=floor(g.y/1.5);float coil=smoothstep(.10+px,.10,abs(cell-.5)-.13)*step(cx,.86);float wnd=.62+.38*sin(cell*62.8);float pul=.16+.84*pow(.5+.5*sin(cid*.42-uTime*9.),5.);float mid=smoothstep(.90,.86,cx);
-      alb=mix(vec3(.010,.022,.020),vec3(.30,.17,.08)*wnd,coil*.75);rough=mix(.10,.32,coil);s.metal=coil*.8;em+=vec3(.05,1.,.60)*(coil*wnd*3.4*pul+bar(ed,.16,.05)*5.+.035*pul*mid);wet=0.;}}
-    wet*=1.-paint*.25;alb*=1.-.45*wet;rough=mix(rough,.13,wet);
+      alb=mix(vec3(.010,.022,.020),vec3(.30,.17,.08)*wnd,coil*.75);rough=mix(.10,.32,coil);s.metal=coil*.8;float cf=smoothstep(.25,.7,fwidth(g.y/1.5)+uPace*.10*smoothstep(50.,8.,d));coil=mix(coil,.26*step(cx,.86),cf);wnd=mix(wnd,.62,cf);em+=vec3(.05,1.,.60)*(coil*wnd*2.1*pul+bar(ed,.16,.05)*3.2+.030*pul*mid);wet=0.;}}
+    alb*=mix(vec3(.86,1.,1.20),vec3(1),paint);wet*=1.-paint*.25;alb*=1.-.45*wet;rough=mix(rough,.13,wet);
     vec3 Nn=normalize(N+(Rt*nm.x+T*nm.y)*.55*(1.-wet*.92)*(1.-rail)*(1.-.5*paint)*exp(-d*.02));s.N=Nn;
     // contact occlusion under each craft; thruster light on the deck
     float occ=1.;vec3 gl=vec3(0);for(int i=0;i<8;i++){vec3 b=vW-uBlob[i].xyz;float r2=dot(b,b);if(r2<400.){float ax=dot(b,T),ay=dot(b,Rt);occ*=1.-.86*uBlob[i].w*exp(-sq(ax/3.3)-sq(ay/1.9));float bx=ax+5.2;gl+=uGlow[i].rgb*uGlow[i].a/(1.6+bx*bx*(bx>0.?.8:.10)+ay*ay*.55);}}

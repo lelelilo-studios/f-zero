@@ -37,15 +37,18 @@ export function rockMaterial(tex, far = false) {
     #else
     float v=smoothstep(.24,.70,veg*1.12+(gv-.28)*.8+(mid-.5)*.45+(lump-.5)*.35);
     #endif
+    
+    // close up the scrub breaks into tufts: leaf-scale colour, holes that show rock, and its own relief
+    float tuft=0.;if(d<260.){float kd=smoothstep(260.,60.,d);vec3 g3=tri(tG,P*.21,w);tuft=(dot(g3,vec3(.33))-.27)*kd;float bl=n3(P*vec3(.95)+5.,w);v=sat(v+(tuft*1.5+(bl-.5)*.7)*kd*(1.-abs(v*2.-1.)*.75));gv=mix(gv,gv*.5+dot(g3,vec3(.33))*.6,kd);}
     vec3 green=mix(vec3(.040,.058,.021),vec3(.105,.112,.044),n3(P*.11+4.,w))*(.55+2.2*gv)*(.62+.42*smoothstep(.2,.8,lump)+.34*fine);alb=mix(alb,green,v*.94);
     #ifndef FAR
-    Nn=normalize(mix(Nn,triN(tGN,gq,w,N,1.3),v*.8));
+    Nn=normalize(mix(Nn,triN(tGN,gq,w,N,1.3),v*.8));if(d<260.)Nn=normalize(mix(Nn,triN(tGN,P*.21,w,Nn,1.9),v*.75*smoothstep(260.,60.,d)));ao*=mix(1.,smoothstep(-.20,.10,tuft)*.7+.35,v*smoothstep(260.,60.,d));
     #endif
     { // crowns of the scrub canopy: gradient of the lump field bends the normal
       const float e=.9;vec3 q=P*.21;float l0=lump;vec3 gN=vec3(n3((P+vec3(e,0,0))*.21,w)-l0,n3((P+vec3(0,e,0))*.21,w)-l0,n3((P+vec3(0,0,e))*.21,w)-l0)/e;Nn=normalize(Nn-(gN-N*dot(gN,N))*3.2*v*exp(-d*.0006));ao*=mix(1.,.50+.62*smoothstep(.15,.6,lump),v);}
     // tide line: dark, wet, barnacled
     float tide=smoothstep(5.4,3.0,P.y+(mid-.5)*2.6);alb*=mix(vec3(1),vec3(.20,.21,.18),tide);float oys=smoothstep(2.2,3.4,P.y)*smoothstep(5.6,4.2,P.y)*smoothstep(.45,.75,n3(P*1.4,w));alb=mix(alb,vec3(.36,.34,.29),oys*.4);
-    alb*=mix(.92,1.,v);s.albedo=max(alb,vec3(.004));s.rough=mix(mix(.86,.93,v),.38,tide*.85);s.rough=mix(s.rough,.55,st*.35*(1.-v));s.ao=mix(.34,1.,ao)*mix(1.,.85,v);s.N=Nn;s.trans=0.;s.sky=1.12;
+    alb*=mix(.92,1.,v);s.albedo=max(alb,vec3(.004));s.rough=mix(mix(.86,.93,v),.38,tide*.85);s.rough=mix(s.rough,.55,st*.35*(1.-v));s.ao=mix(.34,1.,ao)*mix(1.,.85,v);s.N=Nn;s.trans=0.;s.sky=1.12;s.shadow=smoothstep(.03,.30,dot(N,uSunDir));
     s.extra=uSunE*vec3(.80,1.,1.32)*(.008+.024*sat(-N.y*.6+.4)*(1.-sat(P.y/70.)))*mix(.5,1.,ao);/* light bounced off sea and neighbouring sunlit rock */`,
   });
 }

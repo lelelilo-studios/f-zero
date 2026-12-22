@@ -16,13 +16,14 @@ def mesh(d, lod, key, keep=1.):
     if keep < 1:
         vv, ff = fs.simplify(v.astype('f4'), f.astype('i4'), target_reduction=1-keep, agg=4); _, i = cKDTree(v).query(vv, k=3); n = n[i].mean(1); n /= np.linalg.norm(n, axis=1, keepdims=True)+1e-9; c = c[i].mean(1); v, f = vv, ff
     m, z = meshpack.encode(v, n, f, c); m.update(name=key, off=put(np.frombuffer(z, 'u1')), len=len(z)); meshes.append(m); return m
-def scatter(d, dens):                                                # x y z scale type yaw sky-ao
+def scatter(d, dens, shrubs=False):                                                # x y z scale type yaw sky-ao
+    g = np.random.default_rng(len(d['v1'])) if shrubs else rng           # own stream: extra shrubs must not move the islands
     v, n, f, c = [d[k+'1'] for k in 'vnfc']; a, b, e = v[f[:, 0]], v[f[:, 1]], v[f[:, 2]]; ar = .5*np.linalg.norm(np.cross(b-a, e-a), axis=1); m = c[f].mean(1); w = ar*np.clip(m[:, 1]*1.35-.25, 0, 1)
     N = int(w.sum()*dens)
     if N < 1: return np.zeros((0, 7))
-    t = rng.choice(len(f), N, p=w/w.sum()); r = rng.uniform(0, 1, (N, 2)); s = r.sum(1) > 1; r[s] = 1-r[s]; p = a[t]+(b-a)[t]*r[:, :1]+(e-a)[t]*r[:, 1:]; nn = n[f[t]].mean(1); ao = m[t, 0]
-    big = (nn[:, 1] > .45) & (rng.uniform(size=N) < .42); sc = np.where(big, rng.uniform(.75, 1.35, N), rng.uniform(.55, 1.15, N)); ty = np.where(big, rng.integers(0, 4, N), rng.integers(4, 8, N))
-    p = p-nn*np.where(big, .3, .15)[:, None]; return np.concatenate([p, sc[:, None], ty[:, None], rng.uniform(0, 6.283, (N, 1)), ao[:, None]], 1)
+    t = g.choice(len(f), N, p=w/w.sum()); r = g.uniform(0, 1, (N, 2)); s = r.sum(1) > 1; r[s] = 1-r[s]; p = a[t]+(b-a)[t]*r[:, :1]+(e-a)[t]*r[:, 1:]; nn = n[f[t]].mean(1); ao = m[t, 0]
+    big = (nn[:, 1] > .45) & (g.uniform(size=N) < .42); big &= not shrubs; sc = np.where(big, g.uniform(.75, 1.35, N), g.uniform(.38 if shrubs else .55, .85 if shrubs else 1.15, N)); ty = np.where(big, g.integers(0, 4, N), g.integers(4, 8, N))
+    p = p-nn*np.where(big, .3, .15)[:, None]; return np.concatenate([p, sc[:, None], ty[:, None], g.uniform(0, 6.283, (N, 1)), ao[:, None]], 1)
 from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
 def load(nm):                                                        # drop crumbs that marching cubes left hanging in the air
     z = np.load(f'{src}/{nm}.npz'); d = {k: z[k] for k in z.files}
@@ -40,7 +41,7 @@ near = []; isles = []; shore_v = []
 for nm in names:
     d = load(nm)
     if nm.startswith('isle'): isles.append([mesh(d, 0, nm), mesh(d, 1, nm+'_far'), scatter(d, .020)]); continue
-    near.append([mesh(d, 0, nm), mesh(d, 1, nm+'_1'), mesh(d, 2, nm+'_2')]); s = scatter(d, .034); dist, _ = tree.query(s[:, :3]); veg.append(np.concatenate([s, dist[:, None]], 1)); shore_v.append(d['v1'][(d['v1'][:, 1] > -3.) & (d['v1'][:, 1] < 6)])
+    near.append([mesh(d, 0, nm), mesh(d, 1, nm+'_1'), mesh(d, 2, nm+'_2')]); s = np.concatenate([scatter(d, .034), scatter(d, .30, True)]); s = s[(tree.query(s[:, :3])[0] < np.where(np.arange(len(s)) < int(len(s)*.034/.334), 1e9, 62))]; dist, _ = tree.query(s[:, :3]); veg.append(np.concatenate([s, dist[:, None]], 1)); shore_v.append(d['v1'][(d['v1'][:, 1] > -3.) & (d['v1'][:, 1] < 6)])
 inst = []; pt = cKDTree(P[::20][:, [0, 2]]); placed = []; sun = np.arctan2(-.878, -.4615)
 def ok(x, z, r): return pt.query([x, z])[0] > r+95 and all(np.hypot(x-a, z-b) > (r+c)*.86 for a, b, c in placed)
 for band, (r0, r1, cnt, s0, s1) in enumerate([(700, 1500, 13, .8, 1.35), (1500, 2700, 34, .8, 1.9), (2700, 5200, 60, 1.1, 2.9), (5200, 9500, 64, 2.0, 4.6)]):
