@@ -82,7 +82,7 @@ export class Pipeline {
       float sat(float x){return clamp(x,0.,1.);}vec3 sat(vec3 x){return clamp(x,0.,1.);}
       vec3 agx(vec3 v){const mat3 M=mat3(.842479062253094,.0423282422610123,.0423756549057051,.0784335999999992,.878468636469772,.0784336,.0792237451477643,.0791661274605434,.879142973793104);v=M*v;v=clamp((log2(max(v,1e-10))+12.47393)/16.5,0.,1.);vec3 x=v*v,y=x*x;return 15.5*y*x-40.14*y*v+31.96*y-6.868*x*v+.4298*x+.1191*v-.00232;}
       // Uchimura curve: linear mid-section, firm toe, long shoulder; mixed with a luminance-preserving pass so skies keep their hue
-      vec3 gt(vec3 x){const float P=1.,a=1.06,m=.20,l=.38,c=1.55;const float l0=((P-m)*l)/a,S0=m+l0,S1=m+a*l0,C2=(a*P)/(P-S1);vec3 w0=1.-smoothstep(0.,m,x),w2=step(m+l0,x),w1=1.-w0-w2;return m*pow(x/m,vec3(c))*w0+(m+a*(x-m))*w1+(P-(P-S1)*exp(-(C2/P)*(x-S0)))*w2;}
+      vec3 gt(vec3 x){const float P=1.,a=1.06,m=.20,l=.38,c=1.70;const float l0=((P-m)*l)/a,S0=m+l0,S1=m+a*l0,C2=(a*P)/(P-S1);vec3 w0=1.-smoothstep(0.,m,x),w2=step(m+l0,x),w1=1.-w0-w2;return m*pow(x/m,vec3(c))*w0+(m+a*(x-m))*w1+(P-(P-S1)*exp(-(C2/P)*(x-S0)))*w2;}
       vec3 film(vec3 c){c=max(c*uTint,0.);float l=dot(c,vec3(.2126,.7152,.0722));vec3 a=gt(c);float L=gt(vec3(l)).x;vec3 b=c*(L/max(l,1e-4));float o=max(b.r,max(b.g,b.b));b=mix(b,vec3(L),sat((o-1.)/max(o-L,1e-3)));vec3 r=mix(a,b,.35);float q=dot(r,vec3(.2126,.7152,.0722));r=max(q+(r-q)*uGr.y,0.);return pow(sat(r),vec3(uGr.x/2.2));}
       vec3 look(vec3 c){float l=dot(c,vec3(.2126,.7152,.0722));c=pow(max(c*uTint,0.),vec3(uGr.x));l=dot(c,vec3(.2126,.7152,.0722));return l+(c-l)*uGr.y;}
       vec3 eotf(vec3 v){const mat3 M=mat3(1.19687900512017,-.0528968517574562,-.0529716355144438,-.0980208811401368,1.15190312990417,-.0980434501171241,-.0990297440797205,-.0989611768448433,1.15107367264116);return M*v;}
@@ -91,7 +91,7 @@ export class Pipeline {
       // veiling glare and faint ghosts when the sun is in shot
       if(uSun.z>0.){vec2 d=(vUv-uSun.xy)*vec2(uPx.y/uPx.x,1.);float R=length(d);float vis=uSun.z;c+=vec3(1.,.78,.46)*vis*(.055*exp(-R*2.2));vec2 g=.5-(uSun.xy-.5);for(int i=0;i<4;i++){float k=float(i)*.36-.35;vec2 p=mix(vec2(.5),g,k*1.6);float z=length((vUv-p)*vec2(uPx.y/uPx.x,1.));float rr=.035+.03*float(i);c+=vec3(.55+.1*float(i),.75,.9-.15*float(i))*vis*.012*smoothstep(rr,rr*.72,z)*(.4+.6*smoothstep(rr*.5,rr,z));}}
       float e=texelFetch(tE,ivec2(0),0).r*uBias*mix(1.,.86,uSun.z);c*=e;c*=1.-uVig*smoothstep(.12,.62,r2)*.46;c+=uFlash;
-      c=film(c);c=clamp((c-.022)/.978,0.,1.);float l=dot(c,vec3(.3,.6,.1));
+      c=film(c);c=clamp((c-.034)/.966,0.,1.);float l=dot(c,vec3(.3,.6,.1));
       float n=h(gl_FragCoord.xy+fract(uT)*vec2(311.7,173.3))+h(gl_FragCoord.xy*1.31+fract(uT*1.7)*vec2(97.1,211.3))-1.;c+=n*uGrain*.017*(1.-.6*l)+(n)*.0022;c=mix(c,vec3(0),uFade);o=vec4(c,l);}`,
       { tC: S(null), tB: S(null), tE: S(null), uPx: v2(), uT: S(0), uBias: S(1), uFade: S(0), uCA: S(1), uGrain: S(1), uVig: S(1), uSpeed: S(0), uSun: S(new THREE.Vector3()), uFlash: S(new THREE.Vector3()), uTint: S(new THREE.Vector3(1.025, 1, .965)), uGr: S(new THREE.Vector3(1.0, 1.10, .013)) });
     this.pFX = pass(`uniform sampler2D t;uniform vec2 uPx;uniform float uSharp;float L(vec2 o){return dot(textureLod(t,vUv+o*uPx,0.).rgb,vec3(.299,.587,.114));}

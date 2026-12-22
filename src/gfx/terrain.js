@@ -43,13 +43,13 @@ export function rockMaterial(tex, far = false) {
     // close up the scrub breaks into tufts: leaf-scale colour, holes that show rock, and its own relief
     float tuft=0.;
     #ifndef LITE
-    if(d<260.){float kd=smoothstep(260.,60.,d);vec3 g3=tri(tG,P*.21,w);tuft=(dot(g3,vec3(.33))-.27)*kd;float bl=n3(P*vec3(.95)+5.,w);v=sat(v+(tuft*1.5+(bl-.5)*.7)*kd*(1.-abs(v*2.-1.)*.75));gv=mix(gv,gv*.5+dot(g3,vec3(.33))*.6,kd);}
+    if(d<480.){float kd=smoothstep(480.,150.,d);vec3 g3=tri(tG,P*.21,w);tuft=(dot(g3,vec3(.33))-.27)*kd;float bl=n3(P*vec3(.95)+5.,w);v=sat(v+(tuft*1.5+(bl-.5)*.7)*kd*(1.-abs(v*2.-1.)*.75));gv=mix(gv,gv*.5+dot(g3,vec3(.33))*.6,kd);}
     #endif
-    vec3 green=mix(vec3(.040,.058,.021),vec3(.105,.112,.044),n3(P*.11+4.,w))*(.55+2.2*gv)*(.62+.42*smoothstep(.2,.8,lump)+.34*fine);alb=mix(alb,green,v*.94);
+    vec3 green=mix(vec3(.030,.044,.017),vec3(.082,.090,.034),n3(P*.11+4.,w))*(.40+2.5*gv)*(.50+.55*smoothstep(.2,.8,lump)+.42*fine);alb=mix(alb,green,v*.94);
     #ifndef FAR
     Nn=normalize(mix(Nn,triN(tGN,gq,w,N,1.3),v*.8));
     #ifndef LITE
-    if(d<260.)Nn=normalize(mix(Nn,triN(tGN,P*.21,w,Nn,1.9),v*.75*smoothstep(260.,60.,d)));ao*=mix(1.,smoothstep(-.20,.10,tuft)*.7+.35,v*smoothstep(260.,60.,d));
+    if(d<480.)Nn=normalize(mix(Nn,triN(tGN,P*.21,w,Nn,1.9),v*.75*smoothstep(480.,150.,d)));ao*=mix(1.,smoothstep(-.20,.10,tuft)*.7+.35,v*smoothstep(480.,150.,d));
     #endif
     #endif
     { // crowns of the scrub canopy: gradient of the lump field bends the normal

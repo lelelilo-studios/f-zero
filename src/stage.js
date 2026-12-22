@@ -20,7 +20,7 @@ export class Stage {
     near.forEach(([f, c, i], k) => {
       f.mat.uniforms.uNear.value = this.nearFade && c !== P ? 1 : 0;
       f.update(c, this.prev[i], al, dt, this.time, cam); tr.surface(c.s, c.u, this.f); const [sun, sky] = this.light(c.s), tun = this.W.inside(c.s); f.deck(this.f, c.u, sky, tun * .5, sun, !tr.inGap(c.s) && c.h > -3, c.s - tr.tunnel[0]);
-      if (k < 8) { const on = c.dead > 0 ? 0 : 1, h = Math.max(.3, c.h); TU.uBlob.value[k].set(this.f.p[0], this.f.p[1], this.f.p[2], on * Math.min(1, 1.5 / (h * h * .8 + .5))); const fl = f.mat.uniforms.uFlame.value; TU.uGlow.value[k].set(fl.r, fl.g, fl.b, on * (.25 + f.thr * 4.2 + (c.surgeT > 0 ? 7 : 0)) / (1 + Math.max(0, h - 1.2) * .6)); }
+      if (k < 8) { const on = c.dead > 0 ? 0 : 1, h = Math.max(.3, c.h); TU.uBlob.value[k].set(this.f.p[0], this.f.p[1], this.f.p[2], on * Math.min(1, 1.5 / (h * h * .8 + .5))); const fl = f.mat.uniforms.uFlame.value; TU.uGlow.value[k].set(fl.r, fl.g, fl.b, on * (.2 + f.thr * 2.4 + (c.surgeT > 0 ? 3.6 : 0)) / (1 + Math.max(0, h - 1.2) * .6)); }
       const ds = 170; if (c.ev.length) { for (const e of c.ev) { this.event(e, c, f); this.onEvent(e, c, f); } c.ev.length = 0; }
       if (c.scrape > .3 && c.speed > 20 && !c.dead) { const s = c.scrapeSide, p = f.pos.clone().addScaledVector(f.vis.right, s * 2.3).addScaledVector(f.vis.fwd, -1 + Math.random() * 3); const n = f.vis.right.clone().multiplyScalar(-s); fx.sparks(p, n, null, c.vel, Math.min(14, Math.ceil(dt * 420 * Math.min(1, c.speed / 120))), .8); }
       if (c.hull < c.spec.hull * .3 && !c.dead && Math.random() < dt * 30) fx.puff(f.pos.clone().addScaledVector(f.vis.fwd, -2.2).addScaledVector(f.up, .3), c.vel.map(x => x * .55), 1, .6, .35, .9, 2, .6);
