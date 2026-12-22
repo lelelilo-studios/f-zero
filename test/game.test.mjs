@@ -25,6 +25,10 @@ test('steering builds along an S-curve in about a quarter of a second and never 
   const r = new Race(track, { solo: true, assist: 0 }), P = r.player; r.time = 1; r.state = 'race'; P.reset(6500, 0); P.lap = 1; P.in.steer = 1; let t90 = 0, first = 0, big = 0, last = 0, max = 0; for (let i = 0; i < 120; i++) { P.in.steer = 1; r.step(DT); const d = P.steer - last; last = P.steer; if (!i) first = d; big = Math.max(big, d); max = Math.max(max, P.steer); if (!t90 && P.steer > .9) t90 = i * DT; }
   assert.ok(t90 > .1 && t90 < .3, 't90 ' + t90); assert.ok(max <= 1.0001); assert.ok(first < big * .45, 'eases in');
 });
+test('boosts are a shove, never a step: no single tick changes speed by more than a few m/s off contact', () => {
+  for (const ship of [0, 3]) { const r = new Race(track, { solo: true, ship, seed: 2 }), P = r.player; r.autopilot(true); let v = 0, top = 0, at = 0, boosts = 0; const along = c => c.vel[0] * c.fwd[0] + c.vel[1] * c.fwd[1] + c.vel[2] * c.fwd[2]; while (r.time < 45) { r.step(DT); if (P.ev.some(([e]) => e === 'pad' || e === 'surge' || e === 'slipkick' || e === 'clean')) boosts++; P.ev.length = 0; if (r.time > .5 && P.grounded && P.hit < .01 && P.airTime === 0) { const d = Math.abs(along(P) - v); if (v && d > top) { top = d; at = P.s; } } v = P.grounded ? along(P) : 0; }
+    assert.ok(boosts > 4, 'saw boosts: ' + boosts); assert.ok(top < 6, `ship ${ship}: ${top.toFixed(1)} m/s in one tick at s=${at.toFixed(0)}`); }
+});
 test('same seed, same race', () => { const a = race({ level: 1, seed: 3 }, 25), b = race({ level: 1, seed: 3 }, 25); assert.deepEqual(a.craft.map(c => c.pos), b.craft.map(c => c.pos)); });
 for (const level of [0, 1, 2]) test(`rivals finish cleanly at level ${level}`, () => {
   let walls = 0, falls = 0; const r = race({ level, seed: 7 + level }, 175, r => { for (const c of r.craft) for (const [e] of c.ev) { if (e === 'wall') walls++; if (e === 'fall') falls++; } });
