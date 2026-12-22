@@ -25,7 +25,7 @@ const sandMaterial = tex => litMaterial({
     float gr=smoothstep(1.15,2.3,y+(n1-.5)*1.7+(n2-.5)*.7),lit=dot(texture(tG,P.xz*.16).rgb,vec3(.33));vec3 veg=mix(vec3(.13,.115,.052),vec3(.075,.105,.030),smoothstep(.3,.7,vnoise(P.xz*.33+7.)))*(.45+4.5*lit);dry=mix(dry,veg,gr*smoothstep(.02,.12,lit+gr*.10-.02)*.92);
     float wr=exp(-sq((y-.88-.10*n2)/.045))*smoothstep(.45,.7,vnoise(P.xz*vec2(.7,.8)+3.));dry*=1.-.62*wr;
     // where the last waves have been it stays dark, then shines; the film itself ends in a line of foam
-    float run=swash(P.xz),wet=smoothstep(.46,.20,y),film=smoothstep(.05,-.03,P.y-run);s.albedo=dry*mix(vec3(1.),vec3(.44,.42,.40),wet);s.rough=mix(.94,mix(.42,.10,film),wet);s.spec=vec3(mix(.03,.045,wet));
+    float run=swash(P.xz),wet=smoothstep(.46,.20,y),film=smoothstep(.05,-.03,P.y-run);s.albedo=dry*mix(vec3(1.),vec3(.60,.575,.54),wet);s.rough=mix(.94,mix(.42,.10,film),wet);s.spec=vec3(mix(.03,.045,wet));
     vec2 e=vec2(.35,0.);vec2 g=(vec2(vnoise((P.xz+e.xy)*.9)-n2,vnoise((P.xz+e.yx)*.9)-n2)*.34+(texture(tN2,P.xz*.07).xy-.5)*.40*smoothstep(260.,40.,d))*(1.-.92*wet);s.N=normalize(s.N+vec3(-g.x,0.,-g.y)*.55);
     float lace=smoothstep(.45,.75,vnoise(P.xz*2.3+uTime*.05)*.6+vnoise(P.xz*6.1)*.4),fo=exp(-sq((P.y-run)/.030))*(.35+.65*lace)+film*lace*.35*smoothstep(-.35,0.,P.y-run);s.albedo=mix(s.albedo,vec3(.78),sat(fo)*.85);s.rough=mix(s.rough,.75,sat(fo));
     s.shadow=1.;s.extra=uSunE*vec3(1.,.9,.72)*.012;` });
@@ -44,7 +44,7 @@ void main(){float h=iP.w,sd=iR.z,ca=cos(iR.x),sa=sin(iR.x);float gust=sin(uTime*
   vec2 ld=vec2(ca,sa);float bend=iR.y+gust*.012;
   #define STEM(t) (iP.xyz+vec3(ld.x,0.,ld.y)*h*bend*(1.55*(t)-.62*(t)*(t))+vec3(0.,h*(t)*(1.-.35*bend*bend*(t)),0.))
   vec3 p,n;if(aT.x<.5){float t=aT.y;vec3 c=STEM(t);float r=mix(.135,.085,t)*(1.+1.1*exp(-t*11.))*(h/12.);p=c+vec3(position.x,0.,position.z)*r;n=vec3(position.x,.1,position.z);}
-  else{float l=aT.y,x=aT.z,f=aT.w,az=f*6.2832*13.09017+sd*9.,old=fract(f*7.7+sd*3.);old=mix(old,f,.75);
+  else{float l=aT.y,x=aT.z,f=aT.w,az=f*6.2832*34.09+sd*9./* a golden-angle spiral for 13 fronds and for 21 alike */,old=fract(f*7.7+sd*3.);old=mix(old,f,.75);
     // young fronds stand up in the middle of the crown, old ones hang below it
     float el=mix(1.25,-.62,pow(old,.85)),L=mix(3.1,5.1,smoothstep(0.,.35,old))*mix(1.,.86,smoothstep(.8,1.,old))*iR.w;vec3 o=vec3(cos(az),0.,sin(az)),d=o*cos(el)+vec3(0.,sin(el),0.);
     float drop=mix(1.0,2.4,old)*(1.+.10*gust);vec3 c=STEM(1.)+d*L*l-vec3(0.,drop*l*l*(.5+.5*l),0.)+o*gust*.10*l*l;vec3 tn=normalize(d*L-vec3(0.,drop*(l+1.5*l*l),0.)),sdw=normalize(cross(tn,vec3(0.,1.,.001))),upw=cross(sdw,tn);
