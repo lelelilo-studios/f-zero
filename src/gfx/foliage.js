@@ -1,7 +1,7 @@
 // Scanned trees and shrubs as 16-angle impostors: per-pixel normals, translucency, canopy shadowing.
 import { THREE, U, material } from './lib.js';
 import { inflate } from '../meshpack.js';
-export const SIZE = [8.6, 7.0, 8.8, 10.5, 4.6, 3.8, 3.7, 3.0];                       // metres tall in the world
+export const SIZE = [8.6, 7.0, 8.8, 10.5, 3.6, 3.4, 3.7, 4.2];                       // metres tall in the world
 const VS = `in vec4 iP;in vec3 iQ;uniform vec2 uCell[8];uniform float uSize[8];uniform float uDens;out vec2 vA,vB,vC2;out vec4 vK;out vec3 vR,vU,vF,vW;flat out float vAo,vHt;flat out vec3 vTint,vTone;uniform vec3 uTone[8];
 void main(){int t=int(iQ.x+.5);float h=uSize[t]*iP.w,S=h*uCell[t].x/uCell[t].y;vec3 c=iP.xyz+vec3(0,h*.5,0);
 #ifdef SHADOW
@@ -26,7 +26,7 @@ export async function buildFoliage(meta, buf, vegMeta, tex, dens) {
 }
 export function makeFoliage(P, Q, vegMeta, tex, dens) {
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('iP', new THREE.InstancedBufferAttribute(P, 4)); g.setAttribute('iQ', new THREE.InstancedBufferAttribute(Q, 3)); g.instanceCount = P.length / 4;
-  const uni = { tC: { value: tex.veg_c }, tN: { value: tex.veg_n }, uCell: { value: vegMeta.map(m => new THREE.Vector2(...m)) }, uSize: { value: SIZE }, uTone: { value: [[.86, .95, .92], [.84, .95, .95], [.78, .66, .66], [1.15, 1.2, 1.1], [1.15, 1.30, 1.0], [1.1, 1.22, .98], [.80, .95, .85], [.36, .47, .80]].map(c => new THREE.Vector3(...c)) }, uDens: { value: dens } };
+  const uni = { tC: { value: tex.veg_c }, tN: { value: tex.veg_n }, uCell: { value: vegMeta.map(m => new THREE.Vector2(...m)) }, uSize: { value: SIZE }, uTone: { value: [[.86, .95, .92], [.84, .95, .95], [.78, .66, .66], [1.15, 1.2, 1.1], [.86, 1.02, .95], [.82, 1.0, .92], [.80, .95, .85], [.88, 1.02, .95]].map(c => new THREE.Vector3(...c)) }, uDens: { value: dens } };
   const cut = `float mip(vec2 u){vec2 a=dFdx(u*vec2(4096,2048)),b=dFdy(u*vec2(4096,2048));return max(0.,.5*log2(max(dot(a,a),dot(b,b))));}`;
   const mat = material({
     uniforms: uni, side: THREE.DoubleSide, vs: VS, alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor, // coverage must not leak into the motion-blur mask
@@ -38,7 +38,7 @@ export function makeFoliage(P, Q, vegMeta, tex, dens) {
     vec3 n=mix(texture(tN,vA).rgb,texture(tN,vB).rgb,k);vec2 q=n.xy*2.-1.;vec3 Nl=normalize(vR*q.x+vU*q.y+vF*sqrt(max(.05,1.-dot(q,q))));
     // canopy-scale normal keeps the crown round when leaves drop below a pixel
     vec2 cu=fract(vA*vec2(16,8))*2.-1.;vec3 Nc=normalize(vR*cu.x*.9-vU*(cu.y*.8-.25)+vF*.55);float L=length(uCam-vW);Surf s=newSurf(normalize(mix(Nl,Nc,.35+.4*sat(m/4.))));s.Ng=uSunDir;
-    vec3 alb=c.rgb*vec3(.80,.88,.66)*vTint*vTone;float gr=dot(alb,vec3(.3,.5,.2));alb=mix(alb,vec3(gr)*vec3(1.02,1.03,.86),.34);s.albedo=alb*1.22+vec3(.006,.008,.003);s.rough=.72;s.spec=vec3(.028);s.trans=.42*smoothstep(.0,.05,alb.g-alb.b);s.ao=n.b*mix(.45,1.,vAo)*mix(.55,1.,smoothstep(-1.,.35,-cu.y));s.sky=mix(.5,1.,vAo);float cl=mix(1.,clamp(1.+dl*3.2+(h0-.5)*1.5,.26,1.6),cm);s.ao*=mix(1.,min(cl,1.15),.9);
+    vec3 alb=c.rgb*vec3(.80,.88,.66)*vTint*vTone;float gr=dot(alb,vec3(.3,.5,.2));alb=mix(alb,vec3(gr)*vec3(1.02,1.03,.86),.34);s.albedo=alb*1.02+vec3(.004,.006,.003);s.rough=.72;s.spec=vec3(.028);s.trans=.42*smoothstep(.0,.05,alb.g-alb.b);s.ao=n.b*mix(.45,1.,vAo)*mix(.55,1.,smoothstep(-1.,.35,-cu.y));s.sky=mix(.5,1.,vAo);float cl=mix(1.,clamp(1.+dl*2.4+(h0-.5)*1.1,.40,1.45),cm);s.ao*=mix(1.,min(cl,1.15),.9);
     vec3 P=vW+uSunDir*(vHt*.62+.6);s.shadow=sunShadow(P,uSunDir)*mix(.45,1.,smoothstep(.15,.75,n.b))*cl;vec3 V0=vW;vec3 col;{float so=uShadowOn;col=shadeLeaf(s,vW);}
     col=applyFog(col,vW);oCol=vec4(min(col,vec3(40.)),uRefl>.5?1.:clamp(al,0.,1.));}`.replace('void main(){if(vW.y<uClipY)', `vec3 shadeLeaf(Surf s,vec3 P){vec3 V=normalize(uCam-P),N=s.N,L=uSunDir,E=uSunE*s.shadow;float nl=dot(N,L);vec3 c=E*s.albedo/PI*sat(nl*.8+.2);float g=pow(sat(dot(-V,L)),3.);c+=E*s.albedo/PI*vec3(1.02,1.00,.46)*s.trans*(sat(-nl*.75+.25)*1.4+g*1.5);c+=s.albedo*mix(irradiance(N),irradiance(vec3(0,1,0)),.35)*2.5*s.sky*s.ao;vec3 H=normalize(V+L);c+=E*.035*pow(sat(dot(N,H)),22.)*sat(nl);return c;}\nvoid main(){if(vW.y<uClipY)`),
   });

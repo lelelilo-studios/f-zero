@@ -33,27 +33,27 @@ export function rockMaterial(tex, far = false) {
     // crevices hold dirt
     alb*=mix(.42,1.,smoothstep(.15,.75,ao));
     // living cover
-    vec3 gq=P*.045;vec3 gc=tri(tG,gq,w);float gv=dot(gc,vec3(.33));float fine=n3(P*vec3(.55),w),lump=n3(P*vec3(.21),w);
+    vec3 gq=P*vec3(.0625);vec3 gc=tri(tG,gq,w);float gv=dot(gc,vec3(.33));float fine=n3(P*vec3(.55),w),lump=n3(P*vec3(.21),w);
     #ifdef FAR
-    float v=smoothstep(.16,.66,veg*1.35+(lump-.5)*.55+(mid-.5)*.5);
+    float v=smoothstep(.30,.60,veg*1.35+(lump-.5)*.45+(mid-.5)*.5+(gv-.088)*1.4);
     #else
-    float v=smoothstep(.24,.70,veg*1.12+(gv-.28)*.8+(mid-.5)*.45+(lump-.5)*.35);
+    float v=smoothstep(.50,.66,veg*1.12+(gv-.088)*2.4+(mid-.5)*.45+(lump-.5)*.35);
     #endif
     
-    // close up the scrub breaks into tufts: leaf-scale colour, holes that show rock, and its own relief
-    float tuft=0.;
+    // the canopy is crowns stacked by height: its dark gaps let rock through, a finer copy of itself supplies leaves close up
+    float tuft=1.;
     #ifndef LITE
-    if(d<480.){float kd=smoothstep(480.,150.,d);vec3 g3=tri(tG,P*.21,w);tuft=(dot(g3,vec3(.33))-.27)*kd;float bl=n3(P*vec3(.95)+5.,w);v=sat(v+(tuft*1.5+(bl-.5)*.7)*kd*(1.-abs(v*2.-1.)*.75));gv=mix(gv,gv*.5+dot(g3,vec3(.33))*.6,kd);}
+    if(d<170.){float kd=smoothstep(170.,40.,d);vec3 g3=tri(tG,P*.23+.4,w);tuft=mix(1.,.45+6.2*dot(g3,vec3(.33)),kd*.8);}
     #endif
-    vec3 green=mix(vec3(.030,.044,.017),vec3(.082,.090,.034),n3(P*.11+4.,w))*(.40+2.5*gv)*(.50+.55*smoothstep(.2,.8,lump)+.42*fine);alb=mix(alb,green,v*.94);
+    vec3 green=mix(gc,vec3(gv)*vec3(1.02,1.10,.80),.52)*mix(vec3(.28,.35,.36),vec3(.50,.51,.44),n3(P*.11+4.,w))*(.70+.45*smoothstep(.2,.8,lump)+.25*fine)*tuft;alb=mix(alb,green,v);
     #ifndef FAR
-    Nn=normalize(mix(Nn,triN(tGN,gq,w,N,1.3),v*.8));
+    Nn=normalize(mix(Nn,triN(tGN,gq,w,N,1.5),v*.92));
     #ifndef LITE
-    if(d<480.)Nn=normalize(mix(Nn,triN(tGN,P*.21,w,Nn,1.9),v*.75*smoothstep(480.,150.,d)));ao*=mix(1.,smoothstep(-.20,.10,tuft)*.7+.35,v*smoothstep(480.,150.,d));
+    if(d<170.)Nn=normalize(mix(Nn,triN(tGN,P*.23+.4,w,Nn,1.2),v*.5*smoothstep(170.,40.,d)));
     #endif
     #endif
     { // crowns of the scrub canopy: gradient of the lump field bends the normal
-      const float e=.9;vec3 q=P*.21;float l0=lump;vec3 gN=vec3(n3((P+vec3(e,0,0))*.21,w)-l0,n3((P+vec3(0,e,0))*.21,w)-l0,n3((P+vec3(0,0,e))*.21,w)-l0)/e;Nn=normalize(Nn-(gN-N*dot(gN,N))*3.2*v*exp(-d*.0006));ao*=mix(1.,.50+.62*smoothstep(.15,.6,lump),v);}
+      const float e=.9;vec3 q=P*.21;float l0=lump;vec3 gN=vec3(n3((P+vec3(e,0,0))*.21,w)-l0,n3((P+vec3(0,e,0))*.21,w)-l0,n3((P+vec3(0,0,e))*.21,w)-l0)/e;Nn=normalize(Nn-(gN-N*dot(gN,N))*2.2*v*exp(-d*.0006));ao*=mix(1.,.50+.62*smoothstep(.15,.6,lump),v);}
     // tide line: dark, wet, barnacled
     float tide=smoothstep(5.4,3.0,P.y+(mid-.5)*2.6);alb*=mix(vec3(1),vec3(.20,.21,.18),tide);float oys=smoothstep(2.2,3.4,P.y)*smoothstep(5.6,4.2,P.y)*smoothstep(.45,.75,n3(P*1.4,w));alb=mix(alb,vec3(.36,.34,.29),oys*.4);
     alb*=mix(.92,1.,v);s.albedo=max(alb,vec3(.004));s.rough=mix(mix(.86,.93,v),.38,tide*.85);s.rough=mix(s.rough,.55,st*.35*(1.-v));s.ao=mix(.34,1.,ao)*mix(1.,.85,v);s.N=Nn;s.trans=0.;s.sky=1.12;s.shadow=smoothstep(.03,.30,dot(N,uSunDir));
