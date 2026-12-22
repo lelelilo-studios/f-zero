@@ -52,7 +52,7 @@ export class Craft {
       // parallel-transport the nose onto the road surface
       const k = 1 - Math.exp(-16 * dt); for (let i = 0; i < 3; i++) up[i] += (n[i] - up[i]) * k; norm(up);
       const head = Math.atan2(dot(fwd, sf.r), dot(fwd, sf.t)); this.head = head;
-      if (assist > 0) yaw += -sf.k * v * assist * clamp(1 - Math.abs(head) * 1.5, 0, 1) - head * assist * .9 * (1 - Math.min(1, Math.abs(inp.steer) * 2));
+      if (assist > 0) yaw += -sf.k * v * assist * clamp(1 - Math.abs(head) * 1.5, 0, 1) - head * assist * 2.1 * (1 - Math.min(1, Math.abs(inp.steer) * 1.6));
       this.airTime = 0; this.pitch *= Math.exp(-7 * dt); this.lastSafe = this.s;
     } else {
       this.airTime += dt; yaw *= .45;
@@ -102,17 +102,20 @@ export class Craft {
       if (this.pitch < 0) for (let i = 0; i < 3; i++) vel[i] += fwd[i] * -this.pitch * 16 * dt; else for (let i = 0; i < 3; i++) vel[i] -= fwd[i] * this.pitch * 20 * dt;
     }
     for (let i = 0; i < 3; i++) pos[i] += vel[i] * dt;
+    // ---- air cushion: with assist on, the rail pushes back before you reach it
+    if (assist > 0 && this.grounded && this.shuntT <= 0) { const e = sf.hw - HALF_W - Math.abs(this.u), sd = Math.sign(this.u), out = dot(vel, sf.r) * sd; if (e < 3.4) { const g = (1 - Math.max(0, e) / 3.4) * Math.min(1, assist * 1.35), f = (Math.max(0, out) * 6.5 + 9) * g * dt; for (let i = 0; i < 3; i++) vel[i] -= sf.r[i] * sd * f; const hd = dot(fwd, sf.r) * sd; if (hd > 0) rot(fwd, up, sd * Math.min(hd, hd * 4.2 * g * dt)); } }
     // ---- walls
     const lim = sf.hw - HALF_W, rail = !track.inGap(this.s) && this.h > -2.5 && this.h < 7;
     if (rail && Math.abs(this.u) > lim) {
       const side = Math.sign(this.u), pen = Math.abs(this.u) - lim, vo = dot(vel, sf.r) * side;
       for (let i = 0; i < 3; i++) pos[i] -= sf.r[i] * side * pen;
-      if (vo > 0) {
-        for (let i = 0; i < 3; i++) vel[i] -= sf.r[i] * side * vo * (vo > 6 ? 1.38 : 1.02);
-        const loss = clamp(vo * .0052, 0, .3); for (let i = 0; i < 3; i++) vel[i] *= 1 - loss;
-        if (vo > 5) { this.damage(vo * .24 / Math.sqrt(spec.mass)); this.hit = Math.min(1, vo / 34); this.hitSide = side; this.charge = 0; this.emit('wall', vo); const a = dot(fwd, sf.r) * side; if (a > 0) rot(fwd, up, side * Math.min(a * .75, .5)); }
+      if (vo > 0 && this.h > 2.6) { for (let i = 0; i < 3; i++) vel[i] -= sf.r[i] * side * vo * 1.05; }      // airborne: shepherd, don't punish
+      else if (vo > 0) {
+        for (let i = 0; i < 3; i++) vel[i] -= sf.r[i] * side * vo * (vo > 6 ? 1.26 : 1.02);
+        const loss = clamp(vo * (this.isPlayer && assist > 0 ? .0036 : .0046), 0, .22); for (let i = 0; i < 3; i++) vel[i] *= 1 - loss;
+        if (vo > 5) { this.damage(Math.max(0, vo - 4) * .17 / Math.sqrt(spec.mass)); this.hit = Math.min(1, vo / 34); this.hitSide = side; this.charge = 0; this.emit('wall', vo); const a = dot(fwd, sf.r) * side; if (a > 0) rot(fwd, up, side * Math.min(a * .75, .5)); }
       }
-      this.scrape = 1; this.scrapeSide = side; this.damage(3.2 * dt); const f = 1 - .16 * dt; for (let i = 0; i < 3; i++) vel[i] *= f;
+      if (this.h < 2.6) { this.scrape = 1; this.scrapeSide = side; this.damage(3.2 * dt); } const f = 1 - .16 * dt; for (let i = 0; i < 3; i++) vel[i] *= f;
       if (assist > 0 || !this.isPlayer) { const a = dot(fwd, sf.r) * side; if (a > 0) rot(fwd, up, side * a * dt * 5); }
     }
     // ---- track furniture
@@ -133,8 +136,8 @@ export class Craft {
     else if (-vn > 16) { const l = clamp((-vn - 16) * .006 + err * .10, 0, .16); for (let i = 0; i < 3; i++) this.vel[i] *= 1 - l; this.damage((-vn - 16) * .22); }
     this.landQ = clamp(-vn / 34, .25, 1); this.emit('land', this.landQ);
   }
-  damage(x) { if (this.finished || this.invuln > 0) return; this.hull -= x * (this.isPlayer ? 1 : .55); if (this.hull <= 0) { this.hull = 0; this.emit('wreck'); this.wreck(2.4, .55); } }
-  wreck(t, frac) { this.dead = t; this.hullNext = Math.max(this.hull, this.spec.hull * frac * .6); this.vel.fill(0); }
+  damage(x) { if (this.finished || this.invuln > 0) return; this.hull -= x * (this.isPlayer ? 1 : .55); if (this.hull <= 0) { this.hull = 0; this.emit('wreck'); this.wreck(2.0, .62); } }
+  wreck(t, frac) { this.dead = t; this.hullNext = Math.max(this.hull, this.spec.hull * frac); this.vel.fill(0); }
   respawn() {
     const g = this.track.gap; let s = this.lastSafe; if (s > g[0] - 260 && s < g[1] + 30) s = g[1] + 45;
     const keep = { lap: this.lap, prog: this.prog + this.track.delta(s, this.s), laps: this.laps, lapStart: this.lapStart, finished: this.finished, finishTime: this.finishTime, hull: this.hullNext, ev: this.ev };
@@ -156,6 +159,13 @@ export function racingLine(track, margin = 4.6) {
   return { N, h, u, k, at(s, arr = u) { const x = ((s / h) % N + N) % N, i = x | 0, t = x - i; return arr[i] * (1 - t) + arr[(i + 1) % N] * t; } };
 }
 
+/** speed each metre of the line will bear for this craft, braking zones included */
+const yawMax = (v, turn, ab) => (lerp(1.75, .66, Math.min(1, v / 165)) + (ab ? .42 * lerp(.95, .52, Math.min(1, v / 165)) : 0)) * turn;
+export function speedProfile(L, spec) {
+  const key = '_v' + spec.id; if (L[key]) return L[key]; const V = new Float64Array(L.N); for (let i = 0; i < L.N; i++) { let k = 0; for (let j = -2; j <= 2; j++) k += Math.abs(L.k[(i + j + L.N) % L.N]) / 5; let v = 250; while (v > 40 && k * v > yawMax(v, spec.turn, 1) * (.76 + .10 * spec.grip)) v -= 2; V[i] = v; }
+  for (let p = 0; p < 2; p++) for (let i = L.N - 1; i >= 0; i--) { const n = V[(i + 1) % L.N]; V[i] = Math.min(V[i], Math.sqrt(n * n + 2 * 48 * L.h)); } return L[key] = V;
+}
+
 export class Pilot {
   constructor(craft, line, skill, seed) { this.c = craft; this.line = line; this.skill = skill; this.r = rng(seed); this.bias = (this.r() - .5) * 5; this.wander = 0; this.off = 0; this.surgeWait = 2 + this.r() * 8; this.ab = 0; }
   think(dt, race) {
@@ -170,7 +180,8 @@ export class Pilot {
     // detour over pads and the charge strip when it pays
     for (const [s, pu] of t.pads) { const d = t.delta(s, c.s); if (d > 0 && d < 150 && Math.abs(pu - u) < 9 + this.skill * 5) u = lerp(u, pu, .85); }
     if (c.hull < c.spec.hull * .72) for (const [a, b, u0, u1] of t.charge) { const d = t.delta(a, c.s); if ((d > 0 && d < 220) || (c.s > a && c.s < b)) u = (u0 + u1) / 2; }
-    u = clamp(u, -lim, lim); t.surface(sa, u, f);
+    const gd = t.delta(sa, t.gap[0]); if (gd > -170 && gd < 330) u = clamp(u, -6.5, 6.5);          // take the leap down the middle
+    const base = L.at(sa), want2 = u - base; this.dev = (this.dev ?? want2) + clamp(want2 - (this.dev ?? want2), -11 * dt, 11 * dt); u = clamp(base + this.dev, -lim, lim); t.surface(sa, u, f);
     const dx = f.p[0] - c.pos[0], dy = f.p[1] - c.pos[1], dz = f.p[2] - c.pos[2];
     const x = dx * c.right[0] + dy * c.right[1] + dz * c.right[2], z = dx * c.fwd[0] + dy * c.fwd[1] + dz * c.fwd[2];
     const vx = dot(c.vel, c.right) / v, err = Math.atan2(x, Math.max(1, z)), kreq = 2 * Math.sin(err) / Math.max(6, Math.hypot(x, z)), yreq = kreq * v + vx * -.6;
@@ -179,7 +190,7 @@ export class Pilot {
     const kahead = Math.abs(L.at(c.s + v * .35, L.k)), need = kahead * v / ymax;
     if (Math.abs(st) > 1.02 || (need > .98 && Math.abs(st) > .6)) this.ab = Math.min(1, this.ab + dt * 6); else this.ab = Math.max(0, this.ab - dt * 7);
     const on = this.ab > .4 ? 1 : 0; inp.abR = on && st > 0 ? 1 : 0; inp.abL = on && st < 0 ? 1 : 0;
-    const far = Math.abs(L.at(c.s + v * .9, L.k)) * v / ymax; inp.thrust = need > 1.55 ? .25 : 1; inp.brake = need > 1.75 && v > 120 ? .7 : 0;
+    const far = Math.abs(L.at(c.s + v * .9, L.k)) * v / ymax, vt = L.at(c.s + v * .12, speedProfile(L, c.spec)) * lerp(.90, 1.0, this.skill), ex = v / vt; inp.thrust = ex > 1.03 ? 0 : ex > .99 ? .5 : 1; inp.brake = ex > 1.09 ? 1 : ex > 1.04 ? .45 : 0;
     inp.pitch = c.grounded ? 0 : (c.airTime < .45 ? .3 : -.75);
     this.surgeWait -= dt; const reserve = c.spec.hull * lerp(.62, .34, this.skill);
     if (this.surgeWait < 0 && c.hull > reserve && need < .5 && far < .62 && race.time > 4 && !t.inGap(c.s + v * .8)) { inp.surge = true; this.surgeWait = lerp(9, 3.4, this.skill) + this.r() * 5; }
@@ -189,10 +200,10 @@ export class Pilot {
 }
 
 export class Race {
-  constructor(track, { ship = 0, laps = 3, field = 12, level = 1, seed = 7, assist = .35, solo = false } = {}) {
+  constructor(track, { ship = 0, laps = 3, field = 12, level = 1, seed = 7, assist = .55, solo = false } = {}) {
     this.track = track; this.laps = laps; this.time = -3.6; this.state = 'grid'; this.assist = assist; this.line = Race.line && Race.line.t === track ? Race.line.l : racingLine(track); Race.line = { t: track, l: this.line };
     const r = rng(seed); this.craft = []; this.pilots = []; this.grid = true; const n = solo ? 1 : field;
-    const slot = solo ? 0 : n - 1 - (level === 0 ? 3 : 0), skillLo = [.25, .52, .78][level], skillHi = [.62, .88, 1][level], tune = [.945, .978, 1.004][level];
+    const slot = solo ? 0 : n - 1 - (level === 0 ? 3 : 0), skillLo = [.12, .45, .78][level], skillHi = [.60, .88, 1][level], tune = [.895, .955, 1.0][level];
     let k = 0; for (let g = 0; g < n; g++) {
       const pl = g === slot, spec = SHIPS[pl ? ship : (g * 3 + 1 + (seed % 4)) % 4], c = new Craft(track, spec, g), s = track.wrap(track.start - 16 - g * 11), u = (g % 2 ? 7.2 : -7.2);
       c.reset(s, u); c.prog = track.delta(s, track.start); c.gridSlot = g; this.craft.push(c);

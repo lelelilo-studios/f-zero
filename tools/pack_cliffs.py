@@ -23,11 +23,24 @@ def scatter(d, dens):                                                # x y z sca
     t = rng.choice(len(f), N, p=w/w.sum()); r = rng.uniform(0, 1, (N, 2)); s = r.sum(1) > 1; r[s] = 1-r[s]; p = a[t]+(b-a)[t]*r[:, :1]+(e-a)[t]*r[:, 1:]; nn = n[f[t]].mean(1); ao = m[t, 0]
     big = (nn[:, 1] > .45) & (rng.uniform(size=N) < .42); sc = np.where(big, rng.uniform(.75, 1.35, N), rng.uniform(.55, 1.15, N)); ty = np.where(big, rng.integers(0, 4, N), rng.integers(4, 8, N))
     p = p-nn*np.where(big, .3, .15)[:, None]; return np.concatenate([p, sc[:, None], ty[:, None], rng.uniform(0, 6.283, (N, 1)), ao[:, None]], 1)
+from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
+def load(nm):                                                        # drop crumbs that marching cubes left hanging in the air
+    z = np.load(f'{src}/{nm}.npz'); d = {k: z[k] for k in z.files}
+    for l in '012':
+        if 'v'+l not in d: continue
+        v, f = d['v'+l], d['f'+l]; _, w = np.unique(np.round(v, 3), axis=0, return_inverse=True); w = w.ravel(); g = w[f]; e = np.concatenate([g[:, :2], g[:, 1:]]); m = w.max()+1; k, lab = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (m, m)), False); lab = lab[w]
+        fl = lab[f[:, 0]]; cnt = np.bincount(fl, minlength=k); lo = np.full(k, 1e9); np.minimum.at(lo, lab, v[:, 1]); keep = (cnt > .02*cnt.max()) & (lo < 3) | (cnt == cnt.max()); q = keep[fl]
+        if l == '0': print(nm, 'pieces', k, 'kept', int(keep.sum()), 'faces dropped', int((~q).sum()), 'of', len(f))
+        f = f[q]; u, i = np.unique(f, return_inverse=True); d['f'+l] = i.reshape(-1, 3)
+        for c in 'vnc': d[c+l] = d[c+l][u]
+        v, f = d['v'+l]-d['v'+l].mean(0), d['f'+l]; vol = np.einsum('ij,ij->', v[f[:, 0]], np.cross(v[f[:, 1]], v[f[:, 2]]))/6
+        if vol < 0: d['f'+l] = f[:, ::-1]                             # faces must wind outwards, or the game shows the inside of the rock
+    return d
 near = []; isles = []; shore_v = []
 for nm in names:
-    d = np.load(f'{src}/{nm}.npz')
+    d = load(nm)
     if nm.startswith('isle'): isles.append([mesh(d, 0, nm), mesh(d, 1, nm+'_far'), scatter(d, .020)]); continue
-    near.append([mesh(d, 0, nm, .72), mesh(d, 1, nm+'_1'), mesh(d, 2, nm+'_2')]); s = scatter(d, .034); dist, _ = tree.query(s[:, :3]); veg.append(np.concatenate([s, dist[:, None]], 1)); shore_v.append(d['v1'][(d['v1'][:, 1] > -3.) & (d['v1'][:, 1] < 6)])
+    near.append([mesh(d, 0, nm), mesh(d, 1, nm+'_1'), mesh(d, 2, nm+'_2')]); s = scatter(d, .034); dist, _ = tree.query(s[:, :3]); veg.append(np.concatenate([s, dist[:, None]], 1)); shore_v.append(d['v1'][(d['v1'][:, 1] > -3.) & (d['v1'][:, 1] < 6)])
 inst = []; pt = cKDTree(P[::20][:, [0, 2]]); placed = []; sun = np.arctan2(-.878, -.4615)
 def ok(x, z, r): return pt.query([x, z])[0] > r+95 and all(np.hypot(x-a, z-b) > (r+c)*.86 for a, b, c in placed)
 for band, (r0, r1, cnt, s0, s1) in enumerate([(700, 1500, 13, .8, 1.35), (1500, 2700, 34, .8, 1.9), (2700, 5200, 60, 1.1, 2.9), (5200, 9500, 64, 2.0, 4.6)]):

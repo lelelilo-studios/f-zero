@@ -57,17 +57,22 @@ def tower(cols, seed, clear=27., cave=None, holes=(), res=1.5, margin=22):
     D[:, 0, :] = np.maximum(D[:, 0, :], .5)
     for ax in (0, 2): s = [slice(None)]*3; s[ax] = 0; D[tuple(s)] = 5; s[ax] = -1; D[tuple(s)] = 5
     D[:, -1, :] = 5
-    v, f, _, _ = marching_cubes(D, 0); f = f[:, ::-1]
-    # drop floating crumbs
-    from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
-    g = coo_matrix((np.ones(len(f)*2), (np.r_[f[:, 0], f[:, 1]], np.r_[f[:, 1], f[:, 2]])), shape=(len(v),)*2); _, lab = connected_components(g, False); cnt = np.bincount(lab); keep = cnt[lab] > max(900, .02*cnt.max()); f = f[keep[f[:, 0]]]
-    used = np.unique(f); re = -np.ones(len(v), int); re[used] = np.arange(len(used)); v = v[used]; f = re[f]
+    # one surface per detail level, each from a field smoothed to what its triangles can carry: decimating crumpled rock folds it into shards
+    ms = []; from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
+    for sg in (.45, 1.1, 2.4):
+        v, f, _, _ = marching_cubes(gaussian_filter(D, sg), 0)
+        g = coo_matrix((np.ones(len(f)*2), (np.r_[f[:, 0], f[:, 1]], np.r_[f[:, 1], f[:, 2]])), shape=(len(v),)*2); _, lab = connected_components(g, False); cnt = np.bincount(lab); f = f[(cnt[lab] == cnt.max())[f[:, 0]]]
+        used = np.unique(f); re = -np.ones(len(v), int); re[used] = np.arange(len(used)); ms.append((v[used], re[f]))
     G = [np.gradient(gaussian_filter(D, .8), axis=a) for a in range(3)]; occ = (D < 0).astype('f4'); O = [gaussian_filter(occ, s/res) for s in (3, 9, 24)]
-    return dict(v=v, f=f, G=G, O=O, D=D, org=np.array([x0, -9, z0]), res=res, cl=cl, seed=seed)
+    return dict(ms=ms, f=ms[0][1], G=G, O=O, D=D, org=np.array([x0, -9, z0]), res=res, cl=cl, seed=seed)
 def rough_at(X, Y, Z, seed): return noise((X, Y, Z), (17, 23, 17), seed+5)*2.0
 
-def bake(t, tris):
-    v, f = t['v'].astype('f4'), t['f'].astype('i4'); red = 1-min(1, tris/len(f)); vv, ff = fs.simplify(v, f, target_reduction=red, agg=4 if red < .7 else 7 if red < .9 else 8) if red > .01 else (v, f)
+def decimate(v, f, tris):
+    # meshoptimizer refuses collapses that fold the surface; the old decimator left flaps that stuck out as loose shards
+    import meshoptimizer as mo
+    v = np.ascontiguousarray(v, 'f4'); x = np.ascontiguousarray(f, 'u4').ravel(); out = np.zeros_like(x); k = mo.simplify(out, x, v, target_index_count=tris*3, target_error=.5); g = out[:k].reshape(-1, 3); u, i = np.unique(g, return_inverse=True); return v[u], i.reshape(-1, 3).astype('i4')
+def bake(t, tris, lod):
+    v, f = t['ms'][lod][0].astype('f4'), t['ms'][lod][1].astype('i4'); red = 1-min(1, tris/len(f)); vv, ff = decimate(v, f, int(tris)) if red > .01 else (v, f)
     s = lambda A, o=0: map_coordinates(A, (vv+o).T, order=1, mode='nearest'); N = np.stack([s(g) for g in t['G']], 1); N /= np.linalg.norm(N, axis=1, keepdims=True)+1e-9; res = t['res']
     ao = np.ones(len(vv)); 
     for O, r, k in zip(t['O'], (2.2, 8, 22), (.75, .85, .75)): ao *= 1-k*np.clip((s(O, N*r/res)-.10)*1.6, 0, 1)
@@ -97,4 +102,4 @@ if __name__ == '__main__':
     import time
     for nm in names:
         t0 = time.time(); c = D[nm]; import zlib; t = tower(c['cols'], zlib.crc32(nm.encode()) % 97, c.get('clear', 27.), c.get('cave'), c.get('holes', ()), c['res'])
-        L = [bake(t, c['tris']), bake(t, c['tris']*.24), bake(t, c['tris']*.055)]; np.savez(f'{out}/{nm}.npz', **{f'{a}{i}': x for i, l in enumerate(L) for a, x in zip('vnfc', l)}); print(nm, t['D'].shape, 'raw', len(t['f']), [len(l[2]) for l in L], '%.1fs' % (time.time()-t0), flush=True)
+        L = [bake(t, c['tris']*.72, 0), bake(t, c['tris']*.24, 1), bake(t, c['tris']*.055, 2)]; np.savez(f'{out}/{nm}.npz', **{f'{a}{i}': x for i, l in enumerate(L) for a, x in zip('vnfc', l)}); print(nm, t['D'].shape, 'raw', len(t['f']), [len(l[2]) for l in L], '%.1fs' % (time.time()-t0), flush=True)

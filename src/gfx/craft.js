@@ -92,3 +92,18 @@ export class CraftVisual {
   deck(f, u, sky, warm, lit, on) { const m = this.mat.uniforms; m.uDP.value.set(...f.p); m.uDN.value.set(...f.u); m.uDT.value.set(...f.t); m.uDR.value.set(...f.r); m.uDW.value.set(f.hw, u, sky, on ? 1 : 0); m.uSkyV.value = sky; m.uWarm.value = warm; m.uDCol.value.set(.075 * sky + .06 * lit, .078 * sky + .05 * lit, .088 * sky + .032 * lit).addScalar(.004).add(v3().set(1, .8, .56).multiplyScalar(warm * .035)); }
 }
 export const paletteFor = (spec, player, i) => player ? { pal: PALETTES[spec.id], num: spec.number } : (() => { const p = RIVAL_PALETTES[i % RIVAL_PALETTES.length]; return { pal: p, num: p.n }; })();
+/** time-trial ghost: a pale shell of the craft that set the best lap, drawn additively so it never hides the road */
+export class Ghost {
+  constructor(lib, id) {
+    this.mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { uFade: { value: 0 }, uT: { value: 0 } },
+      vertexShader: 'out vec3 vN,vP;void main(){vec4 p=modelMatrix*vec4(position,1.);vP=p.xyz-cameraPosition;vN=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*p;}',
+      fragmentShader: 'in vec3 vN,vP;out vec4 o;uniform float uFade,uT;void main(){vec3 V=normalize(-vP);float f=1.-abs(dot(normalize(vN),V));float l=.72+.28*sin(gl_FragCoord.y*.9-uT*9.);o=vec4(vec3(.16,.62,.95)*(f*f*f*2.1+.055)*l*uFade,0.);}' });
+    this.mesh = new THREE.Mesh(lib[id].lods[1], this.mat); this.mesh.matrixAutoUpdate = false; this.mesh.frustumCulled = false; this.mesh.renderOrder = 50; this.mesh.visible = false;
+  }
+  /** d: flat list of s,u,h sampled every `step` seconds of the lap */
+  update(d, step, lapT, track, cam, t) {
+    const n = d.length / 3, x = lapT / step, i = Math.floor(x); if (!(i >= 0 && i < n - 1)) { this.mesh.visible = false; return; } const q = x - i, L = track.length; let a = d[i * 3], b = d[i * 3 + 3]; if (b < a - L / 2) b += L; else if (b > a + L / 2) a += L;
+    const s = a + (b - a) * q, u = d[i * 3 + 1] + (d[i * 3 + 4] - d[i * 3 + 1]) * q, h = d[i * 3 + 2] + (d[i * 3 + 5] - d[i * 3 + 2]) * q, f = this.f ??= track.newFrame(); track.surface(track.wrap(s), u, f); const U = v3().set(...f.u), T = v3().set(...f.t).addScaledVector(v3().set(...f.r), (d[i * 3 + 4] - d[i * 3 + 1]) / Math.max(4, b - a)).normalize(), R = v3().crossVectors(T, U).normalize(), P = v3().set(...f.p).addScaledVector(U, h + ORIGIN_Y); this.mesh.matrix.makeBasis(R, U, T.clone().negate()).setPosition(P); this.mesh.matrixWorldNeedsUpdate = true;
+    this.mat.uniforms.uT.value = t; this.mat.uniforms.uFade.value = Math.max(0, Math.min(1, (P.distanceTo(cam.position) - 5) / 12)); this.mesh.visible = true;
+  }
+}

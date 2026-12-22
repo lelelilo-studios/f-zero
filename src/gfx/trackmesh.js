@@ -33,8 +33,10 @@ export function buildTrack(track, { ds = 2, dsFar = 2 } = {}) {
         const q = (a, b, flip) => flip ? sI.push(A + a, C + a, A + b, A + b, C + a, C + b) : sI.push(A + a, A + b, C + a, A + b, C + b, C + a);
         for (let k = 0; k < B - 1; k++) { q(k, k + 1, true); q(B + k, B + k + 1, false); }
         const g = 2 * B; q(B - 1, g, true); q(g, g + 1, true); q(g + 1, g + 2, true); q(g + 2, g + 3, true); q(g + 3, 2 * B - 1, true);
-      } else if (c0 || i) { const cap = [...Array(B).keys(), 2 * B, 2 * B + 1, 2 * B + 2, 2 * B + 3, ...[...Array(B).keys()].map(k => 2 * B - 1 - k)]; for (let k = 1; k < cap.length - 1; k++) sI.push(C + cap[0], C + cap[k], C + cap[k + 1], C + cap[0], C + cap[k + 1], C + cap[k]); }
-      if (!solid((i + 1) % n)) { const cap = [...Array(B).keys(), 2 * B, 2 * B + 1, 2 * B + 2, 2 * B + 3, ...[...Array(B).keys()].map(k => 2 * B - 1 - k)]; for (let k = 1; k < cap.length - 1; k++) sI.push(C + cap[0], C + cap[k], C + cap[k + 1], C + cap[0], C + cap[k + 1], C + cap[k]); }
+      }
+      // end caps only where the deck really stops (either lip of the leap); the section is a shallow U, so triangulate it properly
+      const endcap = flip => { const o = track.surface(s, 0, F), cap = [...Array(B).keys(), 2 * B, 2 * B + 1, 2 * B + 2, 2 * B + 3, ...[...Array(B).keys()].map(k => 2 * B - 1 - k)], fr = track.frame(s, F), pts = cap.map(k => { const d = ring[k].p.map((x, q) => x - o.p[q]); return new THREE.Vector2(d[0] * fr.r[0] + d[1] * fr.r[1] + d[2] * fr.r[2], d[0] * fr.u[0] + d[1] * fr.u[1] + d[2] * fr.u[2]); }); for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(pts, [])) flip ? sI.push(C + cap[a], C + cap[c], C + cap[b]) : sI.push(C + cap[a], C + cap[b], C + cap[c]); };
+      if (!solid((i - 1 + n) % n)) endcap(false); if (!solid((i + 1) % n)) endcap(true);
       prevOk = true;
     }
     const mk = (p, nn, t, su, k, idx, mat, name) => { if (!idx.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3)); g.setAttribute('aT', new THREE.Float32BufferAttribute(t, 3)); g.setAttribute('aSU', new THREE.Float32BufferAttribute(su, k)); g.setIndex(idx); g.computeBoundingSphere(); const m = new THREE.Mesh(g, mat); m.name = name; m.matrixAutoUpdate = false; group.add(m); };
@@ -65,15 +67,20 @@ function deckMaterial(track) {
     vec2 q=vec2(u,S)*.31,q2=mat2(.8,.6,-.6,.8)*vec2(u,S)*.083;vec3 a1=texture(tAsph,q).rgb,a2=texture(tAsph,q2).rgb;vec3 ag=mix(a1,a2,.35);float gr=dot(ag,vec3(.33));
     vec3 nm=texture(tAsphN,q).xyz*2.-1.;float rg=texture(tAsphR,q).r;
     float mac=fbm(vec2(u*.23,S*.035)),mac2=fbm(vec2(u*.9,S*.11)+20.);
-    vec3 alb=ag*vec3(.80,.81,.85)*(.66+.50*mac);float rough=mix(.44,.66,rg)+(.5-mac2)*.12;
-    float seam=bar(rep(S,24.),0.,.035),lane=abs(abs(u)-hw*.42);
+    vec3 alb=ag*vec3(1.02,1.02,1.05)*(.60+.62*mac);float rough=mix(.44,.66,rg)+(.5-mac2)*.12;
+    float groove=mix(.5+.5*sin(S*41.),.5,smoothstep(.08,.35,fwidth(S)*6.5));alb*=.93+.12*groove;float seam=bar(rep(S,24.),0.,.05),lane=abs(abs(u)-hw*.42);
     // slab-to-slab tone shift
-    float slab=hash12(vec2(floor(S/24.+.5),floor((u+hw*.42)/(hw*.84)+10.)));alb*=.90+.20*slab;rough+=(slab-.5)*.06;
+    float slab=hash12(vec2(floor(S/24.+.5),floor((u+hw*.42)/(hw*.84)+10.)));alb*=.80+.40*slab;rough+=(slab-.5)*.10;
+    // relaid patches with tar-sealed edges, sealed cracks wandering across the slabs
+    {vec2 pc0=vec2(S/9.,(u+40.)/3.6),pi=floor(pc0),pf=fract(pc0);float ph=hash12(pi+3.1);if(ph>.87){vec2 b=vec2(.5)-abs(pf-.5);float ed=min(b.x*9.,b.y*3.6)-.12;float in0=smoothstep(0.,.05+px,ed);alb*=mix(1.,.62+.62*hash12(pi+9.),in0);rough+=in0*(hash12(pi+5.)-.4)*.22;alb*=1.-.6*smoothstep(.10+px,.02,abs(ed));}
+    float wob=vnoise(vec2(u*.22,floor(S/48.)*7.))*9.+vnoise(vec2(u*1.3,floor(S/48.)))*1.1,ck=abs(mod(S,48.)-19.5-wob);float pS=fwidth(S);float cr=smoothstep(.075+pS*.8,.03,ck)*min(1.,.11/max(pS,.001))*step(.35,hash12(vec2(floor(S/48.),4.)));alb*=1.-.62*cr;}
     // rubbered-in racing line: darker, smoother
-    float rl=exp(-sq((u-ln)/3.1))*(.55+.45*mac),rl2=exp(-sq((u-ln-1.25)/.55))+exp(-sq((u-ln+1.25)/.55));alb*=1.-.40*rl-.13*rl2*smoothstep(.35,.6,mac2);rough-=.13*rl;
+    float rl=exp(-sq((u-ln)/3.1))*(.55+.45*mac),rl2=exp(-sq((u-ln-1.25)/.55))+exp(-sq((u-ln+1.25)/.55));alb*=1.-.44*rl-.20*rl2*smoothstep(.30,.6,mac2);rough-=.15*rl;
+    // skid-plate marks: thin dark streaks that follow the lane, denser where craft are thrown about
+    {float dn=smoothstep(.0008,.005,abs(k));for(int i=0;i<3;i++){float fi=float(i),c0=ln+(hash12(vec2(floor(S/130.+fi*.37),fi+1.))-.5)*hw*1.5+(vnoise(vec2(S*.011+fi*17.,fi))-.5)*7.;float w0=.10+.10*hash12(vec2(fi,floor(S/130.)));float on=smoothstep(.45,.62,vnoise(vec2(S*.021+fi*31.,2.)))*(.35+.65*dn);float m2=smoothstep(w0+px,w0*.4,abs(u-c0))+smoothstep(w0+px,w0*.4,abs(u-c0-2.5));alb*=1.-.50*on*sat(m2)*(.6+.4*mac2);rough-=.10*on*sat(m2);}}
     float scuff=smoothstep(.66,.80,fbm(vec2(u*1.7,S*.021)+9.))*smoothstep(.1,.6,abs(k)*160.);alb*=1.-.35*scuff;
     // salt spray
-    float low=smoothstep(34.,18.,vW.y);float wet=smoothstep(.50,.72,fbm(vec2(u*.10,S*.022)+3.)*(.82+.4*low))*(.22+.78*low)*(1.-.4*rl);
+    float low=smoothstep(34.,18.,vW.y);float wet=smoothstep(.52,.86,fbm(vec2(u*.16,S*.013)+3.)*.72+.28*fbm(vec2(u*.9,S*.10)+7.)+.10*low)*(.16+.66*low)*(1.-.6*rl);
     s.metal=0.;float paint=0.;vec3 pc=vec3(.80);
     // paint: edge line, corner kerb blocks, centre ticks
     float e=hw-abs(u);paint=max(paint,bar(e,1.35,.11));
@@ -91,7 +98,7 @@ function deckMaterial(track) {
       alb=mix(vec3(.035),alb,.06);s.metal=.0;rough=.24;paint=0.;em+=vec3(1.,.36,.05)*(cv*8.5+bar(ed,.16,.06)*6.+.05);wet=0.;}}
     vec4 CH[${track.charge.length}]=vec4[](${ch});for(int i=0;i<${track.charge.length};i++){vec4 c=CH[i];if(S>c.x&&S<c.y&&u>c.z&&u<c.w){float ed=min(min(S-c.x,c.y-S),min(u-c.z,c.w-u));vec2 g=vec2(u-c.z,S-c.x);float cx=abs(g.x-(c.w-c.z)*.5)/((c.w-c.z)*.5);float cell=fract(g.y/1.5),cid=floor(g.y/1.5);float coil=smoothstep(.10+px,.10,abs(cell-.5)-.13)*step(cx,.86);float wnd=.62+.38*sin(cell*62.8);float pul=.16+.84*pow(.5+.5*sin(cid*.42-uTime*9.),5.);float mid=smoothstep(.90,.86,cx);
       alb=mix(vec3(.010,.022,.020),vec3(.30,.17,.08)*wnd,coil*.75);rough=mix(.10,.32,coil);s.metal=coil*.8;em+=vec3(.05,1.,.60)*(coil*wnd*3.4*pul+bar(ed,.16,.05)*5.+.035*pul*mid);wet=0.;}}
-    wet*=1.-paint*.25;alb*=1.-.45*wet;rough=mix(rough,.075,wet);
+    wet*=1.-paint*.25;alb*=1.-.45*wet;rough=mix(rough,.13,wet);
     vec3 Nn=normalize(N+(Rt*nm.x+T*nm.y)*.55*(1.-wet*.92)*(1.-rail)*(1.-.5*paint)*exp(-d*.02));s.N=Nn;
     // contact occlusion under each craft; thruster light on the deck
     float occ=1.;vec3 gl=vec3(0);for(int i=0;i<8;i++){vec3 b=vW-uBlob[i].xyz;float r2=dot(b,b);if(r2<400.){float ax=dot(b,T),ay=dot(b,Rt);occ*=1.-.86*uBlob[i].w*exp(-sq(ax/3.3)-sq(ay/1.9));float bx=ax+5.2;gl+=uGlow[i].rgb*uGlow[i].a/(1.6+bx*bx*(bx>0.?.8:.10)+ay*ay*.55);}}

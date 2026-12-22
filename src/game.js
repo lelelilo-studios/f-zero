@@ -6,6 +6,8 @@ import { ChaseCam, CineCam } from './camera.js';
 import { Stage } from './stage.js';
 import { Input } from './input.js';
 import { fmt } from './ui.js';
+import { Ghost } from './gfx/craft.js';
+const GSTEP = .1;
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('overtide.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('overtide.' + k, JSON.stringify(v)); } catch { } } };
 const smooth = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }, V = (...a) => new THREE.Vector3(...a);
 const LEVELS = ['Club', 'Pro', 'Ace'], TIERS = ['low', 'medium', 'high', 'ultra'];
@@ -21,7 +23,7 @@ export class Game {
   }
   save() { store.set('settings', this.set); }
   resize() { this.pipe.size(innerWidth, innerHeight); }
-  applySettings() { const s = this.set, q = s.quality === 'auto' ? this.auto : s.quality; if (this.pipe.qname !== q) this.pipe.setQuality(q); this.pipe.blurScale = [0, .55, 1][s.blur]; this.chase.shakeScale = [0, .5, 1][s.shake]; this.audio.volume(s.music / 10, s.sfx / 10); if (this.race) this.race.assist = [0, .35, .8][s.assist]; }
+  applySettings() { const s = this.set, q = s.quality === 'auto' ? this.auto : s.quality; if (this.pipe.qname !== q) this.pipe.setQuality(q); this.pipe.blurScale = [0, .55, 1][s.blur]; this.chase.shakeScale = [0, .5, 1][s.shake]; this.audio.volume(s.music / 10, s.sfx / 10); if (this.race) this.race.assist = [0, .55, .92][s.assist]; }
   // ---- states
   attract() { const r = new Race(this.track, { level: 2, seed: 3 + (Math.random() * 1e4 | 0), ship: this.set.ship, laps: 99 }); r.autopilot(true); this.race = r; this.stage.setRace(r); while (r.time < 9) r.step(DT); this.settle(); this.shot = 0; this.shotT = 0; }
   settle() { this.race.craft.forEach((c, i) => { this.stage.snap(c, this.stage.prev[i]); c.ev.length = 0; }); this.stage.fx.reset(); this.stage.acc = 0; this.chase.reset = true; this.pipe.first = true; }
@@ -30,10 +32,10 @@ export class Game {
   park() { const r = new Race(this.track, { ship: this.set.ship, solo: true }); const c = r.player; c.reset(this.track.wrap(this.track.start - 34), -2); this.race = r; this.stage.setRace(r); this.settle(); this.t = 0; }
   garageUI(sel) {
     const s = this.set, O = [{ label: 'Craft', val: SHIPS[s.ship].name, lr: d => { s.ship = (s.ship + d + SHIPS.length) % SHIPS.length; this.save(); this.park(); this.garageUI(0); } }];
-    if (this.mode === 'race') O.push({ label: 'Rivals', val: LEVELS[s.level], lr: d => { s.level = (s.level + d + 3) % 3; this.save(); this.garageUI(1); } }); O.push({ label: 'Laps', val: String(s.laps), lr: d => { const L = [2, 3, 5, 8]; s.laps = L[(L.indexOf(s.laps) + d + 4) % 4]; this.save(); this.garageUI(this.mode === 'race' ? 2 : 1); } }); O.push({ label: this.mode === 'race' ? 'Race' : 'Time trial', val: 'Start', go: true, act: () => this.start() });
+    if (this.mode === 'race') O.push({ label: 'Rivals', val: LEVELS[s.level], lr: d => { s.level = (s.level + d + 3) % 3; this.save(); this.garageUI(1); } }); O.push({ label: 'Laps', val: String(s.laps), lr: d => { const L = [2, 3, 5, 8]; s.laps = L[(L.indexOf(s.laps) + d + 4) % 4]; this.save(); this.garageUI(this.mode === 'race' ? 2 : 1); } }); O.push({ label: this.mode === 'race' ? 'Race' : 'Time trial', val: 'Start', go: true, act: () => this.start() }); for (const o of O) o.act ??= () => this.start();
     this.ui.garage(SHIPS[s.ship], O, sel);
   }
-  start() { this.cut(() => { const s = this.set, solo = this.mode === 'trial'; this.race = new Race(this.track, { ship: s.ship, laps: s.laps, level: s.level, solo, seed: 1 + (Math.random() * 1e5 | 0), assist: [0, .35, .8][s.assist] }); this.stage.setRace(this.race); this.settle(); this.state = 'intro'; this.t = 0; this.race.time = -3.6; this.cum = []; this.lastSec = ''; this.ui.show(); this.ui.delta(null); this.ui.tip(''); this.ui.say(''); this.audio.scene('race'); this.lit = -1; this.slides = 0; this.hinted = {}; this.doneT = 0; this.ghostRec = []; this.setupGhost(); }); }
+  start() { this.cut(() => { const s = this.set, solo = this.mode === 'trial'; this.race = new Race(this.track, { ship: s.ship, laps: s.laps, level: s.level, solo, seed: 1 + (Math.random() * 1e5 | 0), assist: [0, .55, .92][s.assist] }); this.stage.setRace(this.race); this.settle(); this.state = 'intro'; this.t = 0; this.race.time = -3.6; this.cum = []; this.lastSec = ''; this.ui.show(); this.ui.delta(null); this.ui.tip(''); this.ui.say(''); this.audio.scene('race'); this.lit = -1; this.slides = 0; this.hinted = {}; this.doneT = 0; this.ghostRec = []; this.setupGhost(); }); }
   beginGrid() { this.state = 'race'; this.t = 0; this.race.time = -3.6; this.chase.reset = true; this.ui.show('hud'); this.ui.scr.touch.classList.toggle('on', this.input.touch.on); this.audio.music('race'); }
   pause() { if (this.state !== 'race') return; this.state = 'pause'; this.audio.duck(true); this.ui.pause([{ label: 'Resume', act: () => this.resume() }, { label: 'Restart', act: () => { this.audio.duck(false); this.start(); } }, { label: 'Settings', act: () => this.settings() }, { label: 'How to fly', act: () => this.help() }, { label: 'Quit to title', act: () => { this.audio.duck(false); this.cut(() => this.title()); } }]); }
   resume() { this.state = 'race'; this.audio.duck(false); this.ui.show('hud'); this.input.k.clear(); this.stage.acc = 0; }
@@ -58,8 +60,12 @@ export class Game {
     else { const all = [...r.craft].sort((a, b) => T(a) - T(b)), t0 = T(all[0]); this.ui.results({ big: String(this.finPlace), head: nth[this.finPlace] || 'Finished', sub: fmt(P.finishTime) + (this.newRec ? '  New record' : '') + ', best lap ' + fmt(best), rows: all.map((c, i) => ({ me: c === P, p: i + 1, n: c.name, c: c.spec.name, b: c.laps.length ? fmt(Math.min(...c.laps)) : '–', t: i ? '+' + (T(c) - t0).toFixed(2) : fmt(t0) })), items }); }
   }
   // ---- ghost of the best lap, time trial only
-  setupGhost() { this.ghost = this.mode === 'trial' ? store.get('ghost', null) : null; }
-  keepGhost() { if (this.mode === 'trial' && this.ghostRec.length > 20) { const g = { ship: this.race.player.spec.id, d: this.ghostRec.map(x => +x.toFixed(2)) }; store.set('ghost', g); this.ghost = g; } }
+  setupGhost() {
+    if (this.ghostV) { this.pipe.scene.remove(this.ghostV.mesh); this.ghostV.mat.dispose(); this.ghostV = null; } const g = this.mode === 'trial' ? store.get('ghost2', null) : null; this.ghost = null; this.nextGhost = null;
+    if (g && this.W.ships[g.ship] && g.d?.length > 60) { this.ghost = g; this.ghostV = new Ghost(this.W.ships, g.ship); this.pipe.scene.add(this.ghostV.mesh); }
+  }
+  showGhost(cam) { const r = this.race, P = r.player; if (this.nextGhost && P.lap > 0 && r.time - P.lapStart < 1) { this.setupGhost(); } this.ghostV?.update(this.ghost.d, GSTEP, P.lap > 0 && !P.finished ? r.time - P.lapStart : -1, this.track, cam, this.stage.time); }
+  keepGhost() { if (this.mode === 'trial' && this.ghostRec.length > 20) { store.set('ghost2', { ship: this.race.player.spec.id, d: this.ghostRec.map(x => +x.toFixed(2)) }); this.nextGhost = 1; } }
   // ---- input
   bindTouch() { const T = this.ui.scr.touch, I = this.input.touch, on = e => { if (e.pointerType !== 'touch' || I.on) return; I.on = true; document.body.classList.add('touch'); if (this.state === 'race') T.classList.add('on'); }; addEventListener('pointerdown', on); const st = T.querySelector('.st'), k = st.firstChild, mv = e => { const b = st.getBoundingClientRect(), x = Math.max(-1, Math.min(1, ((e.clientX - b.left) / b.width - .5) * 2.5)); I.steer = Math.sign(x) * Math.pow(Math.abs(x), 1.3); k.style.left = 37 + x * 35 + '%'; }; st.addEventListener('pointerdown', e => { st.setPointerCapture(e.pointerId); mv(e); }); st.addEventListener('pointermove', e => st.hasPointerCapture(e.pointerId) && mv(e)); const end = () => { I.steer = 0; k.style.left = '37%'; }; st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);
     const hold = (s, a, b) => { const e = T.querySelector(s); e.addEventListener('pointerdown', x => { e.setPointerCapture(x.pointerId); a(); }); for (const n of ['pointerup', 'pointercancel']) e.addEventListener(n, () => b?.()); }; hold('.al', () => I.abL = 1, () => I.abL = 0); hold('.ar', () => I.abR = 1, () => I.abR = 0); hold('.su', () => this.edges.surge = true); hold('.pa', () => this.pause()); }
@@ -94,7 +100,7 @@ export class Game {
     const st = this.state, frozen = st === 'pause' || ((st === 'help' || st === 'settings') && this.from === 'pause'), r = this.race; if (!r) return; this.t += dt; const sdt = frozen ? 0 : dt; const parked = st === 'garage' || st === 'intro';
     if (!frozen && !parked) stage.tick(dt, (d, f) => this.drive(d, f)); if (st === 'garage') { r.time = -9; r.step(DT); r.player.thrustVis = .12; }
     const P = r.player, pi = r.craft.indexOf(P), f = stage.fleet[pi], a = Math.min(1, stage.acc < 1e-6 ? 1 : stage.acc / DT); f.update(P, stage.prev[pi], a, 0, stage.time, cam); const vis = { pos: f.pos, fwd: f.vis.fwd, up: f.vis.up };
-    if (st === 'garage') { const s = .55 + Math.sin(this.t * .22) * .55; cam.setViewOffset(1000, 1000 * innerHeight / innerWidth, -150, 0, 1000, 1000 * innerHeight / innerWidth); this.cine.orbit(cam, vis, .55 + s * .7, 9.4, 1.9 + .5 * Math.sin(this.t * .17), 40, 0, .35); } else if (cam.view) { cam.clearViewOffset(); }
+    if (st === 'garage') { const s = .55 + Math.sin(this.t * .22) * .55; cam.setViewOffset(1000, 1000 * innerHeight / innerWidth, -120, 0, 1000, 1000 * innerHeight / innerWidth); this.cine.orbit(cam, vis, .42 + s * .62, 12.4, 1.55 + .5 * Math.sin(this.t * .17), 36, 0, .35); } else if (cam.view) { cam.clearViewOffset(); }
     if (st === 'intro') { if (!this.introCam(cam, this.t) || (this.skip && this.t > .3)) { if (this.t > .1) { this.skip = false; this.ishot = -1; this.beginGrid(); } } }
     if (this.state === 'race' || frozen) { if (!frozen || !this.camHeld) { this.chase.update(cam, P, vis, sdt || 1e-4, this.lookBack); if (r.time < -1.0 && !P.finished) { const k = smooth((r.time + 3.6) / 2.5), p = cam.position.clone(), q = cam.quaternion.clone(), fv = cam.fov; this.cine.orbit(cam, vis, 2.35 + k * .7, 7.2, 1.3 + k * 1.4, 46, 1.5, .6); cam.position.lerp(p, k); cam.quaternion.slerp(q, k); cam.fov += (fv - cam.fov) * k; } } this.camHeld = frozen; }
     else if (st === 'title' || ((st === 'help' || st === 'settings') && this.from === 'title')) this.shots(dt, cam);
@@ -102,12 +108,13 @@ export class Game {
     if (st !== 'garage' || true) stage.update(frozen ? 0 : dt, cam); pipe.lens.ca = st === 'race' ? 1 + Math.max(0, P.speed / 168 - 1) * 2.2 + P.hit * 4 : .6;
     if (this.state === 'race' && !P.finished && !r.auto) this.raceHud(dt, P, cam); const hurt = st === 'race' ? Math.max(P.hit * .8, P.hull < P.spec.hull * .22 && !P.dead ? .28 + .16 * Math.sin(this.t * 9) : 0, P.dead > 0 ? .5 : 0) : 0; ui.hurt(hurt);
     this.W.structs.lights.value.set(r.time < 0 ? Math.max(0, Math.floor((r.time + 3.0) / .6) + 1) : 5, r.time >= 0 && r.time < 4 ? 1 : 0); if (r.time > 6) this.W.structs.lights.value.set(0, 0);
-    this.W.structs.excite.value = this.doneT || r.time < 6 ? .95 : .55; pipe.render(Math.max(dt, 1e-3), stage.time, f.pos); this.audio.update(dt, { state: this.state, race: r, P, cam, fleet: stage.fleet, inside: this.W.inside(P.s), frozen });
+    if (this.ghostV && this.race.auto) this.ghostV.mesh.visible = false; this.W.structs.excite.value = this.doneT || r.time < 6 ? .95 : .55; pipe.render(Math.max(dt, 1e-3), stage.time, f.pos); this.audio.update(dt, { state: this.state, race: r, P, cam, fleet: stage.fleet, inside: this.W.inside(P.s), frozen });
   }
   raceHud(dt, P, cam) {
+    if (this.mode === 'trial') this.showGhost(cam);
     const r = this.race, ui = this.ui; ui.hud(r, P, cam, this.rec.lap, dt, this.mode === 'trial'); const n = ui.lights(r.time); if (r.time < 1.1 && n !== undefined) { const k = r.time >= 0 ? 9 : n; if (k !== this.lit) { if (k > 0) this.audio.event(k === 9 ? 'green' : 'light', k, P, true); this.lit = k; } }
     const sec = this.track.sectionAt(P.s); if (r.time > 1 && sec !== this.lastSec) { if (this.lastSec) { ui.section(sec); this.splits(P); } this.lastSec = sec; } if (r.time < 0) return this.coach();
-    const b = Math.floor((P.prog - (P.lap - 1) * this.track.length) / this.track.length * 64); if (P.lap > 0 && b >= 0 && b < 64 && this.cum[b] === undefined) { this.cum[b] = r.time - P.lapStart; if (this.mode === 'trial') this.ghostRec.push(P.s, P.u, this.cum[b]); } this.coach();
+    const b = Math.floor((P.prog - (P.lap - 1) * this.track.length) / this.track.length * 64); if (P.lap > 0 && b >= 0 && b < 64 && this.cum[b] === undefined) { this.cum[b] = r.time - P.lapStart; } if (this.mode === 'trial' && P.lap > 0) { while (this.ghostRec.length / 3 * GSTEP <= r.time - P.lapStart && this.ghostRec.length < 9000) this.ghostRec.push(P.s, P.u, P.h); } this.coach();
   }
   splits(P) { const c = this.rec.cum, b = this.cum.length - 1; if (c && c[b] != null && b > 3) this.ui.delta(this.cum[b] - c[b]); }
   /** hold the frame rate by trading resolution, slowly and without hunting */

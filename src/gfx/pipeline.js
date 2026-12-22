@@ -85,11 +85,11 @@ export class Pipeline {
       vec3 film(vec3 c){c=max(c*uTint,0.);float l=dot(c,vec3(.2126,.7152,.0722));vec3 a=gt(c);float L=gt(vec3(l)).x;vec3 b=c*(L/max(l,1e-4));float o=max(b.r,max(b.g,b.b));b=mix(b,vec3(L),sat((o-1.)/max(o-L,1e-3)));vec3 r=mix(a,b,.35);float q=dot(r,vec3(.2126,.7152,.0722));r=max(q+(r-q)*uGr.y,0.);return pow(sat(r),vec3(uGr.x/2.2));}
       vec3 look(vec3 c){float l=dot(c,vec3(.2126,.7152,.0722));c=pow(max(c*uTint,0.),vec3(uGr.x));l=dot(c,vec3(.2126,.7152,.0722));return l+(c-l)*uGr.y;}
       vec3 eotf(vec3 v){const mat3 M=mat3(1.19687900512017,-.0528968517574562,-.0529716355144438,-.0980208811401368,1.15190312990417,-.0980434501171241,-.0990297440797205,-.0989611768448433,1.15107367264116);return M*v;}
-      void main(){vec2 q=vUv-.5;float r2=dot(q,q);vec2 ca=q*r2*uCA*.0105;vec3 c;c.r=textureLod(tC,vUv+ca,0.).r;c.g=textureLod(tC,vUv,0.).g;c.b=textureLod(tC,vUv-ca,0.).b;vec3 b=textureLod(tB,vUv,0.).rgb;
+      void main(){vec2 q=vUv-.5;float r2=dot(q,q);vec2 ca=q*r2*uCA*.0052;vec3 c;c.r=textureLod(tC,vUv+ca,0.).r;c.g=textureLod(tC,vUv,0.).g;c.b=textureLod(tC,vUv-ca,0.).b;vec3 b=textureLod(tB,vUv,0.).rgb;
       c=mix(c,b,uGr.z);
       // veiling glare and faint ghosts when the sun is in shot
       if(uSun.z>0.){vec2 d=(vUv-uSun.xy)*vec2(uPx.y/uPx.x,1.);float R=length(d);float vis=uSun.z;c+=vec3(1.,.78,.46)*vis*(.055*exp(-R*2.2));vec2 g=.5-(uSun.xy-.5);for(int i=0;i<4;i++){float k=float(i)*.36-.35;vec2 p=mix(vec2(.5),g,k*1.6);float z=length((vUv-p)*vec2(uPx.y/uPx.x,1.));float rr=.035+.03*float(i);c+=vec3(.55+.1*float(i),.75,.9-.15*float(i))*vis*.012*smoothstep(rr,rr*.72,z)*(.4+.6*smoothstep(rr*.5,rr,z));}}
-      float e=texelFetch(tE,ivec2(0),0).r*uBias;c*=e;c*=1.-uVig*smoothstep(.12,.62,r2)*.46;c+=uFlash;
+      float e=texelFetch(tE,ivec2(0),0).r*uBias*mix(1.,.86,uSun.z);c*=e;c*=1.-uVig*smoothstep(.12,.62,r2)*.46;c+=uFlash;
       c=film(c);c=clamp(c,0.,1.);float l=dot(c,vec3(.3,.6,.1));
       float n=h(gl_FragCoord.xy+fract(uT)*vec2(311.7,173.3))+h(gl_FragCoord.xy*1.31+fract(uT*1.7)*vec2(97.1,211.3))-1.;c+=n*uGrain*.017*(1.-.6*l)+(n)*.0022;c=mix(c,vec3(0),uFade);o=vec4(c,l);}`,
       { tC: S(null), tB: S(null), tE: S(null), uPx: v2(), uT: S(0), uBias: S(1), uFade: S(0), uCA: S(1), uGrain: S(1), uVig: S(1), uSpeed: S(0), uSun: S(new THREE.Vector3()), uFlash: S(new THREE.Vector3()), uTint: S(new THREE.Vector3(1.025, 1, .965)), uGr: S(new THREE.Vector3(1.0, 1.09, .036)) });
