@@ -1,0 +1,44 @@
+// Scanned trees and shrubs as 16-angle impostors: per-pixel normals, translucency, canopy shadowing.
+import { THREE, U, material } from './lib.js';
+import { inflate } from '../meshpack.js';
+export const SIZE = [8.6, 7.0, 8.8, 10.5, 4.6, 3.8, 3.7, 3.0];                       // metres tall in the world
+const VS = `in vec4 iP;in vec3 iQ;uniform vec2 uCell[8];uniform float uSize[8];uniform float uDens;out vec2 vA,vB,vC2;out vec4 vK;out vec3 vR,vU,vF,vW;flat out float vAo;flat out vec3 vTint;
+void main(){int t=int(iQ.x+.5);float h=uSize[t]*iP.w,S=h*uCell[t].x/uCell[t].y;vec3 c=iP.xyz+vec3(0,h*.5,0);
+#ifdef SHADOW
+vec3 F=uSunDir;
+#else
+vec3 F=normalize(uCam-c);
+#endif
+vec3 Fh=normalize(vec3(F.x,0,F.z));vec3 R=vec3(Fh.z,0,-Fh.x);float el=clamp(F.y,-.1,.92);vec3 Fv=normalize(Fh*sqrt(1.-el*el)+vec3(0,el,0));vec3 Uv=cross(Fv,R);
+float az=atan(-Fh.z,Fh.x)-iQ.y*6.2831853;float k=mod(az/.785398+64.,8.),i0=floor(k),f=k-i0;float i1=mod(i0+1.,8.);float ev=smoothstep(.10,.50,el);
+vec2 q=position.xy;vec2 uv=vec2(q.x+.5,.5-q.y);float row=float(t);vec2 g=vec2(1./16.,1./8.);uv=clamp(uv,.004,.996);
+float e=ev>.5?8.:0.;vA=(uv+vec2(i0+e,row))*g;vB=(uv+vec2(i1+e,row))*g;vC2=(uv+vec2((f>.5?i1:i0)+8.-e,row))*g;vK=vec4(smoothstep(.2,.8,f),0,0,0);
+float sway=(q.y+.5)*(q.y+.5)*.035*h*sin(uTime*1.7+iP.x*.31+iP.z*.17);vec3 w=c+R*(q.x*S+sway)+Uv*(q.y*S);float keep=step(fract(iP.x*7.13+iP.z*3.71),uDens);
+#ifndef SHADOW
+float d=length(uCam-c);keep*=step(4.5,d);
+#endif
+w=mix(iP.xyz,w,keep);vR=R;vU=Uv;vF=Fv;vW=w;vAo=iQ.z;vTint=vec3(.82+.36*fract(iP.x*1.37),.85+.30*fract(iP.z*2.11),.80+.4*fract(iP.w*91.7));gl_Position=projectionMatrix*viewMatrix*vec4(w,1);}`;
+export async function buildFoliage(meta, buf, vegMeta, tex, dens) {
+  const v = meta.veg, b = await inflate(buf, v.off, v.len), n = v.n, P = new Float32Array(n * 4), Q = new Float32Array(n * 3), k = v.hi.map((h, i) => (h - v.lo[i]) / 65535);
+  for (let a = 0; a < 4; a++) { let p = 0; const lo = a * 2 * n; for (let i = 0; i < n; i++) { const z = b[lo + i] | b[lo + n + i] << 8; p = (p + ((z >> 1) ^ -(z & 1))) & 65535; P[i * 4 + a] = v.lo[a] + p * k[a]; } }
+  for (let i = 0; i < n; i++) { Q[i * 3] = b[8 * n + i]; Q[i * 3 + 1] = b[9 * n + i] / 255; Q[i * 3 + 2] = b[10 * n + i] / 255; }
+  return makeFoliage(P, Q, vegMeta, tex, dens);
+}
+export function makeFoliage(P, Q, vegMeta, tex, dens) {
+  const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('iP', new THREE.InstancedBufferAttribute(P, 4)); g.setAttribute('iQ', new THREE.InstancedBufferAttribute(Q, 3)); g.instanceCount = P.length / 4;
+  const uni = { tC: { value: tex.veg_c }, tN: { value: tex.veg_n }, uCell: { value: vegMeta.map(m => new THREE.Vector2(...m)) }, uSize: { value: SIZE }, uDens: { value: dens } };
+  const cut = `float mip(vec2 u){vec2 a=dFdx(u*vec2(4096,2048)),b=dFdy(u*vec2(4096,2048));return max(0.,.5*log2(max(dot(a,a),dot(b,b))));}`;
+  const mat = material({
+    uniforms: uni, side: THREE.DoubleSide, vs: VS, alphaToCoverage: true,
+    fs: `in vec2 vA,vB,vC2;in vec4 vK;in vec3 vR,vU,vF,vW;flat in float vAo;flat in vec3 vTint;uniform sampler2D tC,tN;${cut}
+    void main(){if(vW.y<uClipY)discard;float m=min(mip(vA),5.);vec4 a=texture(tC,vA),b=texture(tC,vB);float k=vK.x;vec4 c=mix(a,b,k);float al=c.a;c.rgb=(a.rgb*a.a*(1.-k)+b.rgb*b.a*k)/max(al,1e-3);al*=1.+m*.22;al=(al-.42)/max(fwidth(al),.02)+.5;if(al<.06)discard;
+    vec3 n=mix(texture(tN,vA).rgb,texture(tN,vB).rgb,k);vec2 q=n.xy*2.-1.;vec3 Nl=normalize(vR*q.x+vU*q.y+vF*sqrt(max(.05,1.-dot(q,q))));
+    // canopy-scale normal keeps the crown round when leaves drop below a pixel
+    vec2 cu=fract(vA*vec2(16,8))*2.-1.;vec3 Nc=normalize(vR*cu.x*.9-vU*(cu.y*.8-.25)+vF*.55);float L=length(uCam-vW);Surf s=newSurf(normalize(mix(Nl,Nc,.35+.4*sat(m/4.))));s.Ng=uSunDir;
+    vec3 alb=c.rgb*vec3(.86,1.02,.62)*vTint;float gr=dot(alb,vec3(.33));alb=mix(alb,vec3(gr),.12);s.albedo=alb*1.05;s.rough=.72;s.spec=vec3(.028);s.trans=.62*smoothstep(.0,.05,alb.g-alb.b);s.ao=n.b*mix(.45,1.,vAo)*mix(.55,1.,smoothstep(-1.,.35,-cu.y));s.sky=mix(.5,1.,vAo);
+    vec3 P=vW+uSunDir*2.6;s.shadow=sunShadow(P,uSunDir)*mix(.45,1.,smoothstep(.15,.75,n.b));vec3 V0=vW;vec3 col;{float so=uShadowOn;col=shadeLeaf(s,vW);}
+    col=applyFog(col,vW);oCol=vec4(min(col,vec3(40.)),uRefl>.5?1.:clamp(al,0.,1.));}`.replace('void main(){if(vW.y<uClipY)', `vec3 shadeLeaf(Surf s,vec3 P){vec3 V=normalize(uCam-P),N=s.N,L=uSunDir,E=uSunE*s.shadow;float nl=dot(N,L);vec3 c=E*s.albedo/PI*sat(nl*.8+.2);float g=pow(sat(dot(-V,L)),3.);c+=E*s.albedo*vec3(1.3,1.25,.38)*s.trans*(sat(-nl*.7+.3)*.26+g*.42);c+=s.albedo*irradiance(N)*s.sky*s.ao;vec3 H=normalize(V+L);c+=E*.035*pow(sat(dot(N,H)),22.)*sat(nl);return c;}\nvoid main(){if(vW.y<uClipY)`),
+  });
+  const depth = material({ uniforms: uni, side: THREE.DoubleSide, defines: { SHADOW: '' }, vs: VS, colorWrite: false, fs: `in vec2 vA,vB,vC2;in vec4 vK;in vec3 vR,vU,vF,vW;flat in float vAo;flat in vec3 vTint;uniform sampler2D tC;void main(){float a=mix(textureLod(tC,vA,1.5).a,textureLod(tC,vB,1.5).a,vK.x);if(a<.45)discard;oCol=vec4(1);}` });
+  const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.name = 'foliage'; mesh.userData.depth = depth; mesh.renderOrder = 3; return mesh;
+}

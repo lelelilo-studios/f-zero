@@ -1,0 +1,2 @@
+{ "name": "overtide", "version": "1.0.0", "type": "module", "private": true, "description": "OVERTIDE: an original anti-gravity racer. One track, Saltglass Strait.",
+  "scripts": { "start": "python3 -m http.server 8080", "test": "node --test test/" } }

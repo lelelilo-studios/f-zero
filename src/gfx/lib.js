@@ -1,0 +1,126 @@
+// Shared uniforms + GLSL lighting library. Every surface in the game goes
+// through shade(), so sun, sky, haze and shadows always agree.
+import * as THREE from '../../vendor/three.module.js';
+export { THREE };
+
+export const U = {
+  uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunE: { value: new THREE.Vector3(4, 3.4, 1.7) }, uSH: { value: [] },
+  uEnv: { value: null }, uHorizon: { value: null }, uSkyTex: { value: null }, uEnc: { value: new THREE.Vector2(24, 96) },
+  uFog: { value: new THREE.Vector4(.000155, 1 / 190, 1, 0) },               // density, height falloff, strength
+  uShadowS: { value: null }, uShadowMS: { value: new THREE.Matrix4() }, uShadowTS: { value: new THREE.Vector4() },
+  uShadow0: { value: null }, uShadowM0: { value: new THREE.Matrix4() }, uShadowT0: { value: new THREE.Vector4() },
+  uShadow1: { value: null }, uShadowM1: { value: new THREE.Matrix4() }, uShadowT1: { value: new THREE.Vector4() },
+  uClipY: { value: -1e4 }, uCam: { value: new THREE.Vector3() }, uRefl: { value: 0 }, uShadowOn: { value: 1 },
+};
+
+export const GLSL_COMMON = /* glsl */`
+#define PI 3.14159265
+uniform float uTime; uniform vec3 uSunDir, uSunE, uSH[9]; uniform sampler2D uEnv, uHorizon; uniform vec2 uEnc; uniform vec4 uFog; uniform vec3 uCam; uniform float uRefl, uClipY, uShadowOn;
+float sat(float x){return clamp(x,0.,1.);} vec3 sat(vec3 x){return clamp(x,0.,1.);} float sq(float x){return x*x;}
+float hash12(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+vec2 hash22(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
+float vnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash12(i),hash12(i+vec2(1,0)),f.x),mix(hash12(i+vec2(0,1)),hash12(i+vec2(1,1)),f.x),f.y);}
+float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vnoise(p);p=mat2(1.6,1.2,-1.2,1.6)*p+7.3;a*=.5;}return s;}
+vec3 decodeHDR(vec3 c){return (exp2(c*log2(1.+uEnc.x*uEnc.y))-1.)/uEnc.x;}
+vec2 octUV(vec3 d){d/=abs(d.x)+abs(d.y)+abs(d.z);vec2 p=d.y>=0.?d.xz:(1.-abs(d.zx))*vec2(d.x>=0.?1.:-1.,d.z>=0.?1.:-1.);return p*.5+.5;}
+vec3 envLevel(vec2 u,float l){u=(clamp(u*128.,.5,127.5))/128.;return texture(uEnv,vec2(u.x,(l+u.y)/7.)).rgb;}
+vec3 envSample(vec3 d,float r){
+  float l=r<.12?r/.12:r<.25?1.+(r-.12)/.13:r<.4?2.+(r-.25)/.15:r<.55?3.+(r-.4)/.15:r<.75?4.+(r-.55)/.2:5.+(r-.75)/.25;
+  l=clamp(l,0.,6.);vec2 u=octUV(d);float a=floor(l);return mix(envLevel(u,a),envLevel(u,min(a+1.,6.)),l-a);}
+vec3 irradiance(vec3 n){return max(vec3(0),uSH[0]*.282095+uSH[1]*.488603*n.y+uSH[2]*.488603*n.z+uSH[3]*.488603*n.x+uSH[4]*1.092548*n.x*n.y+uSH[5]*1.092548*n.y*n.z+uSH[6]*.315392*(3.*n.y*n.y-1.)+uSH[7]*1.092548*n.x*n.z+uSH[8]*.546274*(n.x*n.x-n.z*n.z));}
+vec3 horizonColor(vec3 d){float a=atan(d.z,d.x)/(2.*PI)+.5;return decodeHDR(textureLod(uHorizon,vec2(a,.5),0.).rgb);}
+// Aerial perspective: exponential-height haze that converges on the real horizon colour of the sky photo.
+vec4 fogAt(vec3 P){vec3 d=P-uCam;float L=length(d);d/=max(L,1e-3);float b=uFog.y,y0=max(uCam.y,0.),k=d.y*L*b;float f=abs(k)<1e-3?1.:(1.-exp(-k))/k;float od=uFog.x*exp(-y0*b)*f*L;if(uRefl>.5)od=uFog.x*exp(-max(P.y,0.)*b*.5)*L*sat(P.y/max(P.y-uCam.y,.01));
+  vec3 c=horizonColor(d)*vec3(.90,.95,1.03);float m=sat(dot(d,uSunDir));c+=uSunE*(.030*pow(m,6.)+.10*pow(m,64.));return vec4(c,od*uFog.z);}
+vec3 applyFog(vec3 col,vec3 P){vec4 f=fogAt(P);vec3 T=exp(-f.w*vec3(.86,1.,1.22));return col*T+f.rgb*(1.-T);}
+`;
+export const GLSL_SHADOW = /* glsl */`
+uniform highp sampler2DShadow uShadowS,uShadow0,uShadow1;uniform mat4 uShadowMS,uShadowM0,uShadowM1;uniform vec4 uShadowTS,uShadowT0,uShadowT1; // T: 1/w,1/h, texel metres, bias
+float pcf(highp sampler2DShadow t,vec3 p,vec2 px){ // 9-tap bilinear tent (Castano)
+  vec2 uv=p.xy/px-.5,b=floor(uv),f=uv-b;vec2 w0=3.-2.*f,w1=1.+2.*f;vec2 o0=(2.-f)/w0-1.,o1=f/w1+1.;b=(b+.5)*px;o0*=px;o1*=px;
+  return (w0.x*w0.y*texture(t,vec3(b+o0,p.z))+w1.x*w0.y*texture(t,vec3(b+vec2(o1.x,o0.y),p.z))+w0.x*w1.y*texture(t,vec3(b+vec2(o0.x,o1.y),p.z))+w1.x*w1.y*texture(t,vec3(b+o1,p.z)))/16.;}
+float inside(vec3 p){vec2 e=step(vec2(.002),p.xy)*step(p.xy,vec2(.998));return e.x*e.y*step(p.z,.9999);}
+float sunShadow(vec3 P,vec3 N){if(uShadowOn<.5)return 1.;float nl=dot(N,uSunDir),s=1.;float o=sqrt(sat(1.-nl*nl));
+  vec3 p=(uShadowMS*vec4(P+N*uShadowTS.z*(.6+1.6*o)+uSunDir*uShadowTS.w,1)).xyz;if(inside(p)>.5)s=pcf(uShadowS,p,uShadowTS.xy);
+  if(uRefl<.5){
+  p=(uShadowM0*vec4(P+N*uShadowT0.z*(.6+1.8*o)+uSunDir*uShadowT0.w,1)).xyz;if(inside(p)>.5){s=min(s,pcf(uShadow0,p,uShadowT0.xy));}
+  else{p=(uShadowM1*vec4(P+N*uShadowT1.z*(.6+1.6*o)+uSunDir*uShadowT1.w,1)).xyz;if(inside(p)>.5)s=min(s,pcf(uShadow1,p,uShadowT1.xy));}}
+  return s;}
+`;
+export const GLSL_BRDF = /* glsl */`
+struct Surf{vec3 albedo;vec3 N;float rough;float metal;float ao;vec3 emissive;float coat;float coatRough;vec3 Ng;float sky;float trans;vec3 spec;float mask;vec3 extra;float shadow;};
+Surf newSurf(vec3 N){return Surf(vec3(.5),N,.6,0.,1.,vec3(0),0.,.06,N,1.,0.,vec3(.04),0.,vec3(0),1.);}
+float D_GGX(float nh,float a){float a2=a*a,d=(nh*a2-nh)*nh+1.;return a2/(PI*d*d+1e-7);}
+float V_Sm(float nv,float nl,float a){float a2=a*a;return .5/(nl*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl*nl*(1.-a2)+a2)+1e-5);}
+vec3 envBRDF(vec3 F0,float r,float nv){vec4 q=r*vec4(-1.,-.0275,-.572,.022)+vec4(1.,.0425,1.04,-.04);float a=min(q.x*q.x,exp2(-9.28*nv))*q.x+q.y;vec2 AB=vec2(-1.04,1.04)*a+q.zw;return F0*AB.x+AB.y*sat(50.*F0.g);}
+float specAA(vec3 N,float r){vec3 dx=dFdx(N),dy=dFdy(N);float v=.25*(dot(dx,dx)+dot(dy,dy));return sqrt(sat(r*r+min(2.*v,.18)));}
+`;
+export const GLSL_SHADE = /* glsl */`
+#ifndef REFLECT_HOOK
+#define REFLECT_HOOK(R,P,r,c) c
+#endif
+vec3 shade(Surf s,vec3 P){
+  vec3 V=normalize(uCam-P),N=s.N;float nv=max(dot(N,V),1e-3);vec3 L=uSunDir;float r=clamp(s.rough,.045,1.);
+  float sh=s.shadow;if(sh>.001&&(dot(s.Ng,L)>-.15||s.trans>0.))sh*=sunShadow(P,s.Ng);
+  vec3 E=uSunE*sh;float nl=sat(dot(N,L));vec3 H=normalize(V+L);float nh=sat(dot(N,H)),vh=sat(dot(V,H));
+  vec3 F0=mix(s.spec,s.albedo,s.metal),dif=s.albedo*(1.-s.metal);vec3 F=F0+(1.-F0)*pow(1.-vh,5.);float a=r*r;
+  vec3 c=E*nl*(dif/PI*(1.-F)+F*D_GGX(nh,a)*V_Sm(nv,nl,a));
+  if(s.trans>0.){float b=sat(dot(-N,L)*.6+.4);float g=pow(sat(dot(-V,L)),4.);c+=E*s.albedo*vec3(1.15,1.2,.45)*s.trans*(b*.24+g*.55);}
+  vec3 amb=irradiance(N)*s.sky;c+=dif*amb*s.ao;
+  vec3 R=reflect(-V,N);R=normalize(mix(R,N,a*.6));vec3 env=envSample(R,r)*s.sky;env=REFLECT_HOOK(R,P,r,env);
+  float so=sat(pow(nv+s.ao,exp2(-16.*r-1.))-1.+s.ao);c+=env*envBRDF(F0,r,nv)*so;
+  if(s.coat>0.){float cr=s.coatRough,ca=cr*cr;vec3 Nc=s.Ng;float cnv=max(dot(Nc,V),1e-3),Fc=(.04+.96*pow(1.-cnv,5.))*s.coat;vec3 Rc=reflect(-V,Nc);vec3 ce=envSample(Rc,cr)*s.sky;ce=REFLECT_HOOK(Rc,P,cr,ce);
+    c=c*(1.-Fc)+ce*Fc*mix(.35,1.,s.ao);float cnh=sat(dot(Nc,H)),cnl=sat(dot(Nc,L));c+=E*cnl*s.coat*(.04+.96*pow(1.-vh,5.))*D_GGX(cnh,max(ca,.004))*V_Sm(cnv,cnl,max(ca,.004));}
+  c+=dif*s.extra+s.emissive;return c;}
+`;
+const HEAD_V = /* glsl */`precision highp float;precision highp int;precision highp sampler2DShadow;`;
+export function material({ vs, fs, uniforms = {}, defines = {}, vlib = '', ...rest }) {
+  return new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3, uniforms: { ...U, ...uniforms }, defines,
+    vertexShader: HEAD_V + GLSL_COMMON + vlib + vs,
+    fragmentShader: HEAD_V + GLSL_COMMON + GLSL_SHADOW + GLSL_BRDF + (rest.pre || '') + (rest.hook || '') + GLSL_SHADE + 'layout(location=0) out vec4 oCol;\n' + fs, ...(delete rest.hook, delete rest.pre, rest),
+  });
+}
+/** Standard opaque surface: supply a surf() body. varyings: vW world pos, vN normal, vUv, vC colour */
+export function litMaterial({ surf, decl = '', vdecl = '', vmain = '', uniforms, defines = {}, hook, ...rest }) {
+  return material({
+    uniforms, defines, hook, ...rest,
+    vs: /* glsl */`out vec3 vW,vN;out vec2 vUv;
+#ifdef USE_C
+in vec4 color;out vec4 vC;
+#endif
+${vdecl}
+void main(){mat4 M=modelMatrix;
+#ifdef USE_INSTANCING
+M=M*instanceMatrix;
+#endif
+vec3 pos=position,nor=normal;vUv=uv;
+#ifdef USE_C
+vC=color;
+#endif
+vec4 w=M*vec4(pos,1);vN=normalize(mat3(M)*nor);
+${vmain}
+vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
+    pre: /* glsl */`in vec3 vW,vN;in vec2 vUv;
+#ifdef USE_C
+in vec4 vC;
+#endif
+${decl}
+`,
+    fs: /* glsl */`void surf(inout Surf s){${surf}}
+void main(){if(vW.y<uClipY)discard;vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N;Surf s=newSurf(N);surf(s);s.rough=specAA(s.N,s.rough);
+vec3 c=shade(s,vW);c=applyFog(c,vW);oCol=vec4(min(c,vec3(60.)),uRefl>.5?1.:s.mask);}`,
+  });
+}
+/** decode a log-encoded LDR image into a half-float texture so filtering happens in linear light */
+export function decodeToHalf(img, A, M, opts = {}) {
+  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d', { willReadFrequently: true, colorSpace: 'srgb' }); g.drawImage(img, 0, 0);
+  const px = g.getImageData(0, 0, c.width, c.height).data, out = new Uint16Array(px.length), k = Math.log2(1 + A * M), lut = new Uint16Array(256); for (let i = 0; i < 256; i++) lut[i] = THREE.DataUtils.toHalfFloat((Math.pow(2, i / 255 * k) - 1) / A);
+  for (let i = 0; i < px.length; i += 4) { out[i] = lut[px[i]]; out[i + 1] = lut[px[i + 1]]; out[i + 2] = lut[px[i + 2]]; out[i + 3] = 15360; }
+  const t = new THREE.DataTexture(out, c.width, c.height, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; Object.assign(t, opts); t.needsUpdate = true; return t;
+}
+const imgCache = new Map();
+export const loadImage = url => { if (!imgCache.has(url)) imgCache.set(url, new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('image ' + url)); i.src = url; })); return imgCache.get(url); };
+export async function loadTex(url, { srgb = false, wrap = THREE.RepeatWrapping, aniso = 8, mips = true, flipY = false } = {}) {
+  const t = new THREE.Texture(await loadImage(url)); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = wrap; t.anisotropy = aniso; t.flipY = flipY; t.generateMipmaps = mips; t.minFilter = mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+}

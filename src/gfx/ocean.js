@@ -1,0 +1,97 @@
+// Spectral ocean. JONSWAP spectrum -> inverse FFT on the GPU -> displacement +
+// slope maps in three wavelength bands. Slope variance lost to mip filtering is
+// fed back into roughness, so distant water becomes a glitter path, not noise.
+import { THREE, U, material } from './lib.js';
+import { pass, draw } from './fullscreen.js';
+import { rng } from '../sim.js';
+const N = 256, BANDS = [421, 67, 11.3], C = 3, CHOP = 1.05;
+
+function spectrum() {
+  const r = rng(4242), a = new Float32Array(N * N * C * 4), g = 9.81, U10 = 6.2, fetch = 42e3, gam = 3.3, wd = [.78, .62];
+  const al = .076 * Math.pow(U10 * U10 / (fetch * g), .22), wp = 22 * Math.pow(g * g / (U10 * fetch), 1 / 3);
+  const gauss = () => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r()), h0 = new Float32Array(N * N * C * 2);
+  for (let c = 0; c < C; c++) {
+    const L = BANDS[c], dk = 2 * Math.PI / L, lo = c ? 2 * Math.PI / BANDS[c] * 6 : 0, hi = c < C - 1 ? 2 * Math.PI / BANDS[c + 1] * 6 : 1e9;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const n = x < N / 2 ? x : x - N, m = y < N / 2 ? y : y - N, kx = n * dk, kz = m * dk, k = Math.hypot(kx, kz), i = ((c * N + y) * N + x) * 2, g1 = gauss(), g2 = gauss();
+      if (k < 1e-6 || k < lo || k >= hi || Math.abs(n) === N / 2 || Math.abs(m) === N / 2) continue;
+      const w = Math.sqrt(g * k * (1 + k * k * 7.4e-5)), sg = w <= wp ? .07 : .09, rr = Math.exp(-((w - wp) ** 2) / (2 * sg * sg * wp * wp));
+      let S = al * g * g / w ** 5 * Math.exp(-1.25 * (wp / w) ** 4) * gam ** rr;
+      const ct = (kx * wd[0] + kz * wd[1]) / k, sp = c === 0 ? 4 : c === 1 ? 2 : 1, D = (ct > 0 ? ct ** (2 * sp) : 0) * [0, .85, 0, 1.15][Math.min(3, sp)] * .9 + .09;   // broad in the short waves
+      S *= D * (g / (2 * w)) / k * Math.exp(-k * k * 1.2e-4);
+      const A = Math.sqrt(S / 2) * dk; h0[i] = g1 * A; h0[i + 1] = g2 * A;
+    }
+  }
+  for (let c = 0; c < C; c++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const i = (c * N + y) * N + x, j = (c * N + (N - y) % N) * N + (N - x) % N; a[i * 4] = h0[i * 2]; a[i * 4 + 1] = h0[i * 2 + 1]; a[i * 4 + 2] = h0[j * 2]; a[i * 4 + 3] = -h0[j * 2 + 1];
+  }
+  const t = new THREE.DataTexture(a, N, N * C, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t;
+}
+const MRT = 'layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;';
+
+export class Ocean {
+  constructor(gl, { segs = 300, rings = 190 } = {}) {
+    this.gl = gl; this.h0 = spectrum();
+    const mk = () => new THREE.WebGLRenderTarget(N, N * C, { count: 2, type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, generateMipmaps: false });
+    this.a = mk(); this.b = mk();
+    this.maps = BANDS.map(() => { const t = new THREE.WebGLRenderTarget(N, N, { count: 2, type: THREE.HalfFloatType, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false, generateMipmaps: true, anisotropy: 12 }); return t; });
+    const cm = 'vec2 cm(vec2 a,vec2 b){return vec2(a.x*b.x-a.y*b.y,a.x*b.y+a.y*b.x);}';
+    this.mSpec = pass(`uniform sampler2D tH;uniform float t;${cm}
+      void main(){ivec2 p=ivec2(gl_FragCoord.xy);int c=p.y/${N};int y=p.y-c*${N};float L=c==0?${BANDS[0].toFixed(1)}:c==1?${BANDS[1].toFixed(1)}:${BANDS[2].toFixed(1)};
+      vec2 n=vec2(p.x<${N / 2}?p.x:p.x-${N},y<${N / 2}?y:y-${N}),k=n*6.2831853/L;float kl=length(k);if(kl<1e-6){o0=o1=vec4(0);return;}
+      vec4 h=texelFetch(tH,p,0);float w=sqrt(9.81*kl*(1.+kl*kl*7.4e-5))*t;vec2 e=vec2(cos(w),sin(w));vec2 H=cm(h.xy,e)+cm(h.zw,vec2(e.x,-e.y)),iH=vec2(-H.y,H.x);
+      vec2 Dx=-iH*k.x/kl,Dz=-iH*k.y/kl,hx=iH*k.x,hz=iH*k.y,Dxx=H*k.x*k.x/kl,Dzz=H*k.y*k.y/kl,Dxz=H*k.x*k.y/kl;
+      #define PK(A,B) vec2(A.x-B.y,A.y+B.x)
+      o0=vec4(PK(H,Dx),PK(Dz,Dxz));o1=vec4(PK(hx,hz),PK(Dxx,Dzz));}`, { tH: { value: this.h0 }, t: { value: 0 } }, { outs: MRT });
+    this.mFFT = pass(`uniform sampler2D a,b;uniform float S;uniform int V;${cm}
+      void main(){ivec2 p=ivec2(gl_FragCoord.xy);int c=p.y/${N};int y=p.y-c*${N};float i=float(V==1?y:p.x);float e=floor(i/S)*(S*.5)+mod(i,S*.5);int e0=int(e+.5),e1=e0+${N / 2};
+      ivec2 P=V==1?ivec2(p.x,c*${N}+e0):ivec2(e0,p.y),Q=V==1?ivec2(p.x,c*${N}+e1):ivec2(e1,p.y);float w=6.28318530718*(i/S);vec2 t=vec2(cos(w),sin(w));
+      vec4 q=texelFetch(a,Q,0),r=texelFetch(b,Q,0);o0=texelFetch(a,P,0)+vec4(cm(t,q.xy),cm(t,q.zw));o1=texelFetch(b,P,0)+vec4(cm(t,r.xy),cm(t,r.zw));}`, { a: { value: null }, b: { value: null }, S: { value: 2 }, V: { value: 0 } }, { outs: MRT });
+    this.mOut = pass(`uniform sampler2D a,b;uniform int c;void main(){ivec2 p=ivec2(gl_FragCoord.xy)+ivec2(0,c*${N});vec4 A=texelFetch(a,p,0),B=texelFetch(b,p,0);
+      float l=${CHOP.toFixed(2)};float jx=1.+l*B.z,jz=1.+l*B.w,J=jx*jz-l*l*A.w*A.w;vec2 s=B.xy/max(vec2(jx,jz),vec2(.35));o0=vec4(A.y*l,A.x,A.z*l,J);o1=vec4(s,dot(s,s),clamp((.62-J)*1.8,0.,1.));}`, { a: { value: null }, b: { value: null }, c: { value: 0 } }, { outs: MRT });
+    // camera-centred radial sheet, dense near, reaching the horizon
+    const pos = [], idx = []; for (let r = 0; r <= rings; r++) { const q = r / rings, R = r === 0 ? 0 : 6 * Math.pow(6500, Math.pow(q, 1.05)); for (let s = 0; s < segs; s++) { const a = s / segs * Math.PI * 2; pos.push(Math.cos(a) * R, 0, Math.sin(a) * R); } }
+    for (let r = 0; r < rings; r++) for (let s = 0; s < segs; s++) { const a = r * segs + s, b = r * segs + (s + 1) % segs, c = a + segs, d = b + segs; idx.push(a, b, c, b, d, c); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+    this.uni = { D0: { value: null }, D1: { value: null }, D2: { value: null }, G0: { value: null }, G1: { value: null }, G2: { value: null }, tRefl: { value: null }, uReflM: { value: new THREE.Matrix4() }, uReflOn: { value: 0 }, tShore: { value: null }, uShoreR: { value: new THREE.Vector4(0, 0, 1, 0) }, uCentre: { value: new THREE.Vector2() }, tDbg: { value: 0 } };
+    this.maps.forEach((m, i) => { this.uni['D' + i].value = m.textures[0]; this.uni['G' + i].value = m.textures[1]; });
+    const B = BANDS.map(x => (1 / x).toFixed(8));
+    this.mat = material({
+      uniforms: this.uni, side: THREE.DoubleSide,
+      vs: `uniform sampler2D D0,D1;uniform vec2 uCentre;out vec3 vW;out vec2 vX;out float vH;
+      void main(){vec2 x=position.xz+uCentre;float d=length(vec3(x.x-uCam.x,uCam.y,x.y-uCam.z));float f=smoothstep(900.,250.,d);vec3 D=vec3(0);if(f>0.){D+=textureLod(D0,x*${B[0]},clamp(log2(d*.012),0.,6.)).xyz;D+=textureLod(D1,x*${B[1]},clamp(log2(d*.05),0.,7.)).xyz*smoothstep(260.,60.,d);}
+      vec3 w=vec3(x.x,0,x.y)+D*f;vX=x;vH=D.y*f;vW=w;gl_Position=projectionMatrix*viewMatrix*vec4(w,1);}`,
+      fs: `in vec3 vW;in vec2 vX;in float vH;uniform sampler2D G0,G1,G2,tRefl,tShore;uniform mat4 uReflM;uniform float uReflOn;uniform vec4 uShoreR;
+      void main(){vec3 V=uCam-vW;float dist=length(V);V/=dist;
+      // wind lanes: glassy slicks and ruffled patches break up any repetition
+      vec2 wx=mat2(.78,-.62,.62,.78)*vX;float lane=fbm(wx*vec2(.0021,.0065)+uTime*.004),lane2=fbm(vX*.011+5.-uTime*.01);float ruf=mix(.42,1.25,smoothstep(.28,.72,lane*.7+lane2*.3));
+      vec4 g0=texture(G0,vX*${B[0]}),g1=texture(G1,vX*${B[1]}),g2=texture(G2,(mat2(.8,.6,-.6,.8)*vX)*${B[2]});g2.xy=mat2(.8,-.6,.6,.8)*g2.xy;
+      vec2 s=g0.xy+g1.xy*mix(.75,1.1,ruf)+g2.xy*ruf;float var=max(0.,g0.z-dot(g0.xy,g0.xy))+max(0.,g1.z-dot(g1.xy,g1.xy))*ruf+max(0.,g2.z-dot(g2.xy,g2.xy))*ruf*ruf;
+      vec4 sh=vec4(1,0,0,0);vec2 su=(vX-uShoreR.xy)*uShoreR.z;if(uShoreR.w>.5&&su.x>0.&&su.x<1.&&su.y>0.&&su.y<1.)sh=texture(tShore,su);float shore=sh.r*64.;
+      vec3 N=normalize(vec3(-s.x,1.,-s.y));float a2=var+.0011+ruf*.0016;a2+=min(.02,dist*1.2e-6);float a=sqrt(a2);
+      float nv=max(dot(N,V),.012);float F=.02+.98*pow(1.-nv,5.*exp(-2.69*a))/(1.+22.7*pow(a,1.5));F=min(F,.93);
+      vec3 R=reflect(-V,N);R.y=abs(R.y)+a*.22;R=normalize(R);vec3 sky=envSample(R,sqrt(a)*.8);
+      float shd=sunShadow(vW,vec3(0,1,0));
+      if(uReflOn>.5){float tl=clamp(dist*.0009,0.,1.);vec3 Q=vec3(vW.x,0.,vW.z)+vec3(N.x,0,N.z)*min(dist,900.)*.55*(1.-.55*tl);vec4 q=uReflM*vec4(Q,1);vec2 uv=q.xy/q.w;float e=a*.33/(.35+dist*.0006);vec4 r=vec4(0);
+        float j=hash12(gl_FragCoord.xy)-.5;for(int i=0;i<5;i++){float o=(float(i)-2.+j)/2.5;r+=textureLod(tRefl,clamp(uv+vec2(o*e*.12,o*e),.001,.999),clamp(log2(1.+e*90.),0.,4.));}r/=5.;sky=mix(sky,r.rgb/max(r.a,1e-3),clamp(r.a,0.,1.)*smoothstep(-.02,.02,uv.y));}
+      // refracted light: deep blue-green body, turquoise over the reef fringe
+      vec3 E=irradiance(vec3(0,1,0))*PI*.32+uSunE*uSunDir.y*shd;float fr=exp(-shore/9.)*sh.g;vec3 body=mix(vec3(.0035,.0165,.0205),vec3(.020,.115,.105),fr)*E;
+      float back=pow(sat(dot(normalize(vec3(V.x,0,V.z)),-normalize(vec3(uSunDir.x,0,uSunDir.z)))),3.);body+=vec3(.010,.062,.052)*uSunE*shd*back*sat(vH*.9+.25)*sat(length(s)*2.2)*.55;
+      vec3 c=mix(body,sky,F);
+      vec3 H=normalize(V+uSunDir);float nh=sat(dot(N,H)),vh=sat(dot(V,H)),nl=max(dot(N,uSunDir),.02);float ag=max(a,.028);float Fs=.02+.98*pow(1.-vh,5.);
+      c+=uSunE*shd*nl*Fs*min(D_GGX(nh,ag)*V_Sm(nv,nl,ag),900.);
+      // foam: sparse caps offshore, a broken surge line where swell meets rock
+      vec2 fq=vX*.55;float n1=fbm(fq*1.7+s*1.5+uTime*.05),n2=fbm(fq*.33-uTime*.03);float cap=(g0.w*.5+g1.w*.55)*smoothstep(.45,.8,n1)*ruf*smoothstep(700.,120.,dist);
+      float sw=sin(shore*.55-uTime*1.15+n2*7.);float surf=sat(exp(-shore/2.6)*1.5+exp(-shore/7.)*(.45+.55*sw)*.9)*sh.g;float lace=smoothstep(1.-surf*1.05,1.45-surf*.75,n1*1.05+.28*vnoise(vX*2.3+s*2.));float foam=sat(cap*.6+lace*.9*step(.004,surf));
+      foam*=mix(1.,.55,sat(dist/2500.));vec3 fc=(irradiance(vec3(0,1,0))+uSunE*sat(dot(normalize(N+vec3(0,.6,0)),uSunDir))*shd/PI)*.62;c=mix(c,fc,foam);
+      c=applyFog(c,vW);oCol=vec4(min(c,vec3(48.)),0.);}`,
+    });
+    this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.name = 'ocean'; this.mesh.renderOrder = 5;
+  }
+  update(t) {
+    const { gl } = this; this.mSpec.uniforms.t.value = t % 3600; draw(gl, this.mSpec, this.a); let s = this.a, d = this.b;
+    for (let v = 0; v < 2; v++) for (let S = 2; S <= N; S *= 2) { const u = this.mFFT.uniforms; u.a.value = s.textures[0]; u.b.value = s.textures[1]; u.S.value = S; u.V.value = v; draw(gl, this.mFFT, d); [s, d] = [d, s]; }
+    const u = this.mOut.uniforms; u.a.value = s.textures[0]; u.b.value = s.textures[1]; for (let c = 0; c < C; c++) { u.c.value = c; draw(gl, this.mOut, this.maps[c]); }
+    this.uni.uCentre.value.set(Math.round(U.uCam.value.x / 2) * 2, Math.round(U.uCam.value.z / 2) * 2);
+  }
+}

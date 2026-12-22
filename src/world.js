@@ -1,0 +1,35 @@
+// Loads assets and assembles the scene. Rendering only; the sim never looks in here.
+import { THREE, U, loadTex, loadImage, decodeToHalf, litMaterial } from './gfx/lib.js';
+import { Pipeline, LAYER } from './gfx/pipeline.js';
+import { Ocean } from './gfx/ocean.js';
+import { makeSky } from './gfx/sky.js';
+import { buildTrack, trackTexture, TU } from './gfx/trackmesh.js';
+import { buildTerrain } from './gfx/terrain.js';
+import { buildFoliage } from './gfx/foliage.js';
+import { Track } from './track.js';
+import { racingLine } from './sim.js';
+const A = 'assets/';
+export const json = u => fetch(u).then(r => { if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); });
+
+export async function loadWorld(canvas, quality, progress = () => { }) {
+  const pipe = new Pipeline(canvas, quality), gl = pipe.gl; let done = 0; const jobs = [], J = p => { jobs.push(p); p.then(() => progress(++done / jobs.length)); return p; };
+  const an = pipe.q.aniso, tx = (n, o = {}) => J(loadTex(A + 'tex/' + n, { aniso: an, ...o }));
+  const pTrack = J(json(A + 'track.json')), pSky = J(json(A + 'sky.json')), pEnv = J(loadImage(A + 'env.png')), pHor = J(loadImage(A + 'horizon.png'));
+  const pSkyT = J(loadTex(A + 'sky.jpg', { wrap: THREE.ClampToEdgeWrapping, aniso: 4 }));
+  const pT = [tx('asphalt_d.jpg', { srgb: true }), tx('asphalt_n.jpg'), tx('asphalt_r.jpg'), tx('banner.jpg', { srgb: true, wrap: THREE.ClampToEdgeWrapping })];
+  const pBuf = J(fetch(A + 'cliffs.bin').then(r => r.arrayBuffer())), pMeta = J(json(A + 'cliffs.json')), pVeg = J(json(A + 'veg.json')), names = ['rock_d', 'rock_n', 'rock2_d', 'rock2_n', 'scrub_d', 'scrub_n', 'conc_d', 'conc_n'], pRock = names.map(n => tx(n + '.jpg', { srgb: n.endsWith('_d') }));
+  const pLeaf = [tx('veg_c.webp', { srgb: true, wrap: THREE.ClampToEdgeWrapping, aniso: 2 }), tx('veg_n.webp', { wrap: THREE.ClampToEdgeWrapping, aniso: 2 })], pShore = J(loadTex(A + 'shore.png', { wrap: THREE.ClampToEdgeWrapping, mips: false }));
+  const sky = await pSky; U.uSunDir.value.fromArray(sky.sunDir); U.uSunE.value.fromArray(sky.sunE); U.uSH.value = sky.sh.map(v => new THREE.Vector3(...v)); U.uEnc.value.set(sky.A, sky.M);
+  U.uEnv.value = decodeToHalf(await pEnv, sky.A, sky.M); const ht = new THREE.Texture(await pHor); ht.wrapS = THREE.RepeatWrapping; ht.minFilter = ht.magFilter = THREE.LinearFilter; ht.generateMipmaps = false; ht.needsUpdate = true; U.uHorizon.value = ht;
+  const st = await pSkyT; st.wrapS = THREE.RepeatWrapping; U.uSkyTex.value = st;
+  const track = new Track(await pTrack), line = racingLine(track);
+  const [ad, anm, ar, bn] = await Promise.all(pT); Object.assign(TU.tAsph, { value: ad }); TU.tAsphN.value = anm; TU.tAsphR.value = ar; TU.tBanner.value = bn;
+  TU.uLen.value = track.length; TU.uStart.value = track.start; TU.uGap.value.set(...track.gap); TU.uTunnel.value.set(...track.tunnel); TU.tTrack.value = trackTexture(track, line);
+  const mesh = buildTrack(track); pipe.scene.add(mesh); mesh.traverse(m => { if (m.isMesh) { m.layers.enable(LAYER.STATIC); m.layers.enable(LAYER.REFLECT); if (m.name === 'shell') m.layers.enable(LAYER.NEARCAST); pipe.addCaster(m); } });
+  pipe.sky = makeSky(); pipe.scene.add(pipe.sky); pipe.ocean = new Ocean(gl); pipe.scene.add(pipe.ocean.mesh);
+  const tex = Object.fromEntries((await Promise.all(pRock)).map((t, i) => [names[i], t])); [tex.veg_c, tex.veg_n] = await Promise.all(pLeaf);
+  const buf = await pBuf, meta = await pMeta, ter = await buildTerrain(meta, buf, tex); pipe.scene.add(ter.near, ter.far); const cast = (o, st, re) => o.traverse(m => { if (m.isMesh) { if (st) m.layers.enable(LAYER.STATIC); if (re) m.layers.enable(LAYER.REFLECT); pipe.addCaster(m); } }); cast(ter.near, true, true); cast(ter.far, true, true);
+  const fol = await buildFoliage(meta, buf, await pVeg, tex, pipe.q.foliage); pipe.scene.add(fol); fol.layers.enable(LAYER.STATIC); if (pipe.q.refl > .4) fol.layers.enable(LAYER.REFLECT); pipe.addCaster(fol, fol.userData.depth);
+  Object.assign(pipe.ocean.uni.tShore, { value: await pShore }); pipe.ocean.uni.uShoreR.value.set(-1536, -1536, 1 / 3072, 1); pipe.bounds = [-1500, 1500, -1500, 1500, 0, 215];
+  await Promise.all(jobs); return { pipe, track, line, trackMesh: mesh, sky };
+}

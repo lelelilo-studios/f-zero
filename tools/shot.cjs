@@ -1,0 +1,14 @@
+// node tools/shot.cjs out.png "js returning after render" [w h q] : loads the dev build once and runs a list of shots
+const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path');
+const root = path.resolve(__dirname, '..'), mt = { '.js': 'text/javascript', '.html': 'text/html', '.json': 'application/json', '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg' };
+exports.open = async ({ w = 1280, h = 720, q = 'low', args = '', page = 'index.html', dsf = 1 } = {}) => {
+  const srv = http.createServer((r, s) => { const f = path.join(root, decodeURIComponent(r.url.split('?')[0])); fs.readFile(f, (e, b) => { if (e) { s.writeHead(404); return s.end(); } s.writeHead(200, { 'content-type': mt[path.extname(f)] || 'application/octet-stream' }); s.end(b); }); }).listen(0); const port = srv.address().port;
+  const b = await chromium.launch({ args: ['--ignore-gpu-blocklist', '--use-angle=gl-egl', '--disable-gpu-watchdog'] }); const p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: dsf }); const logs = [];
+  p.on('console', m => { const t = m.text(); if (/error|warn|fail|invalid/i.test(t + m.type())) { logs.push(t.slice(0, 1500)); console.log('[page]', t.slice(0, 1500)); } }); p.on('pageerror', e => console.log('[pageerror]', String(e.stack || e).slice(0, 900)));
+  await p.goto(`http://127.0.0.1:${port}/${page}?dev&q=${q}&${args}`); await p.waitForFunction(() => document.title === 'ready' || window.__ready, null, { timeout: 100000 });
+  return { p, b, logs, close: async () => { await b.close(); srv.close(); } };
+};
+if (require.main === module) (async () => {
+  const [out, w = 1280, h = 720, q = 'low', ...js] = process.argv.slice(2); const t0 = Date.now(), s = await exports.open({ w: +w, h: +h, q }); console.log('load', Date.now() - t0, 'ms');
+  for (let i = 0; i < js.length; i++) { const t = Date.now(); await s.p.evaluate(js[i]); await s.p.screenshot({ path: js.length > 1 ? out.replace(/\.(\w+)$/, `_${i}.$1`) : out }); console.log('shot', i, Date.now() - t, 'ms'); } await s.close(); process.exit(0);
+})().catch(e => { console.error(String(e).slice(0, 800)); process.exit(1); });
