@@ -25,13 +25,13 @@ export function rockMaterial(tex, far = false) {
     float bigA=n3(P*vec3(.031,.019,.031)+11.,w),g2=dot(r2,vec3(.33));
     // exposed limestone skins over dark grey; only fresh breaks and undercuts stay pale or iron-stained
     vec3 alb=mix(vec3(g),r1,.45)*vec3(1.,.985,.955);alb=mix(alb,mix(vec3(g2),r2,.35)*vec3(.80,.80,.81),.45);
-    float skin=smoothstep(.34,.66,bigA*.62+big*.26+(mid-.5)*.42+(g2-.3)*.5+.10-over*.25);alb*=mix(vec3(1.12,1.09,1.03),vec3(.46,.48,.50),skin);
+    float skin=smoothstep(.34,.66,bigA*.62+big*.26+(mid-.5)*.42+(g2-.3)*.5+.10-over*.25);alb*=mix(vec3(1.22,1.17,1.08),vec3(.58,.60,.62),skin);
     // runs of algae start under ledges and die out: a patch mask keeps them from combing the whole face
-    float cs=n3(P*vec3(.42,.026,.42),w)*.55+n3(P*vec3(1.25,.07,1.25)+3.,w)*.45,run=smoothstep(.46,.70,n3(P*vec3(.045,.030,.045)+31.,w));float st=smoothstep(.52,.74,cs+(big-.5)*.4)*(1.-.75*w.y)*run;alb*=mix(vec3(1),vec3(.34,.35,.37),st*.72);
+    float cs=n3(P*vec3(.42,.026,.42),w)*.55+n3(P*vec3(1.25,.07,1.25)+3.,w)*.45,run=smoothstep(.46,.70,n3(P*vec3(.045,.030,.045)+31.,w));float st=smoothstep(.52,.74,cs+(big-.5)*.4)*(1.-.75*w.y)*run;alb*=mix(vec3(1),vec3(.40,.405,.42),st*.55);
     float tufa=smoothstep(.62,.80,n3(P*vec3(.33,.030,.33)+19.,w)+(mid-.5)*.3)*(1.-w.y)*(1.-run);alb=mix(alb,vec3(.54,.51,.45)*(.55+g*1.1),tufa*.30*(1.-skin*.6));
-    float ru=smoothstep(.42,.80,rust*.85+(mid-.5)*.75+(cs-.5)*.12-.05);alb=mix(alb,alb*vec3(1.36,1.0,.74)+vec3(.020,.009,0),ru*.50);
+    float ru=smoothstep(.42,.80,rust*.85+(mid-.5)*.75+(cs-.5)*.12-.05);alb=mix(alb,alb*vec3(1.50,.98,.64)+vec3(.030,.011,0),ru*.62);
     #ifndef LITE
-    if(d<420.){vec3 fq=P*vec3(.13,.26,.13)+(mid-.5)*.8;float f1=abs(n3(fq+43.,w)-.5),f2=abs(n3(fq.yzx*2.3+17.,w)-.5),ck=max(smoothstep(.045,.0,f1),smoothstep(.035,.0,f2)*.6)*smoothstep(420.,120.,d);alb*=1.-.50*ck;ao*=1.-.45*ck;}
+    if(d<260.){vec3 fq=P*vec3(.13,.26,.13)+(mid-.5)*.8+(g2-.3)*1.1;float f1=abs(n3(fq+43.,w)-.5),pk=smoothstep(.52,.74,n3(P*.06+23.,w)),ck=smoothstep(.10,.0,f1+(g-.3)*.10)*pk*smoothstep(260.,90.,d);alb*=1.-.26*ck;ao*=1.-.22*ck;}
     #endif
     // crevices hold dirt
     alb*=mix(.42,1.,smoothstep(.15,.75,ao));
@@ -48,7 +48,7 @@ export function rockMaterial(tex, far = false) {
     #ifndef LITE
     if(d<170.){float kd=smoothstep(170.,40.,d);vec3 g3=tri(tG,P*.23+.4,w);tuft=mix(1.,.45+6.2*dot(g3,vec3(.33)),kd*.8);}
     #endif
-    vec3 green=mix(gc,vec3(gv)*vec3(1.02,1.10,.80),.52)*mix(vec3(.28,.35,.36),vec3(.50,.51,.44),n3(P*.11+4.,w))*(.70+.45*smoothstep(.2,.8,lump)+.25*fine)*tuft;alb=mix(alb,green,v);
+    vec3 green=mix(gc,vec3(gv)*vec3(1.02,1.10,.80),.52)*mix(vec3(.34,.44,.32),vec3(.62,.66,.42),n3(P*.11+4.,w))*(.78+.45*smoothstep(.2,.8,lump)+.25*fine)*tuft;alb=mix(alb,green,v);
     #ifndef FAR
     Nn=normalize(mix(Nn,triN(tGN,gq,w,N,1.5),v*.92));
     #ifndef LITE
@@ -74,7 +74,7 @@ export function rockMaterial(tex, far = false) {
     #ifdef FAR
     s.shadow*=mix(1.,smoothstep(.02,.45,dot(N,uSunDir)),smoothstep(700.,1500.,d)); // beyond the shadow maps, ridges that only graze the sun would otherwise draw bright worms down a dark face
     #endif
-    s.extra=uSunE*vec3(.80,1.,1.32)*(.008+.024*sat(-N.y*.6+.4)*(1.-sat(P.y/70.)))*mix(.5,1.,ao);/* light bounced off sea and neighbouring sunlit rock */`,
+    s.extra=uSunE*vec3(.84,1.,1.24)*(.013+.036*sat(-N.y*.6+.4)*(1.-sat(P.y/80.)))*mix(.5,1.,ao);/* light bounced off sea and neighbouring sunlit rock */`,
   });
 }
 export async function buildTerrain(meta, buf, tex, lite) {

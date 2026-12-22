@@ -9,7 +9,7 @@ export const U = {
   tNz: { value: NOISE }, uMaxL: { value: 6 },
   uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunE: { value: new THREE.Vector3(4, 3.4, 1.7) }, uSH: { value: [] },
   uEnv: { value: null }, uHorizon: { value: null }, uSkyTex: { value: null }, uEnc: { value: new THREE.Vector2(24, 96) },
-  uFog: { value: new THREE.Vector4(.000155, 1 / 190, 1, 0) },               // density, height falloff, strength
+  uFog: { value: new THREE.Vector4(.000205, 1 / 170, 1, 0) },               // density, height falloff, strength
   uShadowS: { value: null }, uShadowMS: { value: new THREE.Matrix4() }, uShadowTS: { value: new THREE.Vector4() },
   uShadow0: { value: null }, uShadowM0: { value: new THREE.Matrix4() }, uShadowT0: { value: new THREE.Vector4() },
   uShadow1: { value: null }, uShadowM1: { value: new THREE.Matrix4() }, uShadowT1: { value: new THREE.Vector4() },
@@ -47,7 +47,7 @@ vec3 waterFog(vec3 col,vec3 P,float L){vec3 T=exp(-L*vec3(.0230,.0092,.0062));re
 float wetPath(vec3 P){vec3 d=P-uCam;float L=length(d),f=uCam.y>0.?sat(-P.y/max(uCam.y-P.y,1e-3)):1.;return max(0.,L*f-14.);}
 // Aerial perspective: exponential-height haze that converges on the real horizon colour of the sky photo.
 vec4 fogAt(vec3 P){vec3 d=P-uCam;float L=length(d);d/=max(L,1e-3);float b=uFog.y,y0=max(uCam.y,0.),k=d.y*L*b;float f=abs(k)<1e-3?1.:(1.-exp(-k))/k;float od=uFog.x*exp(-y0*b)*f*L;if(uRefl>.5)od=uFog.x*exp(-max(P.y,0.)*b*.5)*L*sat(P.y/max(P.y-uCam.y,.01));
-  vec3 c=horizonColor(d)*vec3(.90,.95,1.03);float m=sat(dot(d,uSunDir));c+=uSunE*(.023*pow(m,6.)+.065*pow(m,64.));return vec4(c,od*uFog.z);}
+  vec3 c=horizonColor(d)*vec3(.84,.945,1.10);float m=sat(dot(d,uSunDir));c+=uSunE*(.023*pow(m,6.)+.065*pow(m,64.));return vec4(c,od*uFog.z);}
 vec3 applyFog(vec3 col,vec3 P){if(P.y<-2.5&&uRefl<.5)return waterFog(col,P,max(0.,length(P-uCam)-110.)*.8);/* road, craft and sparks down here stand in the same dry air as the eye, until the tube bends away */vec4 f=fogAt(P);vec3 T=exp(-f.w*vec3(.86,1.,1.22));return col*T+f.rgb*(1.-T);}
 `;
 export const GLSL_SHADOW = /* glsl */`

@@ -18,11 +18,12 @@ float sway=(q.y+.5)*(q.y+.5)*.035*h*sin(uTime*1.7+iP.x*.31+iP.z*.17);vec3 w=c+R*
 float d=length(uCam-c);keep*=step(4.5,d);
 #endif
 w=mix(iP.xyz,w,keep);vR=R;vU=Uv;vF=Fv;vW=w;vAo=iQ.z;vHt=h;vTone=uTone[t];vTint=vec3(.82+.36*fract(iP.x*1.37),.85+.30*fract(iP.z*2.11),.80+.4*fract(iP.w*91.7));gl_Position=projectionMatrix*viewMatrix*vec4(w,1);}`;
-export async function buildFoliage(meta, buf, vegMeta, tex, dens) {
-  const v = meta.veg, b = await inflate(buf, v.off, v.len), n = v.n, P = new Float32Array(n * 4), Q = new Float32Array(n * 3), k = v.hi.map((h, i) => (h - v.lo[i]) / 65535);
+/** extra: { P: x y z scale.., Q: type yaw openness.. } more plants to batch with the baked ones */
+export async function buildFoliage(meta, buf, vegMeta, tex, dens, extra = { P: [], Q: [] }) {
+  const v = meta.veg, b = await inflate(buf, v.off, v.len), n = v.n, P = new Float32Array(n * 4 + extra.P.length), Q = new Float32Array(n * 3 + extra.Q.length), k = v.hi.map((h, i) => (h - v.lo[i]) / 65535);
   for (let a = 0; a < 4; a++) { let p = 0; const lo = a * 2 * n; for (let i = 0; i < n; i++) { const z = b[lo + i] | b[lo + n + i] << 8; p = (p + ((z >> 1) ^ -(z & 1))) & 65535; P[i * 4 + a] = v.lo[a] + p * k[a]; } }
   for (let i = 0; i < n; i++) { Q[i * 3] = b[8 * n + i]; Q[i * 3 + 1] = b[9 * n + i] / 255; Q[i * 3 + 2] = b[10 * n + i] / 255; }
-  return makeFoliage(P, Q, vegMeta, tex, dens);
+  P.set(extra.P, n * 4); Q.set(extra.Q, n * 3); return makeFoliage(P, Q, vegMeta, tex, dens);
 }
 export function makeFoliage(P, Q, vegMeta, tex, dens) {
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('iP', new THREE.InstancedBufferAttribute(P, 4)); g.setAttribute('iQ', new THREE.InstancedBufferAttribute(Q, 3)); g.instanceCount = P.length / 4;
@@ -38,8 +39,8 @@ export function makeFoliage(P, Q, vegMeta, tex, dens) {
     vec3 n=mix(texture(tN,vA).rgb,texture(tN,vB).rgb,k);vec2 q=n.xy*2.-1.;vec3 Nl=normalize(vR*q.x+vU*q.y+vF*sqrt(max(.05,1.-dot(q,q))));
     // canopy-scale normal keeps the crown round when leaves drop below a pixel
     vec2 cu=fract(vA*vec2(16,8))*2.-1.;vec3 Nc=normalize(vR*cu.x*.9-vU*(cu.y*.8-.25)+vF*.55);float L=length(uCam-vW);Surf s=newSurf(normalize(mix(Nl,Nc,.35+.4*sat(m/4.))));s.Ng=uSunDir;
-    vec3 alb=c.rgb*vec3(.80,.88,.66)*vTint*vTone;float gr=dot(alb,vec3(.3,.5,.2));alb=mix(alb,vec3(gr)*vec3(1.02,1.03,.86),.34);s.albedo=alb*1.02+vec3(.004,.006,.003);s.rough=.72;s.spec=vec3(.028);s.trans=.42*smoothstep(.0,.05,alb.g-alb.b);s.ao=n.b*mix(.45,1.,vAo)*mix(.55,1.,smoothstep(-1.,.35,-cu.y));s.sky=mix(.5,1.,vAo);float cl=mix(1.,clamp(1.+dl*2.4+(h0-.5)*1.1,.40,1.45),cm);s.ao*=mix(1.,min(cl,1.15),.9);
-    vec3 P=vW+uSunDir*(vHt*.62+.6);s.shadow=sunShadow(P,uSunDir)*mix(.45,1.,smoothstep(.15,.75,n.b))*cl;vec3 V0=vW;vec3 col;{float so=uShadowOn;col=shadeLeaf(s,vW);}
+    vec3 alb=c.rgb*vec3(.80,.88,.66)*vTint*vTone;float gr=dot(alb,vec3(.3,.5,.2));alb=mix(alb,vec3(gr)*vec3(1.02,1.03,.84),.34);s.albedo=alb*vec3(1.14,1.20,1.08)+vec3(.006,.010,.003);s.rough=.72;s.spec=vec3(.028);s.trans=.52*smoothstep(.0,.05,alb.g-alb.b);s.ao=mix(.30,1.,n.b)*mix(.45,1.,vAo)*mix(.55,1.,smoothstep(-1.,.35,-cu.y));s.sky=mix(.5,1.,vAo);float cl=mix(1.,clamp(1.+dl*2.4+(h0-.5)*1.1,.40,1.45),cm);s.ao*=mix(1.,min(cl,1.15),.9);
+    vec3 P=vW+uSunDir*(vHt*.62+.6);s.shadow=sunShadow(P,uSunDir)*mix(.58,1.,smoothstep(.15,.75,n.b))*cl;vec3 V0=vW;vec3 col;{float so=uShadowOn;col=shadeLeaf(s,vW);}
     col=applyFog(col,vW);oCol=vec4(min(col,vec3(40.)),uRefl>.5?1.:clamp(al,0.,1.));}`.replace('void main(){if(vW.y<uClipY)', `vec3 shadeLeaf(Surf s,vec3 P){vec3 V=normalize(uCam-P),N=s.N,L=uSunDir,E=uSunE*s.shadow;float nl=dot(N,L);vec3 c=E*s.albedo/PI*sat(nl*.8+.2);float g=pow(sat(dot(-V,L)),3.);c+=E*s.albedo/PI*vec3(1.02,1.00,.46)*s.trans*(sat(-nl*.75+.25)*1.4+g*1.5);c+=s.albedo*mix(irradiance(N),irradiance(vec3(0,1,0)),.35)*2.5*s.sky*s.ao;vec3 H=normalize(V+L);c+=E*.035*pow(sat(dot(N,H)),22.)*sat(nl);return c;}\nvoid main(){if(vW.y<uClipY)`),
   });
   const depth = material({ uniforms: uni, side: THREE.DoubleSide, defines: { SHADOW: '' }, vs: VS, colorWrite: false, fs: `in vec2 vA,vB,vC2;in vec4 vK;in vec3 vR,vU,vF,vW;flat in float vAo,vHt;flat in vec3 vTint,vTone;uniform sampler2D tC;void main(){float a=mix(textureLod(tC,vA,1.5).a,textureLod(tC,vB,1.5).a,vK.x);if(a<.45)discard;oCol=vec4(1);}` });

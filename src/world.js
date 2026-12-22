@@ -6,6 +6,7 @@ import { makeSky } from './gfx/sky.js';
 import { buildTrack, trackTexture, TU } from './gfx/trackmesh.js';
 import { buildTerrain } from './gfx/terrain.js';
 import { buildFoliage } from './gfx/foliage.js';
+import { readBed, buildShoals } from './gfx/shoals.js';
 import { Track } from './track.js';
 import { racingLine } from './sim.js';
 import { loadShips } from './gfx/craft.js';
@@ -23,7 +24,7 @@ export async function loadWorld(canvas, quality, progress = () => { }) {
   const pSkyT = J(loadTex(A + 'sky.jpg', { wrap: THREE.ClampToEdgeWrapping, aniso: 4 }));
   const pT = [tx('asphalt_d.jpg', { srgb: true }), tx('asphalt_n.jpg'), tx('asphalt_r.jpg'), tx('banner.jpg', { srgb: true, wrap: THREE.ClampToEdgeWrapping })];
   const pBuf = J(json(A + 'cliffs.mesh.json').then(unpack)), pMeta = J(json(A + 'cliffs.json')), pVeg = J(json(A + 'veg.json')), names = ['rock_d', 'rock_n', 'rock2_d', 'rock2_n', 'scrub_d', 'scrub_n', 'conc_d', 'conc_n'], pRock = names.map(n => tx(n + '.jpg', { srgb: n.endsWith('_d'), aniso: Math.min(an, 4) }));
-  const pLeaf = [tx('veg_c.webp', { srgb: true, wrap: THREE.ClampToEdgeWrapping, aniso: 2 }), tx('veg_n.webp', { wrap: THREE.ClampToEdgeWrapping, aniso: 2 }), tx('crowd_n.webp', { wrap: THREE.ClampToEdgeWrapping, aniso: 2 }), tx('crowd_m.webp', { wrap: THREE.ClampToEdgeWrapping, aniso: 2 })], pLight = J(json(A + 'light.json')), pShips = J(loadShips(json(A + 'ships.json'), json(A + 'ships.mesh.json').then(unpack))), pShore = J(loadTex(A + 'shore.png', { wrap: THREE.ClampToEdgeWrapping, mips: false }));
+  const pLeaf = [tx('veg_c.webp', { srgb: true, wrap: THREE.ClampToEdgeWrapping, aniso: 2 }), tx('veg_n.webp', { wrap: THREE.ClampToEdgeWrapping, aniso: 2 }), tx('crowd_n.webp', { wrap: THREE.ClampToEdgeWrapping, aniso: 2 }), tx('crowd_m.webp', { wrap: THREE.ClampToEdgeWrapping, aniso: 2 })], pLight = J(json(A + 'light.json')), pShips = J(loadShips(json(A + 'ships.json'), json(A + 'ships.mesh.json').then(unpack))), pShore = J(loadTex(A + 'shore.png', { wrap: THREE.ClampToEdgeWrapping, mips: false })), pBed = J(loadImage(A + 'bed.png'));
   const sky = await pSky; U.uSunDir.value.fromArray(sky.sunDir); { const d = U.uSunDir.value, k = 1 / 1.333; U.uSunW.value.set(d.x * k, Math.sqrt(1 - k * k * (1 - d.y * d.y)), d.z * k); } U.uSunE.value.fromArray(sky.sunE).multiply(new THREE.Vector3(1.03, .93, 1.0)); U.uSH.value = sky.sh.map(v => new THREE.Vector3(...v)); U.uEnc.value.set(sky.A, sky.M);
   U.uEnv.value = decodeToHalf(await pEnv, sky.A, sky.M); const ht = new THREE.Texture(await pHor); ht.wrapS = THREE.RepeatWrapping; ht.minFilter = ht.magFilter = THREE.LinearFilter; ht.generateMipmaps = false; ht.needsUpdate = true; U.uHorizon.value = ht;
   const skyT = await pSkyT; skyT.wrapS = THREE.RepeatWrapping; U.uSkyTex.value = skyT;
@@ -37,9 +38,10 @@ export async function loadWorld(canvas, quality, progress = () => { }) {
   pipe.sky = makeSky(); pipe.scene.add(pipe.sky); pipe.ocean = new Ocean(gl); pipe.scene.add(pipe.ocean.mesh);
   const tex = Object.fromEntries((await Promise.all(pRock)).map((t, i) => [names[i], t])); [tex.veg_c, tex.veg_n, tex.crowd_n, tex.crowd_m] = await Promise.all(pLeaf);
   const buf = await pBuf, meta = await pMeta, ter = await buildTerrain(meta, buf, tex, pipe.q.lite); pipe.scene.add(ter.near, ter.far); pipe.cull = ter.far.cull; pipe.terrainMats = ter.mats; const cast = (o, st, re) => o.traverse(m => { if (m.isMesh) { if (st) m.layers.enable(LAYER.STATIC); if (re) m.layers.enable(LAYER.REFLECT); pipe.addCaster(m); } }); cast(ter.near, true, true); cast(ter.far, true, true);
-  const fol = await buildFoliage(meta, buf, await pVeg, tex, pipe.q.foliage); pipe.scene.add(fol); pipe.foliageDens = fol.material.uniforms.uDens; fol.layers.enable(LAYER.STATIC); if (pipe.q.refl > .4) fol.layers.enable(LAYER.REFLECT); pipe.addCaster(fol, fol.userData.depth);
-  const st = await buildStructures({ track, light, inside }, tex); pipe.scene.add(st.group); st.group.children.forEach(m => { if (m.name.startsWith('struct')) { m.layers.enable(LAYER.STATIC); m.layers.enable(LAYER.REFLECT); pipe.addCaster(m); } });
-  pipe.scene.add(buildBeacons(track)); const sea = buildUndersea(track, meta, tex, ter.far, pipe.q); sea.visible = false; pipe.scene.add(sea); const [sa, sb] = track.sea, surf = [ter.near, ter.far, fol, st.group];
+  const bed = readBed(await pBed, (await pShore).image, meta.shore), shoals = buildShoals(track, bed, tex, pipe.q); pipe.scene.add(shoals.group); for (const c of shoals.casters) pipe.addCaster(...c); pipe.cull = cam => { ter.far.cull(cam); shoals.cull(cam); };
+  const fol = await buildFoliage(meta, buf, await pVeg, tex, pipe.q.foliage, shoals.scrub); pipe.scene.add(fol); pipe.foliageDens = fol.material.uniforms.uDens; fol.layers.enable(LAYER.STATIC); if (pipe.q.refl > .4) fol.layers.enable(LAYER.REFLECT); pipe.addCaster(fol, fol.userData.depth);
+  const st = await buildStructures({ track, light, inside, bed, palms: shoals.palms }, tex); pipe.scene.add(st.group); st.group.children.forEach(m => { if (m.name.startsWith('struct')) { m.layers.enable(LAYER.STATIC); m.layers.enable(LAYER.REFLECT); pipe.addCaster(m); } });
+  pipe.scene.add(buildBeacons(track)); const sea = buildUndersea(track, meta, tex, ter.far, pipe.q); sea.visible = false; pipe.scene.add(sea); const [sa, sb] = track.sea, surf = [ter.near, ter.far, fol, st.group, shoals.group];
   /** called with the camera and its place on the road just before drawing: is it near the glass, and which half of the world can it see? */
   pipe.world = (cam, s) => { const y = cam.position.y, on = s > track.tube[0] - 260 && s < track.tube[3] + 60, deep = y < -40 && s > sa + 60 && s < sb - 60; U.uDive.value = on ? 1 : 0; sea.visible = on; for (const o of surf) o.visible = !deep; };
   Object.assign(pipe.ocean.uni.tShore, { value: stampFoam(await pShore, st.foam, meta.shore) }); pipe.ocean.uni.uShoreR.value.set(meta.shore[0], meta.shore[1], 1 / meta.shore[2], 1); pipe.bounds = [-1450, 1450, -1400, 2560, 0, 235];
