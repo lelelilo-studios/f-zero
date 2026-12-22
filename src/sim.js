@@ -201,6 +201,8 @@ export class Pilot {
       { const cl = c.speed - o.speed; if (d > 3 && cl > 1 && room > 1 && d < 6.4 + cl * .42) jam = Math.max(jam, Math.min(1, cl / 12)); }        // about to climb its exhaust: lift
       if (room > 0 && d > -7 && d < 7.5 + Math.max(0, c.speed - o.speed) * .45) shy -= side * room * (d < -5 ? .5 : 1);      // elbow room: a reflex, straight to the wheel
       if (d > 2 && d < 12 + v * .22 && Math.abs(du) < 4.4) { const close = c.speed - o.speed + 6; if (close > 0) want += (du > 0 ? -1 : 1) * (4.9 - Math.abs(du)) * 1.2; } else if (Math.abs(d) < 9 && Math.abs(du) < 4.6) want += (du > 0 ? -1 : 1) * 3.4; }
+    // the hot-headed ones go looking for the player: they close to striking distance and sit there until the moment comes
+    { const o = race.player; if (o && o !== c && !o.dead && this.hot > [.62, .38, .2][race.level] && this.strikeWait < 1.2 && race.time > 9) { const d = t.delta(o.s, c.s), du = t.across(o.u, c.u, c.s); if (Math.abs(d) < 9 && Math.abs(du) > 5.2 && Math.abs(du) < 17) want += Math.sign(du) * Math.min(8, Math.abs(du) - 4.6); } }
     if (c.awayT > 0) shy += c.away * 1.5; if (c.liftT > 0) jam = Math.max(jam, .7);          // touched someone: give them room before racing them again
     this.off += (clamp(want, -9, 9) - this.off) * (1 - Math.exp(-dt * 3));
     const la = 12 + v * lerp(.40, .33, this.skill), sa = c.s + la, f = t.surface(sa, 0, this.f || (this.f = t.newFrame())), lim = f.hw - 3.2;
@@ -232,7 +234,7 @@ export class Pilot {
 
 /** pick on whoever is alongside: a short tell (the wing lamps flash), then the ram. How often, and how hard, goes with the level */
 Pilot.prototype.fight = function (dt, race, v) {
-  const c = this.c, t = c.track; this.strikeWait -= dt; if (this.mark) { const m = this.mark, d = t.delta(m.s, c.s), du = t.across(m.u, c.u, c.s); this.tell -= dt; if (m.dead || Math.abs(d) > 7.5 || Math.abs(du) > 9) { this.mark = null; c.warnT = 0; this.strikeWait = 2; return; } if (this.tell <= 0) { c.in.shunt = Math.sign(du) || 1; this.mark = null; this.strikeWait = lerp([22, 13, 7.5][race.level], [13, 7.5, 4][race.level], this.hot) * (.7 + .6 * this.r()); } return; }
+  const c = this.c, t = c.track; this.strikeWait -= dt; if (this.mark) { const m = this.mark, d = t.delta(m.s, c.s), du = t.across(m.u, c.u, c.s); this.tell -= dt; if (m.dead || Math.abs(d) > 7.5 || Math.abs(du) > 9) { this.mark = null; c.warnT = 0; this.strikeWait = 2; return; } if (this.tell <= 0) { c.in.shunt = Math.sign(du) || 1; this.mark = null; this.strikeWait = lerp([18, 10, 6][race.level], [10, 5.5, 3][race.level], this.hot) * (.7 + .6 * this.r()); } return; }
   if (this.strikeWait > 0 || race.time < 9 || c.finished || !c.grounded || v < 90 || Math.abs(t.curv(c.s + 60)) > .0045 || t.delta(t.gap[0], c.s) < 420 && t.delta(t.gap[0], c.s) > -200) return;
   for (const o of race.craft) if (o !== c && !o.dead && o.invuln <= 0) { const d = Math.abs(t.delta(o.s, c.s)), du = Math.abs(t.across(o.u, c.u, c.s)); if (d < 4.5 && du > 2.2 && du < 7.5 && (o.isPlayer || this.r() < .25)) { this.mark = o; this.tell = .42; c.warnT = .5; c.warnS = Math.sign(t.across(o.u, c.u, c.s)) || 1; if (o.isPlayer) c.emit('tell', Math.sign(t.across(c.u, o.u, c.s))); return; } }
   this.strikeWait = .15;
