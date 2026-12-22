@@ -1,6 +1,6 @@
 # Overtide
 
-An anti-gravity racer that runs in the browser. One circuit, Saltglass Strait: 7.3 km of suspended road through a karst archipelago at golden hour. Twelve craft, three laps, about two minutes.
+An anti-gravity racer that runs in the browser. One circuit, Saltglass Strait: 11.3 km of suspended road through a karst archipelago at golden hour. Twelve craft, three laps, a little over two minutes.
 
 ```
 npm start        # serves the folder on http://localhost:8080
