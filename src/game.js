@@ -91,7 +91,7 @@ export class Game {
     if (T > list[this.shot % list.length][0]) { this.shot++; this.shotT = 0; this.pipe.first = true; return this.shots(0, cam); } list[this.shot % list.length][1]();
   }
   introCam(cam, t) {
-    const tr = this.track, sh = [[2.6, u => { const f = tr.surface(640 - u * 70, 14); cam.position.set(f.p[0] - 10, f.p[1] + 26 - u * 7, f.p[2] + 34); cam.up.set(0, 1, 0); const q = tr.surface(330, 0).p; cam.lookAt(q[0], q[1] + 6, q[2]); cam.fov = 44; }], [2.6, u => { const f = tr.surface(tr.start - 6 - u * 46, 11 - u * 2); cam.position.set(f.p[0] + 5, f.p[1] + 1.5 + u * .7, f.p[2]); cam.up.set(0, 1, 0); const q = tr.surface(tr.start - 52 - u * 46, 0).p; cam.lookAt(q[0], q[1] + 1.4, q[2]); cam.fov = 40; }]];
+    const tr = this.track, sh = [[3.0, u => { const f = tr.surface(tr.start - 128 + u * 34, -5); cam.position.set(f.p[0], f.p[1] + 21 - u * 6, f.p[2]); cam.up.set(0, 1, 0); const q = tr.surface(tr.start + 90, 2).p; cam.lookAt(q[0], q[1] + 9, q[2]); cam.fov = 46; }], [2.6, u => { const f = tr.surface(tr.start - 6 - u * 46, 11 - u * 2); cam.position.set(f.p[0] + 5, f.p[1] + 1.5 + u * .7, f.p[2]); cam.up.set(0, 1, 0); const q = tr.surface(tr.start - 52 - u * 46, 0).p; cam.lookAt(q[0], q[1] + 1.4, q[2]); cam.fov = 40; }]];
     let a = 0; for (let i = 0; i < sh.length; i++) { if (t < a + sh[i][0]) { if (this.ishot !== i) { this.ishot = i; this.pipe.first = true; } sh[i][1]((t - a) / sh[i][0]); return true; } a += sh[i][0]; } return false;
   }
   frame(dt) {

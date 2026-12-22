@@ -6,10 +6,12 @@ import { makeLiveries, digitAtlas, PALETTES, RIVAL_PALETTES, LV, LS, LZ, LX } fr
 import { SHIPS } from '../ships.js';
 export const ORIGIN_Y = -.56;                                          // hull floor relative to the simulated hover point
 const f1 = x => (+x).toFixed(4);
-const HOOK = `uniform vec3 uDP,uDN,uDT,uDR,uDCol;uniform vec4 uDW; // deck point, normal, tangent, right, colour; half width, lateral, sky, rail on
+const HOOK = `uniform vec3 uDP,uDN,uDT,uDR,uDCol;uniform vec4 uDW;uniform vec2 uRing; // deck point, normal, tangent, right, colour; half width, lateral, sky, rail on
 vec3 craftRefl(vec3 R,vec3 P,float r,vec3 c){vec3 q=P-uDP;float up=dot(R,uDN),h=max(dot(q,uDN),.02),lat=dot(R,uDR),u0=dot(q,uDR)+uDW.y,w=r*.75+.015;
   if(uDW.w>.5){float t=h/max(-up,.012);vec3 H=q+R*t;float hu=dot(H,uDR),ht=dot(H,uDT);float on=smoothstep(w,-w,up)*smoothstep(uDW.x+2.,uDW.x-.5,abs(hu+uDW.y));vec3 dc=uDCol*(1.-.85*exp(-hu*hu/3.4-ht*ht/12.));dc=mix(dc,horizonColor(R)*.8,1.-exp(-t*.004));c=mix(c,dc,on);
   float sd=lat<0.?-1.:1.;t=(sd*uDW.x-u0)/(abs(lat)<1e-3?sd*1e-3:lat);if(t>0.&&t<120.){float y=h+t*up,e=r*r*t*.5+.03;float wl=smoothstep(1.15+e,1.15-e,y)*smoothstep(-.05-e,.05+e,y);c=mix(c,vec3(.16,.17,.18)*uDW.z+uDCol*.5,wl);vec3 L=sd<0.?vec3(.10,.72,1.):vec3(1.,.42,.08);float g=exp(-sq((y-.80)/(e+.05)))*.05/(e+.05);c+=L*g*8.*exp(-t*.02);}}
+  // under rock the sky is gone: what the paint mirrors is a dim vault and the hoop lights sweeping past
+  if(uRing.x>.002){float cl=max(dot(R,uDN),0.),t=(12.6-h)/max(cl,.10),x=uRing.y+dot(q,uDT)+t*dot(R,uDT),d=abs(fract(x/24.+.5)-.5)*24.,w=.20+t*(r*r*1.1+.012);float ring=exp(-d*d/(w*w))*.20/w;c+=uRing.x*(vec3(.115,.092,.070)*(.35+.65*smoothstep(-.4,.7,dot(R,uDN)))+vec3(1.,.82,.60)*15.*ring*smoothstep(.02,.22,cl));}
   return c;}
 #define REFLECT_HOOK(R,P,r,c) craftRefl(R,P,r,c)
 `;
@@ -18,7 +20,7 @@ function craftMaterial(spec, hinge, liv, digits, pal, num) {
   return litMaterial({
     defines: { USE_C: 1 }, side: THREE.DoubleSide,
     uniforms: { tLiv: { value: liv }, tDig: { value: digits }, uBase: { value: pal.base }, uA: { value: pal.a }, uB: { value: pal.b }, uNumC: { value: pal.num }, uPM: { value: pal.metal }, uDigit: { value: new THREE.Vector2(num >= 10 ? Math.floor(num / 10) : -1, num % 10) }, uFlap: { value: new THREE.Vector2() }, uThr: { value: 0 }, uHeat: { value: 0 }, uFlame: { value: new THREE.Color(...(pal.flame || [.30, .52, 1.])) }, uDmg: { value: 0 }, uRot: { value: new THREE.Matrix3() }, uSkyV: { value: 1 }, uWarm: { value: 0 }, uFlash: { value: 0 }, uCenter: { value: C }, uNear: { value: 0 }, uEye: { value: new THREE.Vector3() },
-      uDP: { value: new THREE.Vector3() }, uDN: { value: new THREE.Vector3(0, 1, 0) }, uDT: { value: new THREE.Vector3(0, 0, 1) }, uDR: { value: new THREE.Vector3(1, 0, 0) }, uDCol: { value: new THREE.Vector3(.1, .1, .1) }, uDW: { value: new THREE.Vector4(16, 0, 1, 1) } },
+      uDP: { value: new THREE.Vector3() }, uDN: { value: new THREE.Vector3(0, 1, 0) }, uDT: { value: new THREE.Vector3(0, 0, 1) }, uDR: { value: new THREE.Vector3(1, 0, 0) }, uDCol: { value: new THREE.Vector3(.1, .1, .1) }, uDW: { value: new THREE.Vector4(16, 0, 1, 1) }, uRing: { value: new THREE.Vector2() } },
     vdecl: 'uniform vec2 uFlap;out vec3 vP,vPN;flat out int vMat;',
     vmain: `int part=int(color.g*255.+.5);vMat=int(color.r*255.+.5);vP=pos;vPN=nor;
       if(part>0){float a=-(part==1?uFlap.x:uFlap.y)*.95;vec2 q=pos.yz-vec2(${f1(hinge[0])},${f1(hinge[1])});float cs=cos(a),sn=sin(a);pos.yz=vec2(q.x*cs-q.y*sn,q.x*sn+q.y*cs)+vec2(${f1(hinge[0])},${f1(hinge[1])});nor.yz=vec2(nor.y*cs-nor.z*sn,nor.y*sn+nor.z*cs);w=M*vec4(pos,1);vN=normalize(mat3(M)*nor);}`,
@@ -28,7 +30,7 @@ function craftMaterial(spec, hinge, liv, digits, pal, num) {
         return textureGrad(tDig,vec2((d+clamp(c.x,.02,.98))/10.,c.y),dFdx(q)*vec2(.2,1.),dFdy(q)*vec2(.2,1.)).r;}
       vec3 heat(float t){return mix(mix(mix(vec3(.50,.48,.45),vec3(.52,.38,.20),smoothstep(.0,.35,t)),vec3(.34,.20,.34),smoothstep(.35,.62,t)),vec3(.16,.24,.38),smoothstep(.62,1.,t));}`,
     hook: HOOK,
-    surf: `vec3 p=vP,n=normalize(vPN);float ao=vC.b,cv=vC.a,d=length(uCam-vW);if(uNear>.5&&d<9.){float ig=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));if(ig>smoothstep(3.4,8.6,d)*1.02)discard;}s.ao=ao;s.sky=uSkyV;s.mask=1.;float grime=fbm(p.xz*2.3+p.y*3.),fine=vnoise(p.xz*31.+p.y*17.);s.extra=vec3(1.,.80,.56)*uWarm;
+    surf: `vec3 p=vP,n=normalize(vPN);float ao=vC.b,cv=vC.a,d=length(uCam-vW);if(uNear>.5&&d<9.){float ig=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));if(ig>smoothstep(3.4,8.6,d)*1.02)discard;}s.ao=ao;s.sky=uSkyV;s.mask=1.;float grime=fbm(p.xz*2.3+p.y*3.),fine=vnoise(p.xz*31.+p.y*17.);if(uRing.x>.002){float rx=abs(fract((uRing.y+dot(vW-uDP,uDT))/24.+.5)-.5)*24.;s.extra=vec3(1.,.80,.56)*uRing.x*.62*(.10+.90*sq(sat(dot(s.N,uDN)*.5+.5)))*(.22+1.2/(1.+rx*rx*.07))*ao;}else s.extra=vec3(0);
     vec3 fl=uFlame*uThr;s.extra+=fl*2.2*smoothstep(2.3,3.9,p.z)*step(vPN.z,.999)*sat(n.z*.6+.35);
     if(vMat==0){ // paint
       vec3 an=abs(n);bool top=an.y>an.x*.72;float sd=n.x<0.?1.:0.;vec2 uv=top?vec2((p.x+${f1(LX)}),p.z+${f1(LZ)}):vec2(${f1(LX * 2)}+sd*1.8+clamp(p.y,.01,1.79),p.z+${f1(LZ)});uv*=${f1(LS / LV)};
@@ -89,7 +91,7 @@ export class CraftVisual {
     u.uEye.value.copy(cam.position).applyMatrix4(M.clone().invert());
   }
   /** where the deck is, so the bodywork can reflect it */
-  deck(f, u, sky, warm, lit, on) { const m = this.mat.uniforms; m.uDP.value.set(...f.p); m.uDN.value.set(...f.u); m.uDT.value.set(...f.t); m.uDR.value.set(...f.r); m.uDW.value.set(f.hw, u, sky, on ? 1 : 0); m.uSkyV.value = sky; m.uWarm.value = warm; m.uDCol.value.set(.075 * sky + .06 * lit, .078 * sky + .05 * lit, .088 * sky + .032 * lit).addScalar(.004).add(v3().set(1, .8, .56).multiplyScalar(warm * .035)); }
+  deck(f, u, sky, warm, lit, on, ring = 0) { const m = this.mat.uniforms; m.uRing.value.set(warm * 2, ring); m.uDP.value.set(...f.p); m.uDN.value.set(...f.u); m.uDT.value.set(...f.t); m.uDR.value.set(...f.r); m.uDW.value.set(f.hw, u, sky, on ? 1 : 0); m.uSkyV.value = sky; m.uWarm.value = warm; m.uDCol.value.set(.075 * sky + .06 * lit, .078 * sky + .05 * lit, .088 * sky + .032 * lit).addScalar(.004).add(v3().set(1, .8, .56).multiplyScalar(warm * .035)); }
 }
 export const paletteFor = (spec, player, i) => player ? { pal: PALETTES[spec.id], num: spec.number } : (() => { const p = RIVAL_PALETTES[i % RIVAL_PALETTES.length]; return { pal: p, num: p.n }; })();
 /** time-trial ghost: a pale shell of the craft that set the best lap, drawn additively so it never hides the road */

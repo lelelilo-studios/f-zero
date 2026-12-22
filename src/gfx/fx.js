@@ -19,7 +19,7 @@ export class FX {
     // ---- light trails and wing-tip vapour
     this.R = 44; this.nr = 56; { const V = this.R * this.nr * 2, g = new THREE.BufferGeometry(), idx = []; this.ra = {}; for (const [k, s] of [['position', 3], ['aD', 3], ['aS', 4], ['aC', 3]]) { const a = new THREE.BufferAttribute(new Float32Array(V * s), s); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); this.ra[k] = a; }
       for (let r = 0; r < this.nr; r++) for (let i = 0; i < this.R - 1; i++) { const b = (r * this.R + i) * 2; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); } g.setIndex(idx);
-      add(scene, g, material({ ...KEEP, side: THREE.DoubleSide, vs: `in vec3 aD,aC;in vec4 aS;out vec4 vS;out vec3 vC,vW;void main(){vec3 V=normalize(uCam-position),x=normalize(cross(aD,V)+1e-5);float pxw=length(uCam-position)*.0011;vec3 P=position+x*aS.x*max(aS.y,pxw);vS=aS;vS.z*=smoothstep(3.,11.,length(uCam-position));vC=aC;vW=P;gl_Position=projectionMatrix*viewMatrix*vec4(P,1);}`,
+      add(scene, g, material({ ...KEEP, side: THREE.DoubleSide, vs: `in vec3 aD,aC;in vec4 aS;out vec4 vS;out vec3 vC,vW;void main(){vec3 V=normalize(uCam-position),x=normalize(cross(aD,V)+1e-5);float pxw=length(uCam-position)*.0011;vec3 P=position+x*aS.x*max(aS.y,pxw);vS=aS;vS.z*=smoothstep(4.,18.,length(uCam-position));vC=aC;vW=P;gl_Position=projectionMatrix*viewMatrix*vec4(P,1);}`,
         fs: `in vec4 vS;in vec3 vC,vW;void main(){float e=max(0.,1.-vS.x*vS.x);float a=vS.z*e;if(a<.002)discard;vec3 lit=irradiance(vec3(0,1,0))*.62+dot(uSunE,vec3(.33))*vec3(.23,.215,.20);vec3 c=vS.w>.5?lit*a:vC*a*e;oCol=vec4(applyFog(c/max(a,1e-3),vW)*a*(vS.w>.5?1.:1.),vS.w>.5?a:0.);if(vS.w<.5)oCol.rgb=c;}` }), 38, 'ribbons');
       this.rib = Array.from({ length: this.nr }, () => ({ h: [], on: false })); }
     // ---- sparks, puffs
@@ -46,7 +46,7 @@ export class FX {
       f.spec.noz.forEach((n, j) => { v.set(n[0], n[1], n[2] - .10).applyMatrix4(M); w.set(0, 0, 1).transformDirection(M); iP.array.set([v.x, v.y, v.z], k * 3); iD.array.set([w.x, w.y, w.z], k * 3); iS.array.set([n[3], Math.min(1, f.thr), nb, i * 3.1 + j], k * 4); iC.array.set([col.r, col.g, col.b], k * 3); k++; });
       // ribbons: two exhaust trails, two vapour lines
       const pods = f.spec.noz.slice(-2), tp = f.spec.tips, load = Math.min(1, Math.abs(c.slip) * 3.2 + Math.max(c.abL, c.abR) * .35) * Math.max(0, Math.min(1, (c.speed - 95) / 70)) + (c.airTime > .15 ? .35 : 0); const hot = nb * .9 + (c.draft > .4 ? .12 : 0);
-      if (i * 4 + 3 < this.nr) { for (let q = 0; q < 2; q++) { v.set(pods[q][0], pods[q][1], pods[q][2] + .4).applyMatrix4(M); this.push(i * 4 + q, v, hot, pods[q][3] * .72, [col.r * 7, col.g * 7, col.b * 7], 0); v.set(tp[0] * (q ? -1 : 1), tp[1], tp[2] - .1).applyMatrix4(M); this.push(i * 4 + 2 + q, v, Math.max(0, load - .3) * .26, .02 + .03 * load, [1, 1, 1], 1); } }
+      if (i * 4 + 3 < this.nr) { for (let q = 0; q < 2; q++) { this.rib[i * 4 + q].own = c.isPlayer; v.set(pods[q][0], pods[q][1], pods[q][2] + .4).applyMatrix4(M); this.push(i * 4 + q, v, hot, pods[q][3] * .72, [col.r * 7, col.g * 7, col.b * 7], 0); v.set(tp[0] * (q ? -1 : 1), tp[1], tp[2] - .1).applyMatrix4(M); this.push(i * 4 + 2 + q, v, Math.max(0, load - .4) * .17, .02 + .03 * load, [1, 1, 1], 1); } }
     });
     this.plG.instanceCount = k; for (const a of [iP, iD, iS, iC]) a.needsUpdate = true; this.build(dt); for (const P of [this.sp, this.pf]) if (P.dirty) { for (const a of Object.values(P.a)) a.needsUpdate = true; P.dirty = false; }
   }
@@ -54,7 +54,7 @@ export class FX {
   push(r, p, I, w, col, kind) { const R = this.rib[r], h = R.h; if (h.length && p.distanceToSquared(h[0]) > 2500) h.length = 0; R.w = w; R.kind = kind; const q = p.clone(); q.i = I; q.t = this.t; q.w = w; q.c = col; h.unshift(q); if (h.length > this.R) h.pop(); }
   build() {
     const { position: P, aD, aS, aC } = this.ra, N = this.R; this.rib.forEach((r, ri) => { const h = r.h; for (let i = 0; i < N; i++) { const b = (ri * N + i) * 2, q = h[Math.min(i, h.length - 1)]; if (!q || h.length < 3) { for (const o of [0, 1]) { aS.array.set([0, 0, 0, 0], (b + o) * 4); P.array.set([0, -99, 0], (b + o) * 3); } continue; }
-      const a = h[Math.max(0, Math.min(i, h.length - 1) - 1)], z = h[Math.min(h.length - 1, i + 1)], dx = a.x - z.x, dy = a.y - z.y, dz = a.z - z.z, l = Math.hypot(dx, dy, dz) || 1, age = this.t - q.t, life = r.kind ? .30 : .17, f = Math.max(0, 1 - age / life), I = i >= h.length ? 0 : q.i * (r.kind ? f * f : f * f * f) * Math.min(1, i / (r.kind ? 3 : 1)) * Math.min(1, (h.length - 1 - i) / 5), W = q.w * (r.kind ? 1 + age * 16 : .12 + .88 * f * f);
+      const a = h[Math.max(0, Math.min(i, h.length - 1) - 1)], z = h[Math.min(h.length - 1, i + 1)], dx = a.x - z.x, dy = a.y - z.y, dz = a.z - z.z, l = Math.hypot(dx, dy, dz) || 1, age = this.t - q.t, life = r.kind ? .22 : r.own ? .17 : .10, f = Math.max(0, 1 - age / life), I = i >= h.length ? 0 : q.i * (r.kind ? f * f : f * f * f) * Math.min(1, i / (r.kind ? 3 : 1)) * Math.min(1, (h.length - 1 - i) / 5), W = q.w * (r.kind ? 1 + age * 16 : .12 + .88 * f * f);
       for (const o of [0, 1]) { P.array.set([q.x, q.y, q.z], (b + o) * 3); aD.array.set([dx / l, dy / l, dz / l], (b + o) * 3); aS.array.set([o ? 1 : -1, W, I, r.kind], (b + o) * 4); aC.array.set(q.c, (b + o) * 3); } } });
     for (const a of [P, aD, aS, aC]) a.needsUpdate = true;
   }
