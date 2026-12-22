@@ -180,10 +180,10 @@ export class Pilot {
     let want = 0, shy = 0, jam = 0; for (const o of race.craft) if (o !== c && !o.dead) { const d = t.delta(o.s, c.s), du = o.u - c.u, side = du > 0 || (du === 0 && o.id > c.id) ? 1 : -1, room = (c.spec.half + o.spec.half) * SCALE + 1.3 - Math.abs(du);
       { const cl = c.speed - o.speed; if (d > 3 && cl > 1 && room > 1 && d < 6.4 + cl * .42) jam = Math.max(jam, Math.min(1, cl / 12)); }        // about to climb its exhaust: lift
       if (room > 0 && d > -7 && d < 7.5 + Math.max(0, c.speed - o.speed) * .45) shy -= side * room * (d < -5 ? .5 : 1);      // elbow room: a reflex, straight to the wheel
-      if (d > 2 && d < 12 + v * .22 && Math.abs(du) < 4.4) { const close = c.speed - o.speed + 6; if (close > 0) want += (du > 0 ? -1 : 1) * (4.9 - Math.abs(du)) * 1.2; } else if (Math.abs(d) < 6.5 && Math.abs(du) < 4.6) want += (du > 0 ? -1 : 1) * 1.9; }
+      if (d > 2 && d < 12 + v * .22 && Math.abs(du) < 4.4) { const close = c.speed - o.speed + 6; if (close > 0) want += (du > 0 ? -1 : 1) * (4.9 - Math.abs(du)) * 1.2; } else if (Math.abs(d) < 9 && Math.abs(du) < 4.6) want += (du > 0 ? -1 : 1) * 3.4; }
     this.off += (clamp(want, -9, 9) - this.off) * (1 - Math.exp(-dt * 3));
     const la = 12 + v * lerp(.40, .33, this.skill), sa = c.s + la, f = t.surface(sa, 0, this.f || (this.f = t.newFrame())), lim = f.hw - 3.2;
-    let u = L.at(sa) * lerp(.72, 1, this.skill) + this.bias * (1 - this.skill * .6) + this.wander * (1.4 - this.skill) + this.off;
+    let u = L.at(sa) * lerp(.72, 1, this.skill) + this.bias * (1 - this.skill * .35) + this.wander * (1.4 - this.skill) + this.off;
     if (race.grid && race.time < 5) u = lerp(c.u, u, clamp(race.time / 5, 0, 1));
     // detour over pads and the charge strip when it pays
     for (const [s, pu] of t.pads) { const d = t.delta(s, c.s); if (d > 0 && d < 150 && Math.abs(pu - u) < 9 + this.skill * 5) u = lerp(u, pu, .85); }
@@ -213,7 +213,8 @@ export class Race {
     const r = rng(seed); this.craft = []; this.pilots = []; this.grid = true; const n = solo ? 1 : field;
     const slot = solo ? 0 : n - 1 - (level === 0 ? 3 : 0), skillLo = [.05, .20, .55][level], skillHi = [.60, .88, 1][level], tune = [.868, .950, 1.0][level];
     let k = 0; for (let g = 0; g < n; g++) {
-      const pl = g === slot, spec = SHIPS[pl ? ship : (g * 3 + 1 + (seed % 4)) % 4], c = new Craft(track, spec, g), s = track.wrap(track.start - 16 - g * 11), u = (g % 2 ? 7.2 : -7.2);
+      const pl = g === slot, spec = SHIPS[pl ? ship : (g * 3 + 1 + (seed % 4)) % 4], c = new Craft(track, spec, g), s = track.wrap(track.start - 16 - g * 11), u = [-7.5, 2.5, -2.5, 7.5][g % 4];      // four files, so a good launch has clear road ahead of it
+     
       c.reset(s, u); c.prog = track.delta(s, track.start); c.gridSlot = g; this.craft.push(c);
       if (pl) { c.isPlayer = true; c.name = 'You'; this.player = c; }
       else { c.name = RIVALS[k++ % RIVALS.length]; const sk = lerp(skillHi, skillLo, (g / Math.max(1, n - 1)) * .85 + r() * .15), p = new Pilot(c, this.line, sk, seed * 131 + g * 17); p.base = tune * lerp([.930, .926, .950][level], 1.008, sk); this.pilots.push(p); }

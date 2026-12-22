@@ -88,11 +88,11 @@ function deckMaterial(track) {
     float cent=bar(u,0.,.07)*step(fract(S/16.),.42)*(1.-cor);paint=max(paint,cent*.9);
     // start line and grid
     float gs=mod(uStart-S+uLen,uLen);float sl=S-uStart;if(abs(sl)<1.8&&abs(u)<hw-1.2){vec2 c=floor(vec2(sl+1.8,u+40.)/1.2);paint=1.;pc=mod(c.x+c.y,2.)<.5?vec3(.82):vec3(.02);}
-    float gx=gs-10.;float gi=floor(gx/11.);float gy=gi-2.*floor(gi*.5)<.5?-7.2:7.2;if(gi>=0.&&gi<12.){vec2 b=vec2(gx-gi*11.,u-gy);float box=bar(b.x,2.9,.09)*step(abs(b.y),2.1)+bar(abs(b.y),2.05,.09)*step(2.9,b.x)*step(b.x,5.2);paint=max(paint,sat(box));}
+    float gx=gs-10.;float gi=floor(gx/11.);float gq=mod(gi,4.),gy=gq<.5?-7.5:gq<1.5?2.5:gq<2.5?-2.5:7.5;if(gi>=0.&&gi<12.){vec2 b=vec2(gx-gi*11.,u-gy);float box=bar(b.x,2.9,.09)*step(abs(b.y),2.1)+bar(abs(b.y),2.05,.09)*step(2.9,b.x)*step(b.x,5.2);paint=max(paint,sat(box));}
     float wear=smoothstep(.20,.52,gr*.9+mac2*.55-.22*rl);paint*=mix(.45,1.,wear)*(.80+.2*mac);alb=mix(alb,pc*(.82+.18*gr*2.),paint);rough=mix(rough,.42,paint);
     // induction rails: recessed brushed strips either side of centre
     float rail=smoothstep(.21+px*.5,.21-px*.5,lane),lip=smoothstep(.29+px,.24,lane)*(1.-rail);if(rail+lip>0.){float br=vnoise(vec2(u*160.,S*1.2));vec3 mc=vec3(.52,.51,.49)*(.75+.35*br*exp(-d*.03));float jn=bar(rep(S,8.),0.,.03);alb=mix(alb*(1.-.75*lip),mc*(1.-.8*jn),rail);s.metal=rail*mix(.25,.95,smoothstep(.05,.6,s.sky));rough=mix(rough,.30+.12*mac2,rail);/* under rock there is nothing bright to mirror, so the brushed face has to carry its own tone */wet*=1.-rail*.6;}
-    alb*=1.-.75*seam;float comb=step(abs(rep(S,96.)),.26);if(comb>0.){float tooth=step(.5,fract(u*3.2+step(0.,rep(S,96.))*.5));alb=mix(vec3(.13),vec3(.03),tooth*.7);s.metal=.35;rough=.5;}
+    alb*=1.-.75*seam;float comb=step(abs(rep(S,96.)),.26);if(comb>0.){float tooth=step(.5,fract(u*3.2+step(0.,rep(S,96.))*.5));alb=mix(vec3(.085),vec3(.03),tooth*.7);s.metal=.12;rough=.66;}
     // boost pads and charge strip
     vec3 em=vec3(0);vec2 PD[${track.pads.length}]=vec2[](${pads});for(int i=0;i<${track.pads.length};i++){vec2 b=vec2(S,u)-PD[i];if(abs(b.x)<5.4&&abs(b.y)<3.2){float ed=min(5.4-abs(b.x),3.2-abs(b.y));float ch=fract((b.x-abs(b.y)*.85)/2.7-uTime*2.2);float cv=smoothstep(.0,.08,ch)*smoothstep(.52,.40,ch)*step(.35,ed)*step(abs(b.y),2.75);
       alb=mix(vec3(.035),alb,.06);s.metal=.0;rough=.24;paint=0.;em+=vec3(1.,.045,.42)*(cv*2.6+bar(ed,.16,.06)*3.0+.03)+vec3(.55,.5,.6)*cv*smoothstep(.16,.30,ch)*smoothstep(.42,.32,ch)*.55;wet=0.;}}
