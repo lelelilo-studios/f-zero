@@ -109,7 +109,7 @@ ${decl}
 `,
     fs: /* glsl */`void surf(inout Surf s){${surf}}
 void main(){if(vW.y<uClipY)discard;vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N;Surf s=newSurf(N);surf(s);s.rough=specAA(s.N,s.rough);
-vec3 c=shade(s,vW);c=applyFog(c,vW);oCol=vec4(min(c,vec3(60.)),uRefl>.5?1.:s.mask);}`,
+vec3 c=shade(s,vW);c=applyFog(c,vW);if(!(dot(c,c)<1e9))c=vec3(0);oCol=vec4(min(c,vec3(60.)),uRefl>.5?1.:s.mask);}`,
   });
 }
 /** decode a log-encoded LDR image into a half-float texture so filtering happens in linear light */

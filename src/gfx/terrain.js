@@ -20,7 +20,7 @@ export function rockMaterial(tex, far = false) {
     if(d<140.){vec3 q3=P*.21;Nn=triN(tR2N,q3,w,Nn,.55*smoothstep(140.,30.,d));r1*=mix(vec3(1),tri(tR2,q3,w)*1.75,.55*smoothstep(140.,30.,d));}
     #endif
     float g=dot(r1,vec3(.33)),big=n3(P*vec3(.017,.011,.017),w),mid=n3(P*vec3(.09,.05,.09)+7.,w);
-    vec3 alb=mix(r1*vec3(.98,.97,.95),r2*vec3(.72,.71,.70),.42);alb*=.70+.55*big;
+    vec3 alb=mix(r1*vec3(.98,.97,.95),r2*vec3(.72,.71,.70),.42);alb*=.56+.46*big;
     // black algae streaks run down from every ledge; pale tufa beside them
     float cs=n3(P*vec3(.42,.012,.42),w)*.62+n3(P*vec3(1.15,.03,1.15)+3.,w)*.38;float st=smoothstep(.50,.72,cs+(big-.5)*.55)*(1.-.75*w.y);alb*=mix(vec3(1),vec3(.30,.31,.33),st*.80);
     float tufa=smoothstep(.62,.78,n3(P*vec3(.33,.014,.33)+19.,w)+(mid-.5)*.3)*(1.-w.y);alb=mix(alb,vec3(.56,.52,.45)*(.55+g*1.1),tufa*.42*(1.-st));
@@ -28,14 +28,22 @@ export function rockMaterial(tex, far = false) {
     // crevices hold dirt
     alb*=mix(.42,1.,smoothstep(.15,.75,ao));
     // living cover
-    vec3 gq=P*.045;vec3 gc=tri(tG,gq,w);float gv=dot(gc,vec3(.33));float v=smoothstep(.32,.60,veg+(gv-.28)*.9+(mid-.5)*.45);vec3 green=mix(vec3(.030,.046,.014),vec3(.085,.095,.030),n3(P*.11+4.,w))*(.45+2.6*gv);alb=mix(alb,green,v*.94);
+    vec3 gq=P*.045;vec3 gc=tri(tG,gq,w);float gv=dot(gc,vec3(.33));float fine=n3(P*vec3(.55),w),lump=n3(P*vec3(.21),w);
+    #ifdef FAR
+    float v=smoothstep(.16,.66,veg*1.35+(lump-.5)*.55+(mid-.5)*.5);
+    #else
+    float v=smoothstep(.24,.70,veg*1.12+(gv-.28)*.8+(mid-.5)*.45+(lump-.5)*.35);
+    #endif
+    vec3 green=mix(vec3(.040,.058,.021),vec3(.105,.112,.044),n3(P*.11+4.,w))*(.55+2.2*gv)*(.62+.42*smoothstep(.2,.8,lump)+.34*fine);alb=mix(alb,green,v*.94);
     #ifndef FAR
     Nn=normalize(mix(Nn,triN(tGN,gq,w,N,1.3),v*.8));
     #endif
+    { // crowns of the scrub canopy: gradient of the lump field bends the normal
+      const float e=.9;vec3 q=P*.21;float l0=lump;vec3 gN=vec3(n3((P+vec3(e,0,0))*.21,w)-l0,n3((P+vec3(0,e,0))*.21,w)-l0,n3((P+vec3(0,0,e))*.21,w)-l0)/e;Nn=normalize(Nn-(gN-N*dot(gN,N))*3.2*v*exp(-d*.0006));ao*=mix(1.,.50+.62*smoothstep(.15,.6,lump),v);}
     // tide line: dark, wet, barnacled
     float tide=smoothstep(5.4,3.0,P.y+(mid-.5)*2.6);alb*=mix(vec3(1),vec3(.20,.21,.18),tide);float oys=smoothstep(2.2,3.4,P.y)*smoothstep(5.6,4.2,P.y)*smoothstep(.45,.75,n3(P*1.4,w));alb=mix(alb,vec3(.36,.34,.29),oys*.4);
-    s.albedo=max(alb,vec3(.004));s.rough=mix(mix(.86,.93,v),.38,tide*.85);s.rough=mix(s.rough,.55,st*.35*(1.-v));s.ao=ao*mix(1.,.7,v);s.N=Nn;s.trans=0.;s.sky=mix(.55,1.,ao);
-    s.extra=vec3(.030,.034,.030)*uSunE*.12*sat(-N.y*.6+.4)*(1.-sat(P.y/60.));`,
+    s.albedo=max(alb,vec3(.004));s.rough=mix(mix(.86,.93,v),.38,tide*.85);s.rough=mix(s.rough,.55,st*.35*(1.-v));s.ao=mix(.34,1.,ao)*mix(1.,.85,v);s.N=Nn;s.trans=0.;s.sky=1.12;
+    s.extra=uSunE*(.022+.030*sat(-N.y*.6+.4)*(1.-sat(P.y/70.)))*mix(.5,1.,ao);/* light bounced off sea and neighbouring sunlit rock */`,
   });
 }
 export async function buildTerrain(meta, buf, tex) {

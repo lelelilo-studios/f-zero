@@ -23,6 +23,7 @@ export class Pipeline {
     this.initShadows(); this.initPost();
   }
   addCaster(m, mat) { m.userData.depthMat = mat || depthDefault; this.casters.push(m); }
+  removeCaster(m) { const i = this.casters.indexOf(m); if (i >= 0) this.casters.splice(i, 1); }
   initShadows() {
     const mk = (w, h) => { const d = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); d.format = THREE.DepthFormat; d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; const t = new THREE.WebGLRenderTarget(w, h, { format: THREE.RedFormat, type: THREE.UnsignedByteType, depthTexture: d, generateMipmaps: false }); return t; };
     const max = this.gl.capabilities.maxTextureSize, [w, h] = this.q.shadowS; this.sS = mk(Math.min(w, max), h); this.s0 = mk(this.q.near, this.q.near); this.s1 = mk(1024, 1024);
@@ -65,27 +66,31 @@ export class Pipeline {
       void main(){vec4 c=texture(tC,vUv);float d=texture(tD,vUv).r;vec2 v=vel(vUv,d)*(1.-smoothstep(.0,.6,c.a));float l=length(v/uPx),mx=float(uN)*3.2+6.;if(l>mx)v*=mx/l;if(l<.6){o=vec4(c.rgb,c.a);return;}
       float j=ign(gl_FragCoord.xy)-.5;vec3 s=c.rgb;float w=1.;for(int i=0;i<uN;i++){float t=(float(i)+.5+j)/float(uN)-.5;vec4 q=textureLod(tC,vUv+v*t,0.);float k=1.-smoothstep(.05,.5,q.a);s+=min(q.rgb,vec3(40.))*k;w+=k;}o=vec4(s/w,c.a);}`,
       { tC: S(null), tD: S(null), uInv: S(new THREE.Matrix4()), uPrev: S(new THREE.Matrix4()), uPx: v2(), uAmt: S(.5), uN: S(12) });
-    this.pDown = pass(`uniform sampler2D t;uniform vec2 uPx;uniform float uFirst;vec3 S(float x,float y){return min(textureLod(t,vUv+vec2(x,y)*uPx,0.).rgb,vec3(200.));}float K(vec3 c){return 1./(1.+dot(c,vec3(.25,.5,.25))*.55);}
+    this.pDown = pass(`uniform sampler2D t;uniform vec2 uPx;uniform float uFirst;vec3 S(float x,float y){vec3 c=textureLod(t,vUv+vec2(x,y)*uPx,0.).rgb;return dot(c,c)<1e9?min(max(c,0.),vec3(200.)):vec3(0);}float K(vec3 c){return 1./(1.+dot(c,vec3(.25,.5,.25))*.55);}
       void main(){vec3 a=S(-2.,2.),b=S(0.,2.),c=S(2.,2.),d=S(-2.,0.),e=S(0.,0.),f=S(2.,0.),g=S(-2.,-2.),h=S(0.,-2.),i=S(2.,-2.),j=S(-1.,1.),k=S(1.,1.),l=S(-1.,-1.),m=S(1.,-1.);
       if(uFirst>.5){vec3 A=(j+k+l+m)*.25,B=(a+b+d+e)*.25,C=(b+c+e+f)*.25,D=(d+e+g+h)*.25,E=(e+f+h+i)*.25;float wa=K(A)*.5,wb=K(B)*.125,wc=K(C)*.125,wd=K(D)*.125,we=K(E)*.125;o=vec4((A*wa+B*wb+C*wc+D*wd+E*we)/(wa+wb+wc+wd+we),1);}
       else o=vec4(e*.125+(a+c+g+i)*.03125+(b+d+f+h)*.0625+(j+k+l+m)*.125,1);}`, { t: S(null), uPx: v2(), uFirst: S(0) });
     this.pUp = pass(`uniform sampler2D t,u;uniform vec2 uPx;uniform float uW;vec3 S(float x,float y){return textureLod(t,vUv+vec2(x,y)*uPx,0.).rgb;}
       void main(){vec3 c=S(0.,0.)*4.+(S(-1.,0.)+S(1.,0.)+S(0.,1.)+S(0.,-1.))*2.+S(-1.,-1.)+S(1.,-1.)+S(-1.,1.)+S(1.,1.);o=vec4(textureLod(u,vUv,0.).rgb+c/16.*uW,1);}`, { t: S(null), u: S(null), uPx: v2(), uW: S(1) });
-    this.pExp = pass(`uniform sampler2D t,p;uniform float uDt,uFirst;void main(){float s=0.,w=0.;for(int y=0;y<9;y++)for(int x=0;x<16;x++){vec2 q=(vec2(x,y)+.5)/vec2(16,9);vec3 c=textureLod(t,q,0.).rgb;float l=log2(clamp(dot(c,vec3(.2126,.7152,.0722)),.004,2.2));vec2 z=q-vec2(.5,.45);float k=exp(-dot(z,z)*5.);s+=l*k;w+=k;}
-      float L=exp2(s/w),e=clamp(.34/pow(L,.62),.40,2.7);float q=texelFetch(p,ivec2(0),0).r;o=vec4(uFirst>.5?e:mix(q,e,1.-exp(-uDt*(e<q?2.6:1.5))),0,0,1);}`, { t: S(null), p: S(null), uDt: S(.016), uFirst: S(1) });
-    this.pComp = pass(`uniform sampler2D tC,tB,tE,tS;uniform vec2 uPx;uniform float uT,uBias,uFade,uCA,uGrain,uVig,uSpeed;uniform vec3 uSun;uniform vec3 uFlash;
+    this.pExp = pass(`uniform sampler2D t,p;uniform float uDt,uFirst;uniform vec3 uKey;void main(){float s=0.,w=0.;for(int y=0;y<9;y++)for(int x=0;x<16;x++){vec2 q=(vec2(x,y)+.5)/vec2(16,9);vec3 c=textureLod(t,q,0.).rgb;float l=log2(clamp(dot(c,vec3(.2126,.7152,.0722)),.004,2.2));vec2 z=q-vec2(.5,.45);float k=exp(-dot(z,z)*5.);s+=l*k;w+=k;}
+      float L=exp2(s/w),e=clamp(uKey.x/pow(L,uKey.y),.40,uKey.z);float q=texelFetch(p,ivec2(0),0).r;o=vec4(uFirst>.5?e:mix(q,e,1.-exp(-uDt*(e<q?2.6:1.5))),0,0,1);}`, { t: S(null), p: S(null), uDt: S(.016), uFirst: S(1), uKey: S(new THREE.Vector3(.46, .61, 4.5)) });
+    this.pComp = pass(`uniform sampler2D tC,tB,tE,tS;uniform vec2 uPx;uniform float uT,uBias,uFade,uCA,uGrain,uVig,uSpeed;uniform vec3 uSun;uniform vec3 uFlash,uTint,uGr;
       float h(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+      float sat(float x){return clamp(x,0.,1.);}vec3 sat(vec3 x){return clamp(x,0.,1.);}
       vec3 agx(vec3 v){const mat3 M=mat3(.842479062253094,.0423282422610123,.0423756549057051,.0784335999999992,.878468636469772,.0784336,.0792237451477643,.0791661274605434,.879142973793104);v=M*v;v=clamp((log2(max(v,1e-10))+12.47393)/16.5,0.,1.);vec3 x=v*v,y=x*x;return 15.5*y*x-40.14*y*v+31.96*y-6.868*x*v+.4298*x+.1191*v-.00232;}
-      vec3 look(vec3 c){float l=dot(c,vec3(.2126,.7152,.0722));c=pow(max(c*vec3(1.012,1.,.985),0.),vec3(1.30,1.31,1.29));l=dot(c,vec3(.2126,.7152,.0722));return l+(c-l)*1.34;}
+      // Uchimura curve: linear mid-section, firm toe, long shoulder; mixed with a luminance-preserving pass so skies keep their hue
+      vec3 gt(vec3 x){const float P=1.,a=1.06,m=.20,l=.38,c=1.30;const float l0=((P-m)*l)/a,S0=m+l0,S1=m+a*l0,C2=(a*P)/(P-S1);vec3 w0=1.-smoothstep(0.,m,x),w2=step(m+l0,x),w1=1.-w0-w2;return m*pow(x/m,vec3(c))*w0+(m+a*(x-m))*w1+(P-(P-S1)*exp(-(C2/P)*(x-S0)))*w2;}
+      vec3 film(vec3 c){c=max(c*uTint,0.);float l=dot(c,vec3(.2126,.7152,.0722));vec3 a=gt(c);float L=gt(vec3(l)).x;vec3 b=c*(L/max(l,1e-4));float o=max(b.r,max(b.g,b.b));b=mix(b,vec3(L),sat((o-1.)/max(o-L,1e-3)));vec3 r=mix(a,b,.35);float q=dot(r,vec3(.2126,.7152,.0722));r=max(q+(r-q)*uGr.y,0.);return pow(sat(r),vec3(uGr.x/2.2));}
+      vec3 look(vec3 c){float l=dot(c,vec3(.2126,.7152,.0722));c=pow(max(c*uTint,0.),vec3(uGr.x));l=dot(c,vec3(.2126,.7152,.0722));return l+(c-l)*uGr.y;}
       vec3 eotf(vec3 v){const mat3 M=mat3(1.19687900512017,-.0528968517574562,-.0529716355144438,-.0980208811401368,1.15190312990417,-.0980434501171241,-.0990297440797205,-.0989611768448433,1.15107367264116);return M*v;}
       void main(){vec2 q=vUv-.5;float r2=dot(q,q);vec2 ca=q*r2*uCA*.0105;vec3 c;c.r=textureLod(tC,vUv+ca,0.).r;c.g=textureLod(tC,vUv,0.).g;c.b=textureLod(tC,vUv-ca,0.).b;vec3 b=textureLod(tB,vUv,0.).rgb;
-      c=mix(c,b,.052);
+      c=mix(c,b,uGr.z);
       // veiling glare and faint ghosts when the sun is in shot
       if(uSun.z>0.){vec2 d=(vUv-uSun.xy)*vec2(uPx.y/uPx.x,1.);float R=length(d);float vis=uSun.z;c+=vec3(1.,.78,.46)*vis*(.055*exp(-R*2.2));vec2 g=.5-(uSun.xy-.5);for(int i=0;i<4;i++){float k=float(i)*.36-.35;vec2 p=mix(vec2(.5),g,k*1.6);float z=length((vUv-p)*vec2(uPx.y/uPx.x,1.));float rr=.035+.03*float(i);c+=vec3(.55+.1*float(i),.75,.9-.15*float(i))*vis*.012*smoothstep(rr,rr*.72,z)*(.4+.6*smoothstep(rr*.5,rr,z));}}
       float e=texelFetch(tE,ivec2(0),0).r*uBias;c*=e;c*=1.-uVig*smoothstep(.12,.62,r2)*.46;c+=uFlash;
-      c=eotf(look(agx(c)));c=clamp(c,0.,1.);float l=dot(c,vec3(.3,.6,.1));
+      c=film(c);c=clamp(c,0.,1.);float l=dot(c,vec3(.3,.6,.1));
       float n=h(gl_FragCoord.xy+fract(uT)*vec2(311.7,173.3))+h(gl_FragCoord.xy*1.31+fract(uT*1.7)*vec2(97.1,211.3))-1.;c+=n*uGrain*.017*(1.-.6*l)+(n)*.0022;c=mix(c,vec3(0),uFade);o=vec4(c,l);}`,
-      { tC: S(null), tB: S(null), tE: S(null), uPx: v2(), uT: S(0), uBias: S(1), uFade: S(0), uCA: S(1), uGrain: S(1), uVig: S(1), uSpeed: S(0), uSun: S(new THREE.Vector3()), uFlash: S(new THREE.Vector3()) });
+      { tC: S(null), tB: S(null), tE: S(null), uPx: v2(), uT: S(0), uBias: S(1), uFade: S(0), uCA: S(1), uGrain: S(1), uVig: S(1), uSpeed: S(0), uSun: S(new THREE.Vector3()), uFlash: S(new THREE.Vector3()), uTint: S(new THREE.Vector3(1.025, 1, .965)), uGr: S(new THREE.Vector3(1.0, 1.09, .036)) });
     this.pFX = pass(`uniform sampler2D t;uniform vec2 uPx;uniform float uSharp;float L(vec2 o){return dot(textureLod(t,vUv+o*uPx,0.).rgb,vec3(.299,.587,.114));}
       void main(){vec3 m=textureLod(t,vUv,0.).rgb;float M=dot(m,vec3(.299,.587,.114)),nw=L(vec2(-1,1)),ne=L(vec2(1,1)),sw=L(vec2(-1,-1)),se=L(vec2(1,-1));float lo=min(M,min(min(nw,ne),min(sw,se))),hi=max(M,max(max(nw,ne),max(sw,se)));
       vec3 blur=(textureLod(t,vUv+vec2(1,0)*uPx,0.).rgb+textureLod(t,vUv-vec2(1,0)*uPx,0.).rgb+textureLod(t,vUv+vec2(0,1)*uPx,0.).rgb+textureLod(t,vUv-vec2(0,1)*uPx,0.).rgb)*.25;

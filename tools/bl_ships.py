@@ -1,6 +1,6 @@
 """blender -b --factory-startup -P tools/bl_ships.py -- <ship> <out.npz> [preview.png]
 Hard-surface craft built from lofted, creased subdivision cages. Blender axes: +Y nose, +X right, +Z up (metres)."""
-import bpy, bmesh, sys, math, numpy as np
+import bpy, bmesh, sys, math, time, numpy as np; T0 = time.time()
 from mathutils import Vector, Matrix
 A = sys.argv[sys.argv.index('--')+1:]; SHIP, OUT = A[0], A[1]; PRE = A[2] if len(A) > 2 else None
 bpy.ops.wm.read_factory_settings(use_empty=True); COL = bpy.context.scene.collection
@@ -64,15 +64,15 @@ def lathe(name, prof, c, mat='metal', n=32, mirror=False, sub=1, matfn=None, til
     """prof: (r, dy) pairs revolved about Y"""
     R = [[Vector((c[0]+r*math.cos(2*math.pi*j/n), c[1]+dy, c[2]+r*sq*math.sin(2*math.pi*j/n))) for j in range(n)] for r, dy in prof]; return loft(name, R, mat=mat, matfn=matfn, cap=(False, False), sub=sub, mirror=mirror, part=part)
 def nozzle(name, c, r, mirror=False, L=.62, sq=1.):
-    # convergent-divergent bell with separate petals, a hot throat and a glowing plug
-    lathe(name+'_ring', [(r*1.12, .34), (r*1.16, .22), (r*1.13, .02), (r*1.04, -.02), (r*1.0, .04), (r*.98, .3)], c, 'metal', mirror=mirror, sub=1, sq=sq)
+    # variable-area bell: turbine collar, overlapping petals inside and out, flame-holder and a glowing throat just proud of the hull's rear bulkhead
+    lathe(name+'_ring', [(r*1.00, .30), (r*1.05, .18), (r*1.10, .02), (r*1.07, -.035), (r*1.0, .0), (r*.98, .2)], c, 'metal', mirror=mirror, sub=1, sq=sq)
     n = 18
     for k in range(n):
         a0, a1 = 2*math.pi*(k+.05)/n, 2*math.pi*(k+.95)/n; R = []
         for (rr, dy) in [(1.02, .02), (1.02, -L*.35), (.93, -L*.72), (.84, -L)]: R.append([Vector((c[0]+r*rr*q*math.cos(a), c[1]+dy, c[2]+r*rr*q*sq*math.sin(a))) for q, a in [(1, a0), (1.012, (a0+a1)/2), (1, a1), (.93, a1), (.93, a0)]])
         loft(f'{name}_p{k}', R, mat='hot', sub=0, mirror=mirror, smooth=True, auto=30)
-    lathe(name+'_in', [(r*.92, .0), (r*.86, .10), (r*.60, .34), (r*.56, .46)], c, 'hot', mirror=mirror, sub=1, sq=sq); lathe(name+'_gl', [(r*.57, .44), (r*.3, .47), (.004, .48)], c, 'glow', mirror=mirror, sub=0, sq=sq)
-    lathe(name+'_pl', [(.004, -.10), (r*.10, -.04), (r*.20, .14), (r*.22, .46)], c, 'metal', n=20, mirror=mirror, sub=1, sq=sq)
+    lathe(name+'_in', [(r*.80, -L*.86), (r*.88, -L*.5), (r*.90, -L*.3), (r*.72, -.12), (r*.70, -.05)], c, 'hot', mirror=mirror, sub=1, sq=sq); lathe(name+'_gl', [(r*.74, -.062), (r*.3, -.066), (.004, -.068)], c, 'glow', mirror=mirror, sub=0, sq=sq)
+    lathe(name+'_pl', [(.004, -L*.70), (r*.10, -L*.6), (r*.22, -.18), (r*.24, -.05)], c, 'metal', n=20, mirror=mirror, sub=1, sq=sq); lathe(name+'_fh', [(r*.46, -.10), (r*.50, -.13), (r*.54, -.10)], c, 'metal', n=24, mirror=mirror, sub=0, sq=sq)
 def box(name, c, s, mat='carbon', bevel=.012, rot=None, mirror=False, part=0, sub=0):
     bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1); M = Matrix.Translation(c)@(rot.to_4x4() if rot else Matrix())@Matrix.Diagonal((*s, 1)); bmesh.ops.transform(bm, matrix=M, verts=bm.verts); 
     for f in bm.faces: f.material_index = ML[mat]
@@ -116,7 +116,7 @@ def kestrel():
     wing('fin', [((1.90, -1.70, .80), (1.90, -3.22, .74)), ((2.02, -2.30, 1.20), (2.02, -3.44, 1.16)), ((2.12, -2.90, 1.56), (2.12, -3.66, 1.54))], .050, 'paint'); wing('finl', [((1.98, -2.0, .34), (1.98, -3.05, .36)), ((2.16, -2.45, .10), (2.16, -3.12, .10))], .035, 'carbon')
     wing('tail', [((.0, -2.60, 1.335), (.0, -3.06, 1.40)), ((1.0, -2.74, 1.35), (1.0, -3.18, 1.415)), ((2.02, -2.88, 1.36), (2.02, -3.30, 1.43))], .050, 'carbon'); wing('tail2', [((.0, -3.10, 1.435), (.0, -3.27, 1.50)), ((1.0, -3.22, 1.45), (1.0, -3.39, 1.515)), ((2.03, -3.34, 1.465), (2.03, -3.51, 1.53))], .030, 'paint')
     box('tpost', (.17, -2.78, 1.13), (.016, .42, .44), bevel=.004, rot=E3(-8), mirror=True)
-    plate_flap(1.70, -.66, -1.66, .27, .915, .905)
+    plate_flap(1.70, -.66, -1.66, .27, .945, .938)
     louvres('lv', .30, -1.25, .985, .24, 7, dz=-.0135); louvres('lp', 1.72, .72, .845, .28, 5, dz=.004, ang=20)
     for i in range(6): box('ribn%d' % i, (0, -2.55-i*.11, .885-i*.012), (.42, .05, .05), 'metal', bevel=.008)
     nozzle('mainn', (0, -3.22, .56), .37); nozzle('podn', (1.68, -3.34, .56), .232, mirror=True, L=.44)
@@ -124,35 +124,52 @@ def plate_flap(x, y0, y1, w, z0, z1, mirror=True):
     wing('flap', [((x-w, y0, z0), (x-w, y1, z1)), ((x+w, y0, z0-.02), (x+w, y1, z1-.02))], .030, 'carbon', part=1); box('flaph', (x, y0+.015, z0-.012), (w*2.0, .03, .04), 'metal', bevel=.006, mirror=mirror)
     for k in (-1, 1): box('flapr%d' % k, (x+k*w*.55, (y0+y1)/2, (z0+z1)/2+.018), (.025, (y0-y1)*.8, .02), 'carbon', bevel=.005, part=1, mirror=mirror)
 def mantis():
-    tab = [(2.9, .16, .30, .40, .37, .32, .24, .22), (2.2, .34, .52, .62, .56, .40, .18, .40), (1.3, .52, .74, .88, .78, .46, .13, .54), (.3, .62, .84, 1.08, .94, .50, .12, .60), (-.7, .60, .84, 1.12, .96, .52, .12, .60), (-1.7, .48, .74, 1.02, .86, .54, .16, .52), (-2.5, .40, .58, .90, .78, .55, .24, .42)]
-    hull('hull', tab, [2.9, 2.6, 2.1, 1.4, .6, -.3, -1.2, -1.9, -2.5]); zt = lambda y: float(np.interp(y, [r[0] for r in tab][::-1], [r[3] for r in tab][::-1])); canopy(2.05, -.55, .45, zt, .38)
-    pt = [(4.25, .13, .10, .30, -.34), (4.05, .17, .13, .32, -.32), (3.0, .26, .22, .40, -.20), (1.6, .36, .31, .49, -.04), (.2, .42, .36, .54, .03), (-1.3, .40, .36, .57, .02), (-2.4, .31, .30, .58, -.02), (-2.8, .28, .275, .58, -.02)]
-    pod('pod', pt, [-2.8, -2.5, -1.8, -.8, .3, 1.4, 2.5, 3.4, 4.05, 4.25], 1.55, lean=-.16, sub=2, lip=.03)
-    wing('main', [((.60, 1.35, .50), (.60, -1.75, .56)), ((1.30, .75, .54), (1.30, -1.70, .58))], .13, 'paint'); wing('brace', [((.30, 2.5, .40), (.34, 1.95, .44)), ((1.20, 2.95, .42), (1.22, 2.45, .46))], .11, 'paint'); wing('bracel', [((.20, 2.6, .27), (.24, 2.2, .26)), ((1.12, 3.35, .28), (1.14, 2.95, .28))], .06, 'carbon')
-    wing('fwd', [((1.88, -.6, .55), (1.88, -2.0, .56)), ((2.30, .15, .60), (2.30, -.85, .61)), ((2.55, .72, .66), (2.55, .10, .67))], .055, 'paint'); wing('fwdt', [((2.55, .80, .60), (2.55, .02, .60)), ((2.60, .55, .92), (2.60, -.12, .95))], .035, 'carbon')
-    wing('fin', [((.42, -1.55, .92), (.42, -2.75, .86)), ((.62, -2.05, 1.32), (.62, -2.95, 1.30)), ((.86, -2.55, 1.66), (.86, -3.12, 1.66))], .07, 'paint'); wing('flap', [((1.30, -.60, .925), (1.30, -1.50, .925)), ((1.84, -.60, .90), (1.84, -1.50, .90))], .040, 'carbon', part=1)
-    nozzle('podn', (1.53, -2.78, .58), .27, mirror=True, L=.55); nozzle('mainn', (0, -2.48, .56), .33, L=.5)
-    pod('scoop', [(-.45, .17, .10, 1.36, 0), (-1.2, .18, .12, 1.26, 0), (-2.3, .06, .05, .98, 0)], [-2.3, -1.8, -1.2, -.7, -.45], 0, mirror=False, lip=.026, depth=.4)
+    tab = [(3.05, .13, .24, .36, .34, .31, .25, .18), (2.3, .32, .50, .62, .56, .40, .18, .40), (1.3, .50, .72, .90, .79, .46, .13, .54), (.3, .58, .80, 1.09, .95, .50, .12, .60), (-.7, .56, .80, 1.13, .96, .52, .12, .60), (-1.7, .46, .70, 1.02, .86, .54, .16, .52), (-2.5, .38, .54, .90, .78, .55, .24, .42)]
+    hull('hull', tab, [3.05, 2.7, 2.1, 1.4, .6, -.3, -1.2, -1.9, -2.5], ends=.8); zt = lambda y: float(np.interp(y, [r[0] for r in tab][::-1], [r[3] for r in tab][::-1])); canopy(2.05, -.55, .42, zt, .36)
+    pt = [(4.35, .10, .13, .30, -.38), (4.0, .16, .16, .33, -.34), (3.0, .26, .23, .41, -.21), (1.6, .36, .31, .49, -.04), (.2, .42, .36, .54, .03), (-1.3, .40, .36, .57, .02), (-2.4, .31, .30, .58, -.02), (-2.8, .28, .275, .58, -.02)]
+    pod('pod', pt, [-2.8, -2.5, -1.8, -.8, .3, 1.4, 2.5, 3.4, 4.1, 4.35], 1.55, lean=-.16, sub=2, lip=.024, rake=2.6, depth=.6)
+    plate('floor', [(0, 2.2), (.55, 2.1), (1.15, 1.35), (1.15, -1.9), (.9, -2.35), (0, -2.35)], .095, .028)
+    wing('main', [((.60, .55, .52), (.58, -1.80, .56)), ((1.02, .20, .535), (1.02, -1.78, .57)), ((1.40, -.05, .55), (1.40, -1.75, .59))], .09, 'paint'); wing('brace', [((.30, 2.42, .42), (.36, 1.80, .46)), ((.80, 2.62, .42), (.82, 2.14, .455)), ((1.24, 2.96, .43), (1.26, 2.54, .46))], .085, 'paint'); wing('bracel', [((.16, 2.72, .27), (.22, 2.30, .26)), ((1.14, 3.42, .27), (1.16, 3.06, .27))], .035, 'carbon')
+    for y in (1.55, 1.15, .8): tube('strut%d' % (y*100), (.58, y, .44), (1.24, y+.12, .47), .024)
+    tube('pipe1', (.74, 1.70, .32), (.92, .15, .32), .035, 'hot'); radiator('rad', 1.0, .42, .33, .44, .28)
+    wing('fwd', [((1.90, -.62, .56), (1.90, -2.05, .57)), ((2.28, .05, .60), (2.28, -.98, .61)), ((2.58, .66, .655), (2.58, .02, .67))], .045, 'paint'); wing('fwdt', [((2.58, .86, .50), (2.58, -.10, .50)), ((2.61, .66, .72), (2.61, -.16, .74)), ((2.66, .38, .96), (2.66, -.24, .99))], .028, 'carbon')
+    wing('fin', [((.40, -1.45, .93), (.40, -2.78, .84)), ((.62, -2.02, 1.34), (.62, -2.98, 1.31)), ((.84, -2.52, 1.70), (.84, -3.14, 1.69))], .050, 'paint'); wing('tailw', [((.0, -2.42, 1.44), (.0, -2.86, 1.50)), ((.72, -2.50, 1.45), (.72, -2.96, 1.51))], .045, 'carbon')
+    plate_flap(1.58, -.60, -1.50, .27, .955, .955); louvres('lv', .32, -1.15, 1.005, .22, 4, dz=-.0115); louvres('lp', 1.60, .95, .845, .26, 6, dz=.006, ang=20)
+    box('blade', (1.985, .55, .20), (.022, 2.2, .15), bevel=.006, mirror=True)
+    for z in (.33, .45): box('vane%d' % (z*100), (1.24, 3.72, z), (.20, .22, .009), bevel=.002, mirror=True)
+    nozzle('podn', (1.53, -2.78, .58), .255, mirror=True, L=.55); nozzle('mainn', (0, -2.48, .56), .33, L=.5)
+    pod('scoop', [(-.45, .17, .085, 1.39, 0), (-1.2, .18, .11, 1.27, 0), (-2.3, .05, .05, .97, 0)], [-2.3, -1.8, -1.2, -.7, -.45], 0, mirror=False, lip=.024, depth=.4, rake=1.2); box('spl', (0, -.57, 1.385), (.014, .16, .15), bevel=.003)
 def ironwood():
-    tab = [(3.75, .42, .74, .44, .40, .32, .18, .60), (3.3, .56, .92, .58, .52, .36, .14, .74), (2.4, .66, 1.02, .80, .70, .44, .11, .82), (1.3, .74, 1.10, 1.00, .88, .52, .10, .86), (.2, .78, 1.12, 1.14, 1.00, .56, .10, .88), (-1.0, .76, 1.10, 1.20, 1.04, .60, .12, .86), (-2.1, .70, 1.02, 1.16, 1.00, .62, .16, .78), (-3.1, .62, .90, 1.06, .94, .62, .24, .68)]
-    hull('hull', tab, [3.75, 3.5, 3.0, 2.3, 1.4, .4, -.6, -1.6, -2.5, -3.1], crease_ch=.9); zt = lambda y: float(np.interp(y, [r[0] for r in tab][::-1], [r[3] for r in tab][::-1])); canopy(1.25, -.95, .46, zt, .32)
-    pt = [(2.15, .40, .30, .56, 0), (1.9, .46, .35, .57, 0), (.9, .54, .42, .60, .03), (-.6, .56, .45, .62, .03), (-2.1, .50, .42, .63, .01), (-3.2, .40, .36, .62, 0), (-3.5, .37, .34, .62, 0)]
-    pod('pod', pt, [-3.5, -3.2, -2.5, -1.5, -.4, .7, 1.5, 1.95, 2.15], 1.86, lean=-.05, sub=2, lip=.06)
-    for x in (1.72, 2.0): box('gr%d' % (x*100), (x, 1.98, .56), (.014, .2, .56), bevel=.003, mirror=True)
-    wing('main', [((1.0, 1.2, .55), (.9, -2.6, .62)), ((1.55, .95, .58), (1.55, -2.5, .64))], .17, 'paint'); wing('chin', [((.0, 3.98, .20), (.0, 3.42, .19)), ((.85, 3.86, .20), (.85, 3.36, .20)), ((1.42, 3.30, .22), (1.42, 2.80, .23))], .06, 'carbon'); wing('chinp', [((1.42, 3.45, .10), (1.42, 2.72, .10)), ((1.46, 3.2, .50), (1.46, 2.68, .54))], .05, 'paint')
-    wing('fin', [((2.05, -1.9, .98), (2.05, -3.45, .92)), ((2.10, -2.45, 1.38), (2.10, -3.6, 1.36)), ((2.14, -2.80, 1.60), (2.14, -3.70, 1.60))], .09, 'paint'); wing('tail', [((0, -2.95, 1.46), (0, -3.55, 1.54)), ((2.08, -2.95, 1.48), (2.08, -3.55, 1.56))], .07, 'carbon')
-    for x in (.45,): box('tp', (x, -3.05, 1.28), (.035, .42, .40), bevel=.01, mirror=True)
-    wing('flap', [((1.50, -.6, 1.075), (1.50, -1.75, 1.07)), ((2.24, -.6, 1.05), (2.24, -1.75, 1.045))], .045, 'carbon', part=1)
-    nozzle('mainn', (.36, -3.08, .62), .31, mirror=True); nozzle('podn', (1.86, -3.48, .62), .31, mirror=True, L=.5)
-    for y in (-.4, -.75, -1.1, -1.45): box('rib%d' % (y*-100), (0, y-.9, 1.235-.018*abs(y)), (.62, .10, .05), bevel=.015, mat='carbon')
+    tab = [(3.80, .40, .70, .44, .40, .32, .18, .60), (3.3, .54, .90, .60, .53, .36, .14, .74), (2.4, .64, 1.02, .82, .71, .44, .11, .82), (1.3, .72, 1.10, 1.02, .89, .52, .10, .86), (.2, .76, 1.12, 1.16, 1.01, .56, .10, .88), (-1.0, .74, 1.10, 1.21, 1.05, .60, .12, .86), (-2.1, .68, 1.02, 1.16, 1.00, .62, .16, .78), (-3.1, .60, .90, 1.06, .94, .62, .24, .68)]
+    hull('hull', tab, [3.80, 3.5, 3.0, 2.3, 1.4, .4, -.6, -1.6, -2.5, -3.1], crease_ch=.95, ends=.9); zt = lambda y: float(np.interp(y, [r[0] for r in tab][::-1], [r[3] for r in tab][::-1])); canopy(1.25, -.95, .43, zt, .31)
+    pt = [(2.25, .38, .30, .56, 0), (1.9, .45, .35, .57, 0), (.9, .53, .42, .60, .03), (-.6, .55, .45, .62, .03), (-2.1, .49, .42, .63, .01), (-3.2, .40, .36, .62, 0), (-3.5, .37, .34, .62, 0)]
+    pod('pod', pt, [-3.5, -3.2, -2.5, -1.5, -.4, .7, 1.5, 2.0, 2.25], 1.86, lean=-.05, sub=2, lip=.05, rake=1.0, cr=.78)
+    plate('floor', [(0, 3.3), (.7, 3.25), (1.3, 2.4), (1.5, 1.7), (1.5, -2.9), (1.2, -3.15), (0, -3.15)], .085, .03)
+    for x in (1.74, 1.98): box('gr%d' % (x*100), (x, 1.98, .56), (.014, .24, .52), bevel=.003, mirror=True)
+    for z in (.46, .66): box('gh%d' % (z*100), (1.86, 2.02, z), (.62, .2, .012), bevel=.003, mirror=True)
+    wing('main', [((1.0, .95, .57), (.9, -2.6, .62)), ((1.30, .78, .585), (1.28, -2.55, .63)), ((1.60, .62, .60), (1.60, -2.5, .64))], .12, 'paint'); wing('chin', [((.0, 4.05, .17), (.0, 3.42, .165)), ((.85, 3.92, .17), (.85, 3.36, .17)), ((1.46, 3.34, .185), (1.46, 2.86, .20))], .045, 'carbon'); wing('chin2', [((.86, 3.46, .33), (.86, 3.12, .37)), ((1.45, 3.10, .34), (1.45, 2.80, .385))], .040, 'paint'); wing('chinp', [((1.46, 3.55, .08), (1.46, 2.74, .08)), ((1.48, 3.32, .32), (1.48, 2.72, .33)), ((1.52, 3.06, .54), (1.52, 2.70, .56))], .026, 'paint')
+    tube('ram', (.86, 2.55, .50), (1.55, 1.55, .52), .045); tube('ram2', (.94, 2.10, .40), (1.52, 1.35, .42), .03, 'hot')
+    wing('fin', [((2.08, -1.85, 1.00), (2.08, -3.48, .92)), ((2.13, -2.42, 1.36), (2.13, -3.62, 1.33)), ((2.18, -2.80, 1.64), (2.18, -3.72, 1.63))], .060, 'paint'); wing('tail', [((0, -2.85, 1.45), (0, -3.42, 1.53)), ((1.1, -2.88, 1.46), (1.1, -3.45, 1.54)), ((2.15, -2.92, 1.46), (2.15, -3.50, 1.54))], .055, 'carbon'); wing('tail2', [((0, -3.46, 1.57), (0, -3.68, 1.65)), ((1.1, -3.49, 1.58), (1.1, -3.71, 1.66)), ((2.16, -3.54, 1.58), (2.16, -3.76, 1.66))], .03, 'paint')
+    box('tp', (.45, -3.0, 1.25), (.026, .46, .44), bevel=.008, rot=E3(-8), mirror=True)
+    plate_flap(1.87, -.62, -1.75, .36, 1.095, 1.090); louvres('lp', 1.88, .55, 1.045, .40, 7, dz=.004, ang=20); louvres('lv', .42, -1.3, 1.135, .30, 5, dz=-.006)
+    nozzle('mainn', (.38, -3.08, .60), .33, mirror=True); nozzle('podn', (1.86, -3.48, .62), .31, mirror=True, L=.5)
+    for i in range(7): box('rib%d' % i, (0, -1.75-i*.17, 1.215-.016*i), (.34, .075, .06), bevel=.012, mat='metal' if i % 2 else 'carbon')
+    box('blade', (2.445, -.10, .30), (.026, 3.0, .22), bevel=.007, mirror=True)
+    for y in (.75, -.05, -.85, -1.65): box('bolt%d' % (y*100+200), (2.425, y, .62), (.03, .34, .085), 'metal', bevel=.012, mirror=True)
+    pod('scoop', [(-.75, .30, .10, 1.42, 0), (-1.2, .29, .11, 1.36, 0), (-1.75, .20, .06, 1.22, 0)], [-1.75, -1.45, -1.1, -.75], 0, mirror=False, lip=.026, depth=.4, rake=1.0); box('spl', (0, -.88, 1.42), (.016, .18, .17), bevel=.003)
 def sable():
-    tab = [(4.75, .06, .14, .32, .31, .285, .25, .10), (4.1, .16, .34, .41, .38, .30, .20, .24), (3.2, .26, .56, .52, .47, .34, .16, .38), (2.2, .36, .80, .66, .58, .39, .13, .56), (1.2, .46, 1.04, .82, .72, .44, .11, .74), (.2, .54, 1.30, .96, .82, .48, .10, .92), (-.8, .54, 1.52, 1.02, .86, .50, .10, 1.06), (-1.8, .48, 1.62, .98, .82, .51, .14, 1.10), (-2.7, .42, 1.50, .88, .76, .52, .22, 1.02)]
-    hull('hull', tab, [4.75, 4.4, 3.9, 3.2, 2.4, 1.6, .7, -.2, -1.1, -2.0, -2.7], crease_ch=1.0); zt = lambda y: float(np.interp(y, [r[0] for r in tab][::-1], [r[3] for r in tab][::-1])); canopy(1.95, -.85, .38, zt, .31)
-    pt = [(.9, .24, .16, .72, 0), (.7, .28, .19, .73, 0), (-.3, .34, .24, .74, 0), (-1.6, .35, .26, .73, 0), (-2.9, .30, .25, .66, 0), (-3.3, .275, .235, .64, 0)]
-    pod('pod', pt, [-3.3, -3.0, -2.2, -1.3, -.4, .4, .75, .9], .98, lean=-.24, sub=2, lip=.035)
-    wing('delta', [((1.30, .55, .49), (1.42, -2.55, .52)), ((1.95, -.75, .50), (1.95, -2.72, .53)), ((2.45, -1.85, .53), (2.45, -2.95, .55))], .075, 'paint'); wing('tip', [((2.45, -1.65, .40), (2.45, -3.05, .42)), ((2.52, -1.95, .72), (2.52, -3.15, .76)), ((2.50, -2.35, 1.0), (2.50, -3.25, 1.06))], .045, 'carbon')
-    wing('canard', [((.36, 3.35, .37), (.42, 2.80, .39)), ((1.05, 2.86, .42), (1.05, 2.52, .44))], .05, 'carbon'); wing('fin', [((.98, -1.75, .92), (.98, -3.05, .86)), ((1.22, -2.35, 1.30), (1.22, -3.28, 1.28)), ((1.46, -2.95, 1.64), (1.46, -3.50, 1.64))], .06, 'paint')
-    wing('flap', [((1.50, -1.25, .60), (1.50, -2.05, .605)), ((2.10, -1.55, .575), (2.10, -2.15, .58))], .035, 'carbon', part=1); nozzle('mainn', (0, -2.62, .56), .36); nozzle('podn', (.98, -3.28, .64), .225, mirror=True, L=.42)
+    tab = [(4.85, .05, .10, .32, .312, .29, .26, .07), (4.1, .16, .32, .42, .385, .31, .20, .24), (3.2, .25, .52, .54, .48, .35, .16, .38), (2.2, .34, .74, .68, .59, .40, .13, .56), (1.2, .43, .98, .84, .73, .45, .11, .74), (.2, .50, 1.26, .98, .83, .49, .10, .92), (-.8, .50, 1.50, 1.04, .87, .51, .10, 1.06), (-1.8, .45, 1.62, 1.00, .83, .52, .14, 1.10), (-2.7, .38, 1.50, .90, .77, .53, .22, 1.02)]
+    hull('hull', tab, [4.85, 4.45, 3.9, 3.2, 2.4, 1.6, .7, -.2, -1.1, -2.0, -2.7], crease_ch=1.0, ends=.9); zt = lambda y: float(np.interp(y, [r[0] for r in tab][::-1], [r[3] for r in tab][::-1])); canopy(2.00, -.85, .36, zt, .30)
+    pt = [(1.05, .24, .16, .74, 0), (.7, .28, .195, .75, 0), (-.3, .34, .24, .755, 0), (-1.6, .35, .26, .74, 0), (-2.9, .30, .25, .66, 0), (-3.3, .275, .235, .64, 0)]
+    pod('pod', pt, [-3.3, -3.0, -2.2, -1.3, -.4, .4, .8, 1.05], .98, lean=-.24, sub=2, lip=.030, rake=2.0, depth=.7)
+    wing('delta', [((1.20, .72, .50), (1.36, -2.62, .53)), ((1.78, -.40, .505), (1.78, -2.74, .535)), ((2.42, -1.75, .53), (2.42, -2.98, .55))], .052, 'paint'); wing('tip', [((2.44, -1.45, .36), (2.44, -3.02, .37)), ((2.47, -1.80, .66), (2.47, -3.14, .69)), ((2.54, -2.30, 1.04), (2.54, -3.28, 1.09))], .026, 'carbon')
+    plate('floor', [(0, 3.1), (.35, 3.0), (.8, 1.9), (1.35, .3), (1.62, -1.2), (1.55, -2.5), (1.1, -2.95), (0, -2.95)], .070, .028)
+    wing('canard', [((.34, 3.42, .37), (.40, 2.80, .39)), ((.80, 3.02, .39), (.82, 2.62, .41)), ((1.16, 2.70, .41), (1.16, 2.44, .43))], .035, 'carbon'); wing('canp', [((1.16, 2.82, .34), (1.16, 2.36, .34)), ((1.18, 2.70, .52), (1.18, 2.36, .545))], .02, 'paint'); wing('fin', [((1.02, -1.60, .96), (1.02, -3.08, .86)), ((1.24, -2.28, 1.32), (1.24, -3.30, 1.29)), ((1.46, -2.92, 1.68), (1.46, -3.50, 1.67))], .046, 'paint')
+    wing('flap', [((1.52, -1.22, .60), (1.52, -2.05, .605)), ((2.12, -1.66, .58), (2.12, -2.24, .585))], .030, 'carbon', part=1); box('flaph', (1.82, -1.42, .585), (.75, .03, .03), 'metal', bevel=.006, rot=E3(z=-36), mirror=True)
+    louvres('lp', 1.00, -.15, .985, .24, 6, dz=.000, ang=20); louvres('lv', .26, -1.35, .985, .18, 6, dz=-.008); box('spine', (0, -1.75, 1.03), (.05, 1.9, .10), bevel=.012, rot=E3(3.2))
+    wing('dors', [((0, -1.55, 1.05), (0, -2.75, .96)), ((0, -2.25, 1.36), (0, -2.98, 1.34))], .035, 'paint', mirror=False)
+    for i in range(5): box('ribn%d' % i, (0, -2.28-i*.10, .93-i*.012), (.44, .045, .05), 'metal', bevel=.008)
+    nozzle('mainn', (0, -2.67, .56), .36); nozzle('podn', (.98, -3.28, .64), .225, mirror=True, L=.42)
 {'kestrel': kestrel, 'mantis': mantis, 'ironwood': ironwood, 'sable': sable}[SHIP]()
 dims = {'kestrel': (1.68, .235, 2.05, -2.4, 2.12, -3.55, 1.50), 'mantis': (1.53, .26, 2.6, -1.9, .87, -3.05, 1.60), 'ironwood': (1.86, .22, 1.6, -2.6, 2.15, -3.62, 1.50), 'sable': (.98, .16, 1.4, -2.2, 2.51, -3.18, .95)}[SHIP]
 px, pz, y0, y1, lx, ly, lz = dims
@@ -183,11 +200,11 @@ for i, (v, n) in enumerate(zip(V, N)):
         if c < 0: h = h-2*c*n; c = -c
         tot += c; q = tree.ray_cast(p, Vector(h), 2.2); hit += c*(1-min(1, q[3]/2.2)**.7) if q[0] else 0
     ao[i] = 1-hit/tot
-np.savez(OUT, v=V[:, [0, 2, 1]]*[1, 1, -1], n=N[:, [0, 2, 1]]*[1, 1, -1], f=F, m=M, p=Pt, ao=ao); print('SHIP', SHIP, 'verts', len(V), 'tris', len(F), 'dims', (V.max(0)-V.min(0)).round(2), 'ao', ao.mean().round(2))
+np.savez(OUT, v=V[:, [0, 2, 1]]*[1, 1, -1], n=N[:, [0, 2, 1]]*[1, 1, -1], f=F, m=M, p=Pt, ao=ao); print('SHIP', SHIP, 'verts', len(V), 'tris', len(F), 'dims', (V.max(0)-V.min(0)).round(2), 'ao', ao.mean().round(2), 't', round(time.time()-T0, 1), flush=True)
 if PRE:
     sc = bpy.context.scene; cfg = dict(paint=((.80, .78, .74), 0, .28, .8), carbon=((.018, .018, .02), 0, .35, .6), metal=((.55, .54, .52), 1, .3, 0), glass=((.01, .012, .016), 0, .04, 1), hot=((.36, .30, .27), 1, .38, 0), glow=((1, .5, .2), 0, .5, 0), dark=((.012, .012, .013), 0, .7, 0), lampL=((.1, .7, 1), 0, .5, 0), lampR=((1, .4, .1), 0, .5, 0), hover=((.4, .9, 1), 0, .5, 0))
     for m in mats: m.use_nodes = True; b = m.node_tree.nodes['Principled BSDF']; c, me, ro, co = cfg[m.name]; b.inputs['Base Color'].default_value = (*c, 1); b.inputs['Metallic'].default_value = me; b.inputs['Roughness'].default_value = ro; b.inputs['Coat Weight'].default_value = co; g = m.name in ('glow', 'lampL', 'lampR', 'hover'); b.inputs['Emission Color'].default_value = (*c, 1); b.inputs['Emission Strength'].default_value = 6 if g else 0
     w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; nt = w.node_tree; t = nt.nodes.new('ShaderNodeTexEnvironment'); t.image = bpy.data.images.load('/opt/blender-5.3.0/5.3/datafiles/studiolights/world/sunset.exr'); nt.links.new(t.outputs[0], nt.nodes['Background'].inputs[0]); nt.nodes['Background'].inputs[1].default_value = .9
     s = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN')); s.data.energy = 3; s.data.angle = .02; s.rotation_euler = (math.radians(58), 0, math.radians(-35)); COL.objects.link(s); gm = bpy.data.meshes.new('g'); gm.from_pydata([(-40, -40, -1.1), (40, -40, -1.1), (40, 40, -1.1), (-40, 40, -1.1)], [], [(0, 1, 2, 3)]); go = bpy.data.objects.new('g', gm); g = bpy.data.materials.new('gr'); g.use_nodes = True; g.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (.08, .08, .085, 1); gm.materials.append(g); COL.objects.link(go)
-    cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); COL.objects.link(cam); sc.camera = cam; e = bpy.data.objects.new('e', None); e.location = (0, .1, .5); COL.objects.link(e); k = cam.constraints.new('TRACK_TO'); k.target = e; sc.render.engine = 'CYCLES'; sc.cycles.samples = 14; sc.cycles.use_denoising = True; sc.view_settings.view_transform = 'AgX'
-    for i, (loc, lens, res) in enumerate([((6.2, 8.6, 2.6), 50, (960, 540)), ((-2.2, -9.0, 3.9), 50, (960, 540)), ((0.01, 0, 17), 50, (960, 540))]): cam.location = loc; cam.data.lens = lens; sc.render.resolution_x, sc.render.resolution_y = res; sc.render.filepath = PRE.replace('.png', f'_{i}.png'); bpy.ops.render.render(write_still=True)
+    cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); COL.objects.link(cam); sc.camera = cam; e = bpy.data.objects.new('e', None); e.location = (0, .1, .5); COL.objects.link(e); k = cam.constraints.new('TRACK_TO'); k.target = e; sc.render.engine = 'CYCLES'; sc.cycles.samples = 8; sc.cycles.use_denoising = True; sc.view_settings.view_transform = 'AgX'
+    for i, (loc, lens, res) in enumerate([((6.2, 8.6, 2.6), 50, (640, 360)), ((-2.2, -9.0, 3.9), 50, (640, 360)), ((0.01, 0, 17), 50, (640, 360))]): cam.location = loc; cam.data.lens = lens; sc.render.resolution_x, sc.render.resolution_y = res; sc.render.filepath = PRE.replace('.png', f'_{i}.png'); bpy.ops.render.render(write_still=True)

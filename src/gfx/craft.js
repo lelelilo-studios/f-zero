@@ -1,0 +1,94 @@
+// The craft: clearcoat paint, twill carbon, heat-tinted alloy, canopy with a pilot under it, animated airbrakes.
+import { THREE, U, litMaterial, material } from './lib.js';
+import { decode, inflate } from '../meshpack.js';
+import { LAYER } from './pipeline.js';
+import { makeLiveries, digitAtlas, PALETTES, RIVAL_PALETTES, LV, LS, LZ, LX } from './livery.js';
+import { SHIPS } from '../ships.js';
+export const ORIGIN_Y = -.56;                                          // hull floor relative to the simulated hover point
+const f1 = x => (+x).toFixed(4);
+const HOOK = `uniform vec3 uDP,uDN,uDT,uDR,uDCol;uniform vec4 uDW; // deck point, normal, tangent, right, colour; half width, lateral, sky, rail on
+vec3 craftRefl(vec3 R,vec3 P,float r,vec3 c){vec3 q=P-uDP;float up=dot(R,uDN),h=max(dot(q,uDN),.02),lat=dot(R,uDR),u0=dot(q,uDR)+uDW.y,w=r*.75+.015;
+  if(uDW.w>.5){float t=h/max(-up,.012);vec3 H=q+R*t;float hu=dot(H,uDR),ht=dot(H,uDT);float on=smoothstep(w,-w,up)*smoothstep(uDW.x+2.,uDW.x-.5,abs(hu+uDW.y));vec3 dc=uDCol*(1.-.85*exp(-hu*hu/3.4-ht*ht/12.));dc=mix(dc,horizonColor(R)*.8,1.-exp(-t*.004));c=mix(c,dc,on);
+  float sd=lat<0.?-1.:1.;t=(sd*uDW.x-u0)/(abs(lat)<1e-3?sd*1e-3:lat);if(t>0.&&t<120.){float y=h+t*up,e=r*r*t*.5+.03;float wl=smoothstep(1.15+e,1.15-e,y)*smoothstep(-.05-e,.05+e,y);c=mix(c,vec3(.16,.17,.18)*uDW.z+uDCol*.5,wl);vec3 L=sd<0.?vec3(.10,.72,1.):vec3(1.,.42,.08);float g=exp(-sq((y-.80)/(e+.05)))*.05/(e+.05);c+=L*g*8.*exp(-t*.02);}}
+  return c;}
+#define REFLECT_HOOK(R,P,r,c) craftRefl(R,P,r,c)
+`;
+function craftMaterial(spec, hinge, liv, digits, pal, num) {
+  const { numT: nt, numS: ns } = spec, C = new THREE.Vector3(...spec.canopy);
+  return litMaterial({
+    defines: { USE_C: 1 }, side: THREE.DoubleSide,
+    uniforms: { tLiv: { value: liv }, tDig: { value: digits }, uBase: { value: pal.base }, uA: { value: pal.a }, uB: { value: pal.b }, uNumC: { value: pal.num }, uPM: { value: pal.metal }, uDigit: { value: new THREE.Vector2(num >= 10 ? Math.floor(num / 10) : -1, num % 10) }, uFlap: { value: new THREE.Vector2() }, uThr: { value: 0 }, uHeat: { value: 0 }, uFlame: { value: new THREE.Color(...(pal.flame || [.30, .52, 1.])) }, uDmg: { value: 0 }, uRot: { value: new THREE.Matrix3() }, uSkyV: { value: 1 }, uWarm: { value: 0 }, uFlash: { value: 0 }, uCenter: { value: C }, uEye: { value: new THREE.Vector3() },
+      uDP: { value: new THREE.Vector3() }, uDN: { value: new THREE.Vector3(0, 1, 0) }, uDT: { value: new THREE.Vector3(0, 0, 1) }, uDR: { value: new THREE.Vector3(1, 0, 0) }, uDCol: { value: new THREE.Vector3(.1, .1, .1) }, uDW: { value: new THREE.Vector4(16, 0, 1, 1) } },
+    vdecl: 'uniform vec2 uFlap;out vec3 vP,vPN;flat out int vMat;',
+    vmain: `int part=int(color.g*255.+.5);vMat=int(color.r*255.+.5);vP=pos;vPN=nor;
+      if(part>0){float a=-(part==1?uFlap.x:uFlap.y)*.95;vec2 q=pos.yz-vec2(${f1(hinge[0])},${f1(hinge[1])});float cs=cos(a),sn=sin(a);pos.yz=vec2(q.x*cs-q.y*sn,q.x*sn+q.y*cs)+vec2(${f1(hinge[0])},${f1(hinge[1])});nor.yz=vec2(nor.y*cs-nor.z*sn,nor.y*sn+nor.z*cs);w=M*vec4(pos,1);vN=normalize(mat3(M)*nor);}`,
+    decl: `in vec3 vP,vPN;flat in int vMat;uniform sampler2D tLiv,tDig;uniform vec3 uBase,uA,uB,uNumC,uFlame,uCenter,uEye;uniform float uPM,uThr,uHeat,uDmg,uSkyV,uWarm,uFlash;uniform vec2 uDigit;uniform mat3 uRot;
+      float dig(vec2 q){ // q in 0..1 box
+        if(q.x<0.||q.x>1.||q.y<0.||q.y>1.)return 0.;float d;vec2 c;if(uDigit.x<0.){d=uDigit.y;c=vec2((q.x-.25)*2.,q.y);if(c.x<0.||c.x>1.)return 0.;}else{float k=step(.5,q.x);d=k>0.?uDigit.y:uDigit.x;c=vec2(fract(q.x*2.),q.y);}
+        return textureGrad(tDig,vec2((d+clamp(c.x,.02,.98))/10.,c.y),dFdx(q)*vec2(.2,1.),dFdy(q)*vec2(.2,1.)).r;}
+      vec3 heat(float t){return mix(mix(mix(vec3(.50,.48,.45),vec3(.52,.38,.20),smoothstep(.0,.35,t)),vec3(.34,.20,.34),smoothstep(.35,.62,t)),vec3(.16,.24,.38),smoothstep(.62,1.,t));}`,
+    hook: HOOK,
+    surf: `vec3 p=vP,n=normalize(vPN);float ao=vC.b,cv=vC.a,d=length(uCam-vW);s.ao=ao;s.sky=uSkyV;s.mask=1.;float grime=fbm(p.xz*2.3+p.y*3.),fine=vnoise(p.xz*31.+p.y*17.);s.extra=vec3(1.,.80,.56)*uWarm;
+    vec3 fl=uFlame*uThr;s.extra+=fl*2.2*smoothstep(2.3,3.9,p.z)*step(vPN.z,.999)*sat(n.z*.6+.35);
+    if(vMat==0){ // paint
+      vec3 an=abs(n);bool top=an.y>an.x*.72;float sd=n.x<0.?1.:0.;vec2 uv=top?vec2((p.x+${f1(LX)}),p.z+${f1(LZ)}):vec2(${f1(LX * 2)}+sd*1.8+clamp(p.y,.01,1.79),p.z+${f1(LZ)});uv*=${f1(LS / LV)};
+      vec2 g0=vec2(p.x,p.z),g1=vec2(p.y,p.z);vec2 dx=(top?dFdx(g0):dFdx(g1))*${f1(LS / LV)},dy=(top?dFdy(g0):dFdy(g1))*${f1(LS / LV)};vec4 L=textureGrad(tLiv,uv,dx,dy);
+      vec3 c=mix(mix(uBase,uA,L.r),uB,L.g);float dk=sat(1.-L.b*2.),wt=sat(L.b*2.-1.008);c=mix(c,vec3(.02,.022,.026),dk*.95);c=mix(c,vec3(.82,.81,.78),wt*.95);
+      vec2 q=top?(p.xz-vec2(${f1(nt[0])},${f1(nt[1])}))/vec2(${f1(nt[2])},${f1(nt[3])})+.5:(vec2(n.x<0.?p.z:-p.z,-p.y)-vec2(n.x<0.?${f1(ns[0])}:${f1(-ns[0])},${f1(-ns[1])}))/vec2(${f1(ns[2])},${f1(ns[3])})+.5;if(n.y>-.2)c=mix(c,uNumC,dig(q));
+      if(n.y<-.55)c=mix(c,vec3(.05),.7);
+      s.metal=uPM*(1.-max(dk,wt));s.rough=mix(.42,.34,s.metal);s.coat=1.;s.coatRough=.045+.09*smoothstep(.45,.8,grime);
+      if(uPM>.0||true){float fk=hash12(floor(vP.xz*260.+vP.y*180.));c*=1.+(fk-.5)*.18*exp(-d*.12)*(.4+uPM);}
+      float seam=L.a*exp(-d*.004);c*=1.-.82*seam;s.coat*=1.-.9*seam;
+      // soot aft, dust in the recesses, chipped leading edges
+      float soot=smoothstep(2.4,3.7,p.z+grime*.8)*.55;c*=1.-soot*.6;s.coatRough+=soot*.25;c=mix(c,c*vec3(.55,.52,.48),smoothstep(.75,.25,ao)*.55);
+      float chip=smoothstep(.52,.60,cv*.50+vnoise(p.xz*74.+p.y*41.)*.26+grime*.12+smoothstep(1.,-4.2,p.z)*.16)*exp(-d*.03);c=mix(c,vec3(.36,.355,.34),chip*.75);s.coat*=1.-chip;s.metal=mix(s.metal,.8,chip*.6);
+      float dm=smoothstep(1.02-uDmg*.62,1.10-uDmg*.62,fbm(p.zy*3.1+p.x*2.)+cv*.25);c=mix(c,vec3(.035,.033,.03),dm*.85);s.coat*=1.-dm;s.rough=mix(s.rough,.75,dm);
+      s.albedo=c;s.rough=max(s.rough,.05);
+    }else if(vMat==1){ // 2x2 twill
+      vec3 an=abs(n);vec2 q=(an.y>an.x&&an.y>an.z?p.xz:an.x>an.z?p.yz:p.xy)/.026;vec2 i=floor(q),f=fract(q)-.5;float wv=mod(i.x+i.y,4.)<2.?1.:0.;vec2 fq=fwidth(q);float fade=smoothstep(.55,.12,max(fq.x,fq.y));float ph=wv>.5?f.y:f.x;float sh=mix(.5,.5+.5*cos(ph*3.1),fade);
+      s.albedo=mix(vec3(.014,.015,.017),vec3(.052,.055,.062),mix(.42,wv,fade)*sh);s.rough=.36;s.coat=.85;s.coatRough=.09+.12*grime;vec3 b=normalize(cross(n,vec3(.31,.9,.2)));s.N=normalize(s.N+uRot*b*(wv-.5)*.16*fade);
+    }else if(vMat==2){s.metal=1.;s.albedo=vec3(.50,.49,.47)*(.75+.35*fine);s.rough=.30+.22*grime;
+    }else if(vMat==4){ // heat-worked petals
+      float e=0.;float z=p.z;float t=sat((z-2.95)/.95);s.metal=1.;s.albedo=heat(sat(t*1.05+grime*.35-.18))*(.72+.45*fine);s.rough=.34+.15*grime;vec3 inw=fl*(n.z<.2?1.:.35);float inside=gl_FrontFacing?0.:1.;s.emissive=uFlame*uHeat*(.10+.9*smoothstep(.9,.35,ao))*.55;
+    }else if(vMat==3){ // canopy: ray through the glass to a helmet
+      s.albedo=vec3(.006,.008,.010);s.rough=.05;s.spec=vec3(.055);s.coat=1.;s.coatRough=.02;vec3 rd=normalize(p-uEye);rd=normalize(rd-n*.22);vec3 oc=p-uCenter;float b=dot(oc,rd),c=dot(oc,oc)-.0225,h=b*b-c;
+      if(h>0.){vec3 hn=normalize(oc+rd*(-b-sqrt(h)));float vis=smoothstep(.0,-.25,hn.z-.12)*smoothstep(-.45,-.1,hn.y+.3);vec3 hc=mix(vec3(.80,.78,.73),vec3(.02),vis);float st=smoothstep(.035,.03,abs(hn.x));hc=mix(hc,uA,st*(1.-vis));s.albedo=hc*.30;}
+      else{vec3 o2=p-(uCenter+vec3(0.,-.34,.05));o2*=vec3(.62,1.,.9);vec3 r2=rd*vec3(.62,1.,.9);float a=dot(r2,r2);b=dot(o2,r2);c=dot(o2,o2)-.052;h=b*b-a*c;if(h>0.)s.albedo=vec3(.045,.04,.04);}
+    }else if(vMat==5){s.albedo=vec3(.02);s.emissive=mix(uFlame,vec3(1.,.93,.80),.45)*(.6+uThr*26.)*(.85+.3*vnoise(p.xy*24.+uTime*30.));
+    }else if(vMat==6){s.albedo=vec3(.012);s.rough=.8;
+    }else if(vMat==7){s.albedo=vec3(.1);s.emissive=vec3(.10,.72,1.)*14.;
+    }else if(vMat==8){s.albedo=vec3(.1);s.emissive=vec3(1.,.40,.08)*14.;
+    }else{s.albedo=vec3(.03);s.emissive=vec3(.18,.80,1.)*(1.6+uThr*3.);}
+    s.emissive+=uFlash*vec3(1.);`,
+  });
+}
+const depthMat = material({ vs: 'void main(){gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(position,1);}', fs: 'void main(){oCol=vec4(1);}', side: THREE.DoubleSide, colorWrite: false });
+export async function loadShips(metaP, bufP) {
+  const meta = await metaP, buf = await bufP, out = {}; const liv = await makeLiveries(SHIPS.map(s => s.id)), dig = digitAtlas();
+  await Promise.all(SHIPS.map(async s => { const m = meta[s.id]; const lods = await Promise.all(m.lods.map(async L => { const d = decode(L, await inflate(buf, L.off, L.len)), g = new THREE.BufferGeometry(); const sc = L.hi.map((h, i) => h - L.lo[i]), P = new Float32Array(L.nv * 3); for (let i = 0; i < L.nv; i++) for (let a = 0; a < 3; a++) P[i * 3 + a] = L.lo[a] + d.pos[i * 4 + a] / 65535 * sc[a];
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(d.nor, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(d.col, 4, true)); g.setIndex(new THREE.BufferAttribute(d.idx, 1)); g.computeBoundingSphere(); return g; })); out[s.id] = { lods, hinge: m.hinge, liv: liv[s.id], dig }; }));
+  return out;
+}
+const v3 = () => new THREE.Vector3(), damp = (r, dt) => 1 - Math.exp(-r * dt);
+export class CraftVisual {
+  constructor(lib, spec, pal, num, seed = 0) {
+    const L = lib[spec.id]; this.spec = spec; this.seed = seed; this.root = new THREE.Group(); this.root.name = 'craft'; this.root.matrixAutoUpdate = false; this.mat = craftMaterial(spec, L.hinge, L.liv, L.dig, pal, num); this.lods = L.lods.map(g => { const m = new THREE.Mesh(g, this.mat); m.visible = false; this.root.add(m); return m; });
+    this.shadow = new THREE.Mesh(L.lods[1], this.mat); this.shadow.layers.set(LAYER.DYNAMIC); this.shadow.userData.depthMat = depthMat; this.root.add(this.shadow);
+    this.roll = 0; this.pitchV = 0; this.yawV = 0; this.pos = v3(); this.fwd = v3(); this.up = v3(); this.right = v3(); this.flap = [0, 0]; this.bob = 0; this.spin = 0; this.vis = { pos: this.pos, fwd: v3(), up: v3(), right: v3() }; this.thr = 0; this.hidden = false;
+  }
+  /** c: sim craft; a: interpolation 0..1 between previous and current sim state */
+  update(c, pv, a, dt, t, cam) {
+    const V = this.vis, lp = (o, k) => o.set(pv[k][0] + (c[k][0] - pv[k][0]) * a, pv[k][1] + (c[k][1] - pv[k][1]) * a, pv[k][2] + (c[k][2] - pv[k][2]) * a); lp(this.pos, 'pos'); lp(V.fwd, 'fwd').normalize(); lp(V.up, 'up'); V.up.addScaledVector(V.fwd, -V.up.dot(V.fwd)).normalize(); V.right.crossVectors(V.fwd, V.up);
+    const sp = Math.min(1.3, c.speed / 168), ab = c.abR - c.abL; const kR = damp(7, dt);
+    this.roll += ((c.steer * .30 + ab * .20 + c.slip * .25) * (.35 + .65 * Math.min(1, sp)) + (c.shuntT > 0 ? c.shuntDir * .5 : 0) - this.roll) * kR; this.yawV += (ab * .10 + c.steer * .05 - this.yawV) * damp(6, dt); const acc = (c.surgeT > 0 ? .035 : 0) - c.in.brake * .04 * Math.min(1, sp * 2); this.pitchV += ((c.grounded ? acc : c.pitch * .9) - c.landQ * .05 - this.pitchV) * damp(8, dt);
+    const s = this.seed, bob = (Math.sin(t * 2.1 + s) * .035 + Math.sin(t * 3.7 + s * 2.) * .018) * (1.2 - Math.min(1, sp)) + Math.sin(t * 41 + s) * .006 * sp - c.landQ * .28 * (c.grounded ? 1 : 0);
+    const f = this.fwd.copy(V.fwd).multiplyScalar(Math.cos(this.yawV)).addScaledVector(V.right, Math.sin(this.yawV)), r0 = v3().crossVectors(f, V.up), u0 = V.up; f.multiplyScalar(Math.cos(this.pitchV)).addScaledVector(u0, Math.sin(this.pitchV)); const u1 = v3().crossVectors(r0, f), cr = Math.cos(this.roll), sr = Math.sin(this.roll);
+    this.up.copy(u1).multiplyScalar(cr).addScaledVector(r0, sr); this.right.crossVectors(f, this.up); const o = this.pos.clone().addScaledVector(V.up, ORIGIN_Y + bob + Math.abs(sr) * .55 + .0); const M = this.root.matrix.makeBasis(this.right, this.up, v3().copy(f).negate()).setPosition(o); this.root.matrixWorldNeedsUpdate = true; this.origin = o;
+    const dist = cam.position.distanceTo(o), fovK = Math.tan(cam.fov * Math.PI / 360) / .75, ld = dist * fovK < 26 ? 0 : dist * fovK < 85 ? 1 : 2; const show = !this.hidden && !(c.dead > 0) && !(c.invuln > 0 && Math.sin(t * 40) > .4); this.lods.forEach((m, i) => m.visible = show && i === ld); this.shadow.visible = show;
+    const u = this.mat.uniforms, k = damp(12, dt); this.flap[0] += (Math.max(c.abL, c.in.brake * .8) - this.flap[0]) * k; this.flap[1] += (Math.max(c.abR, c.in.brake * .8) - this.flap[1]) * k; u.uFlap.value.set(...this.flap); this.thr += (c.thrustVis - this.thr) * damp(14, dt); u.uThr.value = this.thr; u.uHeat.value += (Math.max(.25 * this.thr, this.thr - .55) - u.uHeat.value) * damp(1.4, dt); u.uDmg.value = 1 - c.hull / c.spec.hull; u.uRot.value.setFromMatrix4(M);
+    u.uEye.value.copy(cam.position).applyMatrix4(M.clone().invert());
+  }
+  /** where the deck is, so the bodywork can reflect it */
+  deck(f, u, sky, warm, lit, on) { const m = this.mat.uniforms; m.uDP.value.set(...f.p); m.uDN.value.set(...f.u); m.uDT.value.set(...f.t); m.uDR.value.set(...f.r); m.uDW.value.set(f.hw, u, sky, on ? 1 : 0); m.uSkyV.value = sky; m.uWarm.value = warm; m.uDCol.value.set(.075 * sky + .06 * lit, .078 * sky + .05 * lit, .088 * sky + .032 * lit).addScalar(.004).add(v3().set(1, .8, .56).multiplyScalar(warm * .035)); }
+}
+export const paletteFor = (spec, player, i) => player ? { pal: PALETTES[spec.id], num: spec.number } : (() => { const p = RIVAL_PALETTES[i % RIVAL_PALETTES.length]; return { pal: p, num: p.n }; })();

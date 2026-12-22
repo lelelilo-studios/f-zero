@@ -15,9 +15,11 @@ def delta16(a): d = np.diff(a.astype('i4'), axis=0, prepend=0); d = ((d+32768) &
 def delta8(a): d = np.diff(a.astype('i4'), axis=0, prepend=0); d = ((d+128) & 255)-128; return (((d << 1) ^ (d >> 31)) & 255).astype('u1')
 def octa(n):
     n = n/(np.abs(n).sum(1, keepdims=True)+1e-9); p = np.where(n[:, 1:2] >= 0, n[:, [0, 2]], (1-np.abs(n[:, [2, 0]]))*np.where(n[:, [0, 2]] >= 0, 1, -1)); return np.round((p*.5+.5)*255).astype('u1')
-def encode(v, n, f, c):
+def octa16(n):
+    n = n/(np.abs(n).sum(1, keepdims=True)+1e-9); p = np.where(n[:, 1:2] >= 0, n[:, [0, 2]], (1-np.abs(n[:, [2, 0]]))*np.where(n[:, [0, 2]] >= 0, 1, -1)); return np.round((p*.5+.5)*65535).astype('u2')
+def encode(v, n, f, c, fine=False):
     """v float positions, n unit normals, f faces, c (nv,4) 0..1 -> dict(meta), bytes"""
     o, f = reorder(v, f); v, n, c = v[o], n[o], c[o]; lo, hi = v.min(0), v.max(0); q = np.round((v-lo)/(hi-lo+1e-9)*65535).astype('u2')
     x = f.ravel(); hw = np.maximum.accumulate(np.concatenate([[-1], x]))[:-1]+1; code = (hw-x).astype('u4'); assert code.max() < 2**24
-    raw = planes(delta16(q))+planes(delta8(octa(n)))+planes(delta8(np.round(np.clip(c, 0, 1)*255).astype('u1')))+planes(code.astype('<u4'))[:3*len(x)]
-    z = zlib.compress(raw, 9); return dict(nv=len(v), ni=len(x), lo=lo.round(3).tolist(), hi=hi.round(3).tolist(), raw=len(raw)), z
+    raw = planes(delta16(q))+(planes(delta16(octa16(n))) if fine else planes(delta8(octa(n))))+planes(delta8(np.round(np.clip(c, 0, 1)*255).astype('u1')))+planes(code.astype('<u4'))[:3*len(x)]
+    z = zlib.compress(raw, 9); return dict(**({'n16': 1} if fine else {}), nv=len(v), ni=len(x), lo=lo.round(3).tolist(), hi=hi.round(3).tolist(), raw=len(raw)), z
