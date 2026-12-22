@@ -187,10 +187,10 @@ function glassMaterial(track) {
       float shut=smoothstep(uTube.x,uTube.y,S)*smoothstep(uTube.w,uTube.z,S),lw=.10+.4*px,ld=smoothstep(.5+fS/24.,.5-fS/24.,abs(fract(S/24.)-.5)*2.)*.75+.25;float ln=smoothstep(lw+px,lw,abs(abs(u)-26.7))*min(1.,.16/max(px,.12));ln*=ld*smoothstep(.45,1.,shut);em+=vec3(.30,.75,1.)*ln*.62;solid=max(solid,ln*.55);
       em+=vec3(1)*(u<0.?vec3(.10,.72,1.):vec3(1.,.42,.08))*bar(e,.32,.07)*(3.2+1.4*sin(S*.05-uTime*9.));
       {float wl=vW.y+.35*(vnoise(vec2(S*.35,uTime*.9))-.5)+.18*(vnoise(vec2(S*1.7+u*1.1,uTime*1.7))-.5),fo=exp(-sq(wl/.38))*(.55+.9*vnoise(vec2(S,u)*2.6+uTime*.5))+exp(-max(-wl,0.)*.9)*step(wl,0.)*.45*smoothstep(.45,.8,vnoise(vec2(S,u)*1.4-uTime*.35));fo=sat(fo)*step(.4,e);alb=mix(alb,vec3(.80,.84,.85),fo);solid=max(solid,fo*.9);em+=vec3(.10,.42,.46)*exp(-max(-wl,0.)*.35)*step(wl,0.)*.35*step(.4,e);}
-      Plate p=plates(S,u,vW,px,d);if(p.on>0.){alb=mix(alb,p.alb,p.on);rough=mix(rough,p.rough,p.on);metal=p.metal;solid=max(solid,p.on*.93);em*=1.-p.on;}em+=p.em;
+      Plate p=plates(S,u,vW,px,d);if(p.on>0.){alb=mix(alb,p.alb,p.on);rough=mix(rough,p.rough,p.on);metal=p.metal;solid=max(solid,p.on);em*=1.-p.on;}
       // each craft still throws its glow on the glass, and dulls what is under it
-      float occ=1.;for(int i=0;i<8;i++){vec3 b=vW-uBlob[i].xyz;float r2=dot(b,b);if(r2<300.){float ax=dot(b,T),ay=dot(b,Rt);occ*=1.-.45*uBlob[i].w*exp(-sq(sq(ax/3.15))-sq(sq(ay/1.85)));float bx=ax+3.4;em+=uGlow[i].rgb*uGlow[i].a*.035/(1.+bx*bx*(bx>0.?1.5:.18)+ay*ay*1.6);}}
-      Surf s=newSurf(Nf);s.albedo=alb;s.rough=rough;s.metal=metal;s.shadow=deep?1.:.6;vec3 lit=shade(s,vW);a=max(a,1.-occ);c=mix(c,lit,sat(solid))+em;a=mix(a,1.,sat(solid));if(outer)c*=.8;
+      float occ=1.;vec3 gl=vec3(0);for(int i=0;i<8;i++){vec3 b=vW-uBlob[i].xyz;float r2=dot(b,b);if(r2<400.){float ax=dot(b,T),ay=dot(b,Rt);occ*=1.-mix(.45,.86,p.on)*uBlob[i].w*exp(-sq(sq(ax/3.15))-sq(sq(ay/1.85)));float bx=ax+3.4;gl+=mix(uGlow[i].rgb,vec3(dot(uGlow[i].rgb,vec3(.33))),.25)*uGlow[i].a/(1.+bx*bx*(bx>0.?1.5:.22)+ay*ay*1.9);}}em+=gl*.035*(1.-p.on)+p.em*mix(.3,1.,occ);alb*=mix(1.,mix(.45,1.,occ),p.on); // a plate on the glass is lit by the same rules as one on the road, or the joint shows
+      Surf s=newSurf(Nf);s.albedo=alb;s.rough=rough;s.metal=metal;s.shadow=deep?1.:.6;s.extra=gl*.62*p.on+vec3(.62,.90,1.)*p.on*.2*smoothstep(.6,1.,shut);s.ao=mix(1.,occ,p.on);vec3 lit=shade(s,vW);a=max(a,1.-occ);c=mix(c,lit,sat(solid))+em;a=mix(a,1.,sat(solid));if(outer)c*=.8;
       float aw=sat(a);c=applyFog(c/max(aw,.02),vW)*max(aw,.02);oCol=vec4(min(c,vec3(60.)),aw);}`,
   });
 }
