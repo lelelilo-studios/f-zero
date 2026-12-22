@@ -10,9 +10,9 @@ export class Track {
     this.step = d.length / d.n;
     this.P = Float64Array.from(d.pos); this.T = Float64Array.from(d.tan); this.U = Float64Array.from(d.up);
     this.HW = Float64Array.from(d.hw); this.CUP = Float64Array.from(d.cup); this.K = Float64Array.from(d.k);
-    this._f = this.newFrame(); this._g = this.newFrame();
+    this._f = this.newFrame(); this._a = this.newFrame(); this._b = this.newFrame();
   }
-  newFrame() { return { p: [0, 0, 0], t: [0, 0, 1], u: [0, 1, 0], r: [1, 0, 0], hw: 16, cup: 0, k: 0 }; }
+  newFrame() { return { p: [0, 0, 0], t: [0, 0, 1], u: [0, 1, 0], r: [1, 0, 0], n0: [0, 1, 0], hw: 16, cup: 0, k: 0, m: 1, kn: 0 }; }
   wrap(s) { const L = this.length; s %= L; return s < 0 ? s + L : s; }
   /** signed shortest distance a-b around the lap */
   delta(a, b) { const L = this.length; let d = (a - b) % L; if (d > L / 2) d -= L; if (d < -L / 2) d += L; return d; }
@@ -52,6 +52,19 @@ export class Track {
     }
     return o;
   }
+  /** The road as a craft rides it at (s,u). Where the road twists, the lane beside the centreline climbs or dives while the centreline does not, so
+      here t and u are the lane's own direction and normal. n0: normal across the road (project() measures h along it), m: metres of lane per metre
+      of s, kn: how sharply the lane curves up (+) or falls away (-). */
+  ride(s, u, o = this.newFrame()) {
+    const A = this._a, B = this._b, g = this.gap; let da = 4, db = 4;
+    if (s <= g[0] && s + db > g[0]) db = Math.max(.5, g[0] - s); if (s >= g[1] && s - da < g[1]) da = Math.max(.5, s - g[1]);          // never feel across the lip of the leap
+    this.surface(s - da, u, A); this.surface(s + db, u, B); this.surface(s, u, o); let m = 0, d = 0, l = 0, kn = 0; const { t, u: n, r, n0, p } = o;
+    for (let q = 0; q < 3; q++) { n0[q] = n[q]; kn += 2 * ((B.p[q] - p[q]) / db - (p[q] - A.p[q]) / da) / (da + db) * n[q]; t[q] = (B.p[q] - A.p[q]) / (da + db); m += t[q] * t[q]; }
+    m = Math.sqrt(m); for (let q = 0; q < 3; q++) { t[q] /= m; d += t[q] * n[q]; } for (let q = 0; q < 3; q++) { n[q] -= d * t[q]; l += n[q] * n[q]; } l = Math.sqrt(l); for (let q = 0; q < 3; q++) n[q] /= l;
+    r[0] = t[1] * n[2] - t[2] * n[1]; r[1] = t[2] * n[0] - t[0] * n[2]; r[2] = t[0] * n[1] - t[1] * n[0]; o.m = m; o.kn = kn / (m * m); return o;
+  }
+  /** plan curvature of the centreline, + turns left */
+  curv(s) { const x = this.wrap(s) / this.step, i = Math.floor(x) % this.n, t = x - Math.floor(x); return this.K[i] * (1 - t) + this.K[(i + 1) % this.n] * t; }
   /** project a world point; sHint keeps it local. Returns {s,u,h} */
   project(x, y, z, sHint, out = {}) {
     let s = sHint; const f = this._f;

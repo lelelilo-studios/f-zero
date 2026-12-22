@@ -1,4 +1,6 @@
 // Four craft, one physics model. Ratings steer real numbers in sim.js.
+/** the hulls are modelled large and raced at this scale: about a tenth of the road's width */
+export const SCALE = .64;
 export const SHIPS = [
   { id: 'kestrel', half: 2.17, canopy: [0, 1.02, -.62], noz: [[0, .56, 3.84, .31], [1.68, .56, 3.78, .20], [-1.68, .56, 3.78, .20]], tips: [2.12, 1.52, 3.55], intake: [1.56, .455, -2.6], numT: [0, -2.62, .46, .62], numS: [2.55, .56, .62, .40], name: 'Kestrel', maker: 'Halden Aero', number: 7, hull: 100, top: 1.000, accel: 1.00, grip: 1.00, turn: 1.00, surge: 1.00, mass: 1.00,
     blurb: 'Balanced and honest. Forgives a late airbrake.' },

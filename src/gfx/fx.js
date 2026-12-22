@@ -1,6 +1,6 @@
 // Everything that glows, burns, sprays or trails. All motion is analytic in the vertex shader; the CPU only writes spawns.
 import { THREE, U, material } from './lib.js';
-import { ORIGIN_Y } from './craft.js';
+import { SCALE } from '../ships.js';
 const KEEP = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, transparent: true, depthWrite: false };
 const ADD = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor, transparent: true, depthWrite: false };
 const inst = (g, n, defs) => { const I = new THREE.InstancedBufferGeometry(); I.index = g.index; for (const k in g.attributes) I.setAttribute(k, g.attributes[k]); const a = {}; for (const [k, s] of Object.entries(defs)) { a[k] = new THREE.InstancedBufferAttribute(new Float32Array(n * s), s); a[k].setUsage(THREE.DynamicDrawUsage); I.setAttribute(k, a[k]); } I.instanceCount = 0; return [I, a]; };
@@ -43,10 +43,10 @@ export class FX {
     this.t = t; const c0 = this.lastCam; if (c0 && dt > 0) { this.tmp.copy(cam.position).sub(c0).divideScalar(dt); if (this.tmp.lengthSq() < 250000) this.camVel.copy(this.tmp); else this.camVel.set(0, 0, 0); } (this.lastCam ||= new THREE.Vector3()).copy(cam.position);
     let k = 0; const { iP, iD, iS, iC } = this.pl, v = this.tmp, w = this.tmp2; const flame = this.flame ||= new Map();
     fleet.forEach((f, i) => { const c = craft[i], M = f.root.matrix; if (f.hidden || c.dead > 0) { this.cut(i); return; } const bs = flame.get(i) || 0, nb = bs + ((c.surgeT > 0 ? 1 : c.padT > 0 || c.kick > 0 ? .55 : 0) - bs) * (1 - Math.exp(-dt * 9)); flame.set(i, nb); const col = f.mat.uniforms.uFlame.value;
-      f.spec.noz.forEach((n, j) => { v.set(n[0], n[1], n[2] - .10).applyMatrix4(M); w.set(0, 0, 1).transformDirection(M); iP.array.set([v.x, v.y, v.z], k * 3); iD.array.set([w.x, w.y, w.z], k * 3); iS.array.set([n[3], Math.min(1, f.thr), nb, i * 3.1 + j], k * 4); iC.array.set([col.r, col.g, col.b], k * 3); k++; });
+      f.spec.noz.forEach((n, j) => { v.set(n[0], n[1], n[2] - .10).applyMatrix4(M); w.set(0, 0, 1).transformDirection(M); iP.array.set([v.x, v.y, v.z], k * 3); iD.array.set([w.x, w.y, w.z], k * 3); iS.array.set([n[3] * SCALE, Math.min(1, f.thr), nb, i * 3.1 + j], k * 4); iC.array.set([col.r, col.g, col.b], k * 3); k++; });
       // ribbons: two exhaust trails, two vapour lines
       const pods = f.spec.noz.slice(-2), tp = f.spec.tips, load = Math.min(1, Math.abs(c.slip) * 3.2 + Math.max(c.abL, c.abR) * .35) * Math.max(0, Math.min(1, (c.speed - 95) / 70)) + (c.airTime > .15 ? .35 : 0); const hot = nb * .55 + (c.draft > .4 ? .12 : 0);
-      if (i * 4 + 3 < this.nr) { for (let q = 0; q < 2; q++) { this.rib[i * 4 + q].own = c.isPlayer; v.set(pods[q][0], pods[q][1], pods[q][2] + .4).applyMatrix4(M); this.push(i * 4 + q, v, hot, pods[q][3] * .72, [col.r * 1.5, col.g * 1.5, col.b * 1.5], 0); v.set(tp[0] * (q ? -1 : 1), tp[1], tp[2] - .1).applyMatrix4(M); this.push(i * 4 + 2 + q, v, Math.max(0, load - .4) * .17, .02 + .03 * load, [1, 1, 1], 1); } }
+      if (i * 4 + 3 < this.nr) { for (let q = 0; q < 2; q++) { this.rib[i * 4 + q].own = c.isPlayer; v.set(pods[q][0], pods[q][1], pods[q][2] + .4).applyMatrix4(M); this.push(i * 4 + q, v, hot, pods[q][3] * .72 * SCALE, [col.r * 1.5, col.g * 1.5, col.b * 1.5], 0); v.set(tp[0] * (q ? -1 : 1), tp[1], tp[2] - .1).applyMatrix4(M); this.push(i * 4 + 2 + q, v, Math.max(0, load - .4) * .17, .014 + .02 * load, [1, 1, 1], 1); } }
     });
     this.plG.instanceCount = k; for (const a of [iP, iD, iS, iC]) a.needsUpdate = true; this.build(dt); for (const P of [this.sp, this.pf]) if (P.dirty) { for (const a of Object.values(P.a)) a.needsUpdate = true; P.dirty = false; }
   }

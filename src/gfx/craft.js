@@ -3,12 +3,12 @@ import { THREE, U, litMaterial, material } from './lib.js';
 import { decode, inflate } from '../meshpack.js';
 import { LAYER } from './pipeline.js';
 import { makeLiveries, digitAtlas, PALETTES, RIVAL_PALETTES, LV, LS, LZ, LX } from './livery.js';
-import { SHIPS } from '../ships.js';
-export const ORIGIN_Y = -.56;                                          // hull floor relative to the simulated hover point
+import { SHIPS, SCALE } from '../ships.js';
+export const ORIGIN_Y = -.56 * SCALE;                                          // hull floor relative to the simulated hover point
 const f1 = x => (+x).toFixed(4);
 const HOOK = `uniform vec3 uDP,uDN,uDT,uDR,uDCol;uniform vec4 uDW;uniform vec2 uRing; // deck point, normal, tangent, right, colour; half width, lateral, sky, rail on
 vec3 craftRefl(vec3 R,vec3 P,float r,vec3 c){vec3 q=P-uDP;float up=dot(R,uDN),h=max(dot(q,uDN),.02),lat=dot(R,uDR),u0=dot(q,uDR)+uDW.y,w=r*.75+.015;
-  if(uDW.w>.5){float t=h/max(-up,.012);vec3 H=q+R*t;float hu=dot(H,uDR),ht=dot(H,uDT);float on=smoothstep(w,-w,up)*smoothstep(uDW.x+2.,uDW.x-.5,abs(hu+uDW.y));vec3 dc=uDCol*(1.-.85*exp(-hu*hu/3.4-ht*ht/12.));dc=mix(dc,horizonColor(R)*.8,1.-exp(-t*.004));c=mix(c,dc,on);
+  if(uDW.w>.5){float t=h/max(-up,.012);vec3 H=q+R*t;float hu=dot(H,uDR),ht=dot(H,uDT);float on=smoothstep(w,-w,up)*smoothstep(uDW.x+2.,uDW.x-.5,abs(hu+uDW.y));vec3 dc=uDCol*(1.-.85*exp(-hu*hu/1.4-ht*ht/4.9));dc=mix(dc,horizonColor(R)*.8,1.-exp(-t*.004));c=mix(c,dc,on);
   float sd=lat<0.?-1.:1.;t=(sd*uDW.x-u0)/(abs(lat)<1e-3?sd*1e-3:lat);if(t>0.&&t<120.){float y=h+t*up,e=r*r*t*.5+.03;float wl=smoothstep(1.15+e,1.15-e,y)*smoothstep(-.05-e,.05+e,y);c=mix(c,vec3(.16,.17,.18)*uDW.z+uDCol*.5,wl);vec3 L=sd<0.?vec3(.10,.72,1.):vec3(1.,.42,.08);float g=exp(-sq((y-.80)/(e+.05)))*.05/(e+.05);c+=L*g*8.*exp(-t*.02);}}
   // under rock the sky is gone: what the paint mirrors is a dim vault and the hoop lights sweeping past
   if(uRing.x>.002){float cl=max(dot(R,uDN),0.),t=(12.6-h)/max(cl,.10),x=uRing.y+dot(q,uDT)+t*dot(R,uDT),d=abs(fract(x/24.+.5)-.5)*24.,w=.20+t*(r*r*1.1+.012);float ring=exp(-d*d/(w*w))*.20/w;c+=uRing.x*(vec3(.115,.092,.070)*(.35+.65*smoothstep(-.4,.7,dot(R,uDN)))+vec3(1.,.82,.60)*15.*ring*smoothstep(.02,.22,cl));}
@@ -82,18 +82,21 @@ export class CraftVisual {
   constructor(lib, spec, pal, num, seed = 0) {
     const L = lib[spec.id]; this.spec = spec; this.seed = seed; this.root = new THREE.Group(); this.root.name = 'craft'; this.root.matrixAutoUpdate = false; this.mat = craftMaterial(spec, L.hinge, L.liv, L.dig, pal, num); this.lods = L.lods.map(g => { const m = new THREE.Mesh(g, this.mat); m.visible = false; this.root.add(m); return m; });
     this.shadow = new THREE.Mesh(L.lods[1], this.mat); this.shadow.layers.set(LAYER.DYNAMIC); this.shadow.userData.depthMat = depthMat; this.root.add(this.shadow);
-    this.roll = 0; this.pitchV = 0; this.yawV = 0; this.pos = v3(); this.fwd = v3(); this.up = v3(); this.right = v3(); this.flap = [0, 0]; this.bob = 0; this.spin = 0; this.vis = { pos: this.pos, fwd: v3(), up: v3(), right: v3() }; this.thr = 0; this.hidden = false;
+    this.roll = 0; this.rollV = 0; this.pitchV = 0; this.yawV = 0; this.pos = v3(); this.fwd = v3(); this.up = v3(); this.right = v3(); this.flap = [0, 0]; this.bob = 0; this.spin = 0; this.vis = { pos: this.pos, fwd: v3(), up: v3(), right: v3(), vel: v3(), s: 0, u: 0, h: 0, head: 0, steer: 0, slip: 0, grounded: true }; this.thr = 0; this.hidden = false;
   }
   /** c: sim craft; a: interpolation 0..1 between previous and current sim state */
   update(c, pv, a, dt, t, cam) {
-    const V = this.vis, lp = (o, k) => o.set(pv[k][0] + (c[k][0] - pv[k][0]) * a, pv[k][1] + (c[k][1] - pv[k][1]) * a, pv[k][2] + (c[k][2] - pv[k][2]) * a); lp(this.pos, 'pos'); lp(V.fwd, 'fwd').normalize(); lp(V.up, 'up'); V.up.addScaledVector(V.fwd, -V.up.dot(V.fwd)).normalize(); V.right.crossVectors(V.fwd, V.up);
-    const sp = Math.min(1.3, c.speed / 168), ab = c.abR - c.abL; const kR = damp(7, dt);
-    this.roll += ((c.steer * .30 + ab * .20 + c.slip * .25) * (.35 + .65 * Math.min(1, sp)) + (c.shuntT > 0 ? c.shuntDir * .5 : 0) - this.roll) * kR; this.yawV += (ab * .10 + c.steer * .05 - this.yawV) * damp(6, dt); const acc = (c.surgeT > 0 ? .035 : 0) - c.in.brake * .04 * Math.min(1, sp * 2); this.pitchV += ((c.grounded ? acc : c.pitch * .9) - c.landQ * .05 - this.pitchV) * damp(8, dt);
-    const s = this.seed, bob = (Math.sin(t * 2.1 + s) * .035 + Math.sin(t * 3.7 + s * 2.) * .018) * (1.2 - Math.min(1, sp)) + Math.sin(t * 41 + s) * .006 * sp - c.landQ * .28 * (c.grounded ? 1 : 0);
+    const V = this.vis, lp = (o, k) => o.set(pv[k][0] + (c[k][0] - pv[k][0]) * a, pv[k][1] + (c[k][1] - pv[k][1]) * a, pv[k][2] + (c[k][2] - pv[k][2]) * a); lp(this.pos, 'pos'); lp(V.fwd, 'fwd').normalize(); lp(V.up, 'up'); V.up.addScaledVector(V.fwd, -V.up.dot(V.fwd)).normalize(); V.right.crossVectors(V.fwd, V.up); lp(V.vel, 'vel');
+    V.s = c.track.wrap(pv.s + c.track.delta(c.s, pv.s) * a); { let d = c.head - pv.head; d -= Math.round(d / 6.28318531) * 6.28318531; V.head = pv.head + d * a; } for (const k of ['u', 'h', 'steer', 'slip']) V[k] = pv[k] + (c[k] - pv[k]) * a; V.grounded = c.grounded;
+    // the hull answers the thumb before the course does: it leans on the input, the heading follows. Critically damped, so it never wobbles back
+    const sp = Math.min(1.3, c.speed / 168), ab = c.abR - c.abL, lean = Math.min(1, .35 + .65 * sp), want = ((c.in.steer * .45 + V.steer * .55) * .34 + ab * .20 + V.slip * -.22) * lean + (c.shuntT > 0 ? c.shuntDir * .42 : 0);
+    if (dt > 0) { const w = 13, x = this.roll - want, q = this.rollV + w * x, e = Math.exp(-w * dt); this.roll = want + (x + q * dt) * e; this.rollV = (this.rollV - q * w * dt) * e; }
+    this.yawV += (ab * .06 + V.steer * .06 - this.yawV) * damp(9, dt); const acc = (c.surgeT > 0 ? .035 : 0) - c.in.brake * .04 * Math.min(1, sp * 2); this.pitchV += ((c.grounded ? acc : c.pitch * .9) - c.landQ * .05 - this.pitchV) * damp(8, dt);
+    const s = this.seed, bob = ((Math.sin(t * 2.1 + s) * .035 + Math.sin(t * 3.7 + s * 2.) * .018) * (1.15 - Math.min(1, sp)) + Math.sin(t * 41 + s) * .004 * sp) * SCALE;
     const f = this.fwd.copy(V.fwd).multiplyScalar(Math.cos(this.yawV)).addScaledVector(V.right, Math.sin(this.yawV)), r0 = v3().crossVectors(f, V.up), u0 = V.up; f.multiplyScalar(Math.cos(this.pitchV)).addScaledVector(u0, Math.sin(this.pitchV)); const u1 = v3().crossVectors(r0, f), cr = Math.cos(this.roll), sr = Math.sin(this.roll);
-    this.up.copy(u1).multiplyScalar(cr).addScaledVector(r0, sr); this.right.crossVectors(f, this.up); const o = this.pos.clone().addScaledVector(V.up, ORIGIN_Y + bob + Math.abs(sr) * .55 + .0); const M = this.root.matrix.makeBasis(this.right, this.up, v3().copy(f).negate()).setPosition(o); this.root.matrixWorldNeedsUpdate = true; this.origin = o;
-    const dist = cam.position.distanceTo(o), fovK = Math.tan(cam.fov * Math.PI / 360) / .75, ld = dist * fovK < 26 ? 0 : dist * fovK < 85 ? 1 : 2; const show = !this.hidden && !(c.dead > 0) && !(c.invuln > 0 && Math.sin(t * 40) > .4); this.lods.forEach((m, i) => m.visible = show && i === ld); this.shadow.visible = show;
-    const u = this.mat.uniforms, k = damp(12, dt); this.flap[0] += (Math.max(c.abL, c.in.brake * .8) - this.flap[0]) * k; this.flap[1] += (Math.max(c.abR, c.in.brake * .8) - this.flap[1]) * k; u.uFlap.value.set(...this.flap); this.thr += (c.thrustVis - this.thr) * damp(14, dt); u.uThr.value = this.thr; u.uHeat.value += (Math.max(.25 * this.thr, this.thr - .55) - u.uHeat.value) * damp(1.4, dt); u.uDmg.value = 1 - c.hull / c.spec.hull; u.uRot.value.setFromMatrix4(M);
+    this.up.copy(u1).multiplyScalar(cr).addScaledVector(r0, sr); this.right.crossVectors(f, this.up); const o = this.pos.clone().addScaledVector(V.up, ORIGIN_Y + bob + Math.abs(sr) * .62); const back = v3().copy(f).negate(), M = this.root.matrix.makeBasis(this.right, this.up, back); this.mat.uniforms.uRot.value.setFromMatrix4(M); M.scale(v3().setScalar(SCALE)).setPosition(o); this.root.matrixWorldNeedsUpdate = true; this.origin = o;
+    const dist = cam.position.distanceTo(o), fovK = Math.tan(cam.fov * Math.PI / 360) / .75, ld = dist * fovK < 19 ? 0 : dist * fovK < 60 ? 1 : 2; const show = !this.hidden && !(c.dead > 0) && !(c.invuln > 0 && Math.sin(t * 40) > .4); this.lods.forEach((m, i) => m.visible = show && i === ld); this.shadow.visible = show;
+    const u = this.mat.uniforms, k = damp(12, dt); this.flap[0] += (Math.max(c.abL, c.in.brake * .8) - this.flap[0]) * k; this.flap[1] += (Math.max(c.abR, c.in.brake * .8) - this.flap[1]) * k; u.uFlap.value.set(...this.flap); this.thr += (c.thrustVis - this.thr) * damp(14, dt); u.uThr.value = this.thr; u.uHeat.value += (Math.max(.25 * this.thr, this.thr - .55) - u.uHeat.value) * damp(1.4, dt); u.uDmg.value = 1 - c.hull / c.spec.hull;
     u.uEye.value.copy(cam.position).applyMatrix4(M.clone().invert());
   }
   /** where the deck is, so the bodywork can reflect it */
@@ -111,7 +114,7 @@ export class Ghost {
   /** d: flat list of s,u,h sampled every `step` seconds of the lap */
   update(d, step, lapT, track, cam, t) {
     const n = d.length / 3, x = lapT / step, i = Math.floor(x); if (!(i >= 0 && i < n - 1)) { this.mesh.visible = false; return; } const q = x - i, L = track.length; let a = d[i * 3], b = d[i * 3 + 3]; if (b < a - L / 2) b += L; else if (b > a + L / 2) a += L;
-    const s = a + (b - a) * q, u = d[i * 3 + 1] + (d[i * 3 + 4] - d[i * 3 + 1]) * q, h = d[i * 3 + 2] + (d[i * 3 + 5] - d[i * 3 + 2]) * q, f = this.f ??= track.newFrame(); track.surface(track.wrap(s), u, f); const U = v3().set(...f.u), T = v3().set(...f.t).addScaledVector(v3().set(...f.r), (d[i * 3 + 4] - d[i * 3 + 1]) / Math.max(4, b - a)).normalize(), R = v3().crossVectors(T, U).normalize(), P = v3().set(...f.p).addScaledVector(U, h + ORIGIN_Y); this.mesh.matrix.makeBasis(R, U, T.clone().negate()).setPosition(P); this.mesh.matrixWorldNeedsUpdate = true;
+    const s = a + (b - a) * q, u = d[i * 3 + 1] + (d[i * 3 + 4] - d[i * 3 + 1]) * q, h = d[i * 3 + 2] + (d[i * 3 + 5] - d[i * 3 + 2]) * q, f = this.f ??= track.newFrame(); track.ride(track.wrap(s), u, f); const U = v3().set(...f.u), T = v3().set(...f.t).addScaledVector(v3().set(...f.r), (d[i * 3 + 4] - d[i * 3 + 1]) / Math.max(4, b - a)).normalize(), R = v3().crossVectors(T, U).normalize(), P = v3().set(...f.p).addScaledVector(U, h + ORIGIN_Y); this.mesh.matrix.makeBasis(R, U, T.clone().negate()).scale(v3().setScalar(SCALE)).setPosition(P); this.mesh.matrixWorldNeedsUpdate = true;
     this.mat.uniforms.uT.value = t; this.mat.uniforms.uFade.value = Math.max(0, Math.min(1, (P.distanceTo(cam.position) - 5) / 12)); this.mesh.visible = true;
   }
 }
