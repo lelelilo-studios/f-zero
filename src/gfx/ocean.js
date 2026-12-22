@@ -77,7 +77,7 @@ export class Ocean {
       if(uReflOn>.5){float tl=clamp(dist*.0009,0.,1.);vec3 Q=vec3(vW.x,0.,vW.z)+vec3(N.x,0,N.z)*min(dist,900.)*.55*(1.-.55*tl);vec4 q=uReflM*vec4(Q,1);vec2 uv=q.xy/q.w;float e=a*.33/(.35+dist*.0006);vec4 r=vec4(0);
         float j=hash12(gl_FragCoord.xy)-.5;for(int i=0;i<5;i++){float o=(float(i)-2.+j)/2.5;r+=textureLod(tRefl,clamp(uv+vec2(o*e*.12,o*e),.001,.999),clamp(log2(1.+e*90.),0.,4.));}r/=5.;sky=mix(sky,r.rgb/max(r.a,1e-3),clamp(r.a,0.,1.)*smoothstep(-.02,.02,uv.y));}
       // refracted light: deep blue-green body, turquoise over the reef fringe
-      vec3 E=irradiance(vec3(0,1,0))*PI*.32+uSunE*uSunDir.y*shd;float fr=exp(-shore/9.)*sh.g;vec3 body=mix(vec3(.0035,.0165,.0205),vec3(.020,.115,.105),fr)*E;
+      vec3 E=irradiance(vec3(0,1,0))*PI*.32+uSunE*uSunDir.y*shd;float fr=exp(-shore/9.)*sh.g*(1.-sh.b);vec3 body=mix(vec3(.0035,.0165,.0205),vec3(.020,.115,.105),fr)*E;
       float back=pow(sat(dot(normalize(vec3(V.x,0,V.z)),-normalize(vec3(uSunDir.x,0,uSunDir.z)))),3.);body+=vec3(.010,.062,.052)*uSunE*shd*back*sat(vH*.9+.25)*sat(length(s)*2.2)*.55;
       vec3 c=mix(body,sky,F);
       vec3 H=normalize(V+uSunDir);float nh=sat(dot(N,H)),vh=sat(dot(V,H)),nl=max(dot(N,uSunDir),.02);float ag=max(a,.028);float Fs=.02+.98*pow(1.-vh,5.);

@@ -91,7 +91,7 @@ function deckMaterial(track) {
     float gx=gs-10.;float gi=floor(gx/11.);float gy=gi-2.*floor(gi*.5)<.5?-7.2:7.2;if(gi>=0.&&gi<12.){vec2 b=vec2(gx-gi*11.,u-gy);float box=bar(b.x,.9,.09)*step(abs(b.y),2.9)+bar(abs(b.y),2.85,.09)*step(.9,b.x)*step(b.x,4.);paint=max(paint,sat(box));}
     float wear=smoothstep(.20,.52,gr*.9+mac2*.55-.22*rl);paint*=mix(.45,1.,wear)*(.80+.2*mac);alb=mix(alb,pc*(.82+.18*gr*2.),paint);rough=mix(rough,.42,paint);
     // induction rails: recessed brushed strips either side of centre
-    float rail=smoothstep(.21+px*.5,.21-px*.5,lane),lip=smoothstep(.29+px,.24,lane)*(1.-rail);if(rail+lip>0.){float br=vnoise(vec2(u*160.,S*1.2));vec3 mc=vec3(.52,.51,.49)*(.75+.35*br*exp(-d*.03));float jn=bar(rep(S,8.),0.,.03);alb=mix(alb*(1.-.75*lip),mc*(1.-.8*jn),rail);s.metal=rail*.95;rough=mix(rough,.30+.12*mac2,rail);wet*=1.-rail*.6;}
+    float rail=smoothstep(.21+px*.5,.21-px*.5,lane),lip=smoothstep(.29+px,.24,lane)*(1.-rail);if(rail+lip>0.){float br=vnoise(vec2(u*160.,S*1.2));vec3 mc=vec3(.52,.51,.49)*(.75+.35*br*exp(-d*.03));float jn=bar(rep(S,8.),0.,.03);alb=mix(alb*(1.-.75*lip),mc*(1.-.8*jn),rail);s.metal=rail*mix(.25,.95,smoothstep(.05,.6,s.sky));rough=mix(rough,.30+.12*mac2,rail);/* under rock there is nothing bright to mirror, so the brushed face has to carry its own tone */wet*=1.-rail*.6;}
     alb*=1.-.75*seam;float comb=step(abs(rep(S,96.)),.26);if(comb>0.){float tooth=step(.5,fract(u*3.2+step(0.,rep(S,96.))*.5));alb=mix(vec3(.13),vec3(.03),tooth*.7);s.metal=.35;rough=.5;}
     // boost pads and charge strip
     vec3 em=vec3(0);vec2 PD[${track.pads.length}]=vec2[](${pads});for(int i=0;i<${track.pads.length};i++){vec2 b=vec2(S,u)-PD[i];if(abs(b.x)<5.4&&abs(b.y)<4.2){float ed=min(5.4-abs(b.x),4.2-abs(b.y));float ch=fract((b.x-abs(b.y)*.85)/2.7-uTime*2.2);float cv=smoothstep(.0,.08,ch)*smoothstep(.52,.40,ch)*step(.35,ed)*step(abs(b.y),3.7);
@@ -101,7 +101,7 @@ function deckMaterial(track) {
     alb*=mix(vec3(.86,1.,1.20),vec3(1),paint);wet*=1.-paint*.25;alb*=1.-.45*wet;rough=mix(rough,.13,wet);
     vec3 Nn=normalize(N+(Rt*nm.x+T*nm.y)*.55*(1.-wet*.92)*(1.-rail)*(1.-.5*paint)*exp(-d*.02));s.N=Nn;
     // contact occlusion under each craft; thruster light on the deck
-    float occ=1.;vec3 gl=vec3(0);for(int i=0;i<8;i++){vec3 b=vW-uBlob[i].xyz;float r2=dot(b,b);if(r2<400.){float ax=dot(b,T),ay=dot(b,Rt);occ*=1.-.86*uBlob[i].w*exp(-sq(ax/3.3)-sq(ay/1.9));float bx=ax+5.2;gl+=uGlow[i].rgb*uGlow[i].a/(1.6+bx*bx*(bx>0.?.8:.10)+ay*ay*.55);}}
+    float occ=1.;vec3 gl=vec3(0);for(int i=0;i<8;i++){vec3 b=vW-uBlob[i].xyz;float r2=dot(b,b);if(r2<400.){float ax=dot(b,T),ay=dot(b,Rt);occ*=1.-.86*uBlob[i].w*exp(-sq(ax/3.3)-sq(ay/1.9));float bx=ax+5.2;gl+=mix(uGlow[i].rgb,vec3(dot(uGlow[i].rgb,vec3(.33))),.25)*uGlow[i].a*.62/(1.4+bx*bx*(bx>0.?.8:.16)+ay*ay*1.1);}}
     float wallAO=1.-.45*exp(-max(e,0.)*1.1);s.ao=occ*wallAO;s.extra=gl;
     // light spilled by the barrier lines and tunnel rings
     s.extra+=(vec3(1.,.42,.08)*step(0.,u)+vec3(.10,.72,1.)*step(u,0.))*.30/(1.+e*e*1.6);

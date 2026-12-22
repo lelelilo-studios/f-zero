@@ -1,7 +1,7 @@
 // OVERTIDE race simulation. Fixed 120 Hz, deterministic, no rendering imports.
 import { SHIPS, RIVALS } from './ships.js';
 export const DT = 1 / 120, KMH = 5.6;             // KMH: display scale, the craft are drawn at ~8 m
-const HOVER = 1.15, HALF_W = 2.35, GRAV = 40;
+const HOVER = 1.15, HALF_W = 2.35, LEN = 8.4, GRAV = 40;
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x, lerp = (a, b, t) => a + (b - a) * t;
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b, o) => { const x = a[1] * b[2] - a[2] * b[1], y = a[2] * b[0] - a[0] * b[2], z = a[0] * b[1] - a[1] * b[0]; o[0] = x; o[1] = y; o[2] = z; return o; };
@@ -181,6 +181,7 @@ export class Pilot {
     for (const [s, pu] of t.pads) { const d = t.delta(s, c.s); if (d > 0 && d < 150 && Math.abs(pu - u) < 9 + this.skill * 5) u = lerp(u, pu, .85); }
     if (c.hull < c.spec.hull * .72) for (const [a, b, u0, u1] of t.charge) { const d = t.delta(a, c.s); if ((d > 0 && d < 220) || (c.s > a && c.s < b)) u = (u0 + u1) / 2; }
     const gd = t.delta(sa, t.gap[0]); if (gd > -170 && gd < 330) u = clamp(u, -6.5, 6.5);          // take the leap down the middle
+    const cd = t.delta(c.s, t.corkscrew[0]), inCork = cd > -160 && cd < t.corkscrew[1] - t.corkscrew[0]; if (inCork) u = clamp(u, -5, 5);   // and stay off the open edges of the corkscrew
     const base = L.at(sa), want2 = u - base; this.dev = (this.dev ?? want2) + clamp(want2 - (this.dev ?? want2), -11 * dt, 11 * dt); u = clamp(base + this.dev, -lim, lim); t.surface(sa, u, f);
     const dx = f.p[0] - c.pos[0], dy = f.p[1] - c.pos[1], dz = f.p[2] - c.pos[2];
     const x = dx * c.right[0] + dy * c.right[1] + dz * c.right[2], z = dx * c.fwd[0] + dy * c.fwd[1] + dz * c.fwd[2];
@@ -191,9 +192,10 @@ export class Pilot {
     if (Math.abs(st) > 1.02 || (need > .98 && Math.abs(st) > .6)) this.ab = Math.min(1, this.ab + dt * 6); else this.ab = Math.max(0, this.ab - dt * 7);
     const on = this.ab > .4 ? 1 : 0; inp.abR = on && st > 0 ? 1 : 0; inp.abL = on && st < 0 ? 1 : 0;
     const far = Math.abs(L.at(c.s + v * .9, L.k)) * v / ymax, vt = L.at(c.s + v * .12, speedProfile(L, c.spec)) * lerp(.90, 1.0, this.skill), ex = v / vt; inp.thrust = ex > 1.03 ? 0 : ex > .99 ? .5 : 1; inp.brake = ex > 1.09 ? 1 : ex > 1.04 ? .45 : 0;
+    const run = t.delta(t.gap[0], c.s); if (run > 0 && run < 330) { inp.thrust = 1; inp.brake = 0; if (run < 260 && v < 186 && c.surgeT <= 0 && c.hull > 24 && c.grounded) inp.surge = true; }   // a slow craft spends a surge rather than fall short
     inp.pitch = c.grounded ? 0 : (c.airTime < .45 ? .3 : -.75);
     this.surgeWait -= dt; const reserve = c.spec.hull * lerp(.62, .34, this.skill);
-    if (this.surgeWait < 0 && c.hull > reserve && need < .5 && far < .62 && race.time > 4 && !t.inGap(c.s + v * .8)) { inp.surge = true; this.surgeWait = lerp(9, 3.4, this.skill) + this.r() * 5; }
+    if (this.surgeWait < 0 && c.hull > reserve && need < .5 && far < .62 && race.time > 4 && !inCork && !t.inGap(c.s + v * .8)) { inp.surge = true; this.surgeWait = lerp(9, 3.4, this.skill) + this.r() * 5; }
     // rubber: gentle, and only on engine tune, never on grip or teleporting
     const p = race.player; if (p) { const gap = p.prog - c.prog; c.tune = this.base * (1 + clamp(gap / 9000, -.018, .024)); } else c.tune = this.base;
   }
@@ -203,12 +205,12 @@ export class Race {
   constructor(track, { ship = 0, laps = 3, field = 12, level = 1, seed = 7, assist = .55, solo = false } = {}) {
     this.track = track; this.laps = laps; this.time = -3.6; this.state = 'grid'; this.assist = assist; this.line = Race.line && Race.line.t === track ? Race.line.l : racingLine(track); Race.line = { t: track, l: this.line };
     const r = rng(seed); this.craft = []; this.pilots = []; this.grid = true; const n = solo ? 1 : field;
-    const slot = solo ? 0 : n - 1 - (level === 0 ? 3 : 0), skillLo = [.05, .20, .55][level], skillHi = [.60, .88, 1][level], tune = [.88, .945, 1.0][level];
+    const slot = solo ? 0 : n - 1 - (level === 0 ? 3 : 0), skillLo = [.05, .20, .55][level], skillHi = [.60, .88, 1][level], tune = [.868, .938, 1.0][level];
     let k = 0; for (let g = 0; g < n; g++) {
       const pl = g === slot, spec = SHIPS[pl ? ship : (g * 3 + 1 + (seed % 4)) % 4], c = new Craft(track, spec, g), s = track.wrap(track.start - 16 - g * 11), u = (g % 2 ? 7.2 : -7.2);
       c.reset(s, u); c.prog = track.delta(s, track.start); c.gridSlot = g; this.craft.push(c);
       if (pl) { c.isPlayer = true; c.name = 'You'; this.player = c; }
-      else { c.name = RIVALS[k++ % RIVALS.length]; const sk = lerp(skillHi, skillLo, (g / Math.max(1, n - 1)) * .85 + r() * .15), p = new Pilot(c, this.line, sk, seed * 131 + g * 17); p.base = tune * lerp(.950, 1.008, sk); this.pilots.push(p); }
+      else { c.name = RIVALS[k++ % RIVALS.length]; const sk = lerp(skillHi, skillLo, (g / Math.max(1, n - 1)) * .85 + r() * .15), p = new Pilot(c, this.line, sk, seed * 131 + g * 17); p.base = tune * lerp([.930, .926, .950][level], 1.008, sk); this.pilots.push(p); }
     }
     this.livery(); this.order = [...this.craft]; this.launch = 0; this.rank();
   }
@@ -235,18 +237,18 @@ export class Race {
   draft(dt) { for (const c of this.craft) { let d = 0; for (const o of this.craft) if (o !== c && !o.dead) { const ds = this.track.delta(o.s, c.s), du = Math.abs(o.u - c.u); if (ds > 6 && ds < 70 && du < 4.5 && o.speed > 90) d = Math.max(d, (1 - (ds - 6) / 64) * (1 - du / 4.5) * 1.5); } c.draft += (Math.min(1, d) - c.draft) * (1 - Math.exp(-dt * 3.5)); } }
   contacts() {
     const A = this.craft; for (let i = 0; i < A.length; i++) for (let j = i + 1; j < A.length; j++) {
-      const a = A[i], b = A[j]; if (a.dead || b.dead) continue; const ds = this.track.delta(b.s, a.s); if (Math.abs(ds) > 7.6) continue;
-      const du = b.u - a.u, dh = b.h - a.h; if (Math.abs(du) > 4.7 || Math.abs(dh) > 2.6) continue;
-      const nx = ds / 7.6, ny = du / 4.7, d = Math.hypot(nx, ny); if (d >= 1) continue;
-      const side = Math.abs(ny) > Math.abs(nx) * .55, t = a.sf.t, r = a.sf.r, ma = a.spec.mass, mb = b.spec.mass, wa = mb / (ma + mb), wb = 1 - wa;
-      const ax = side ? r : t, sg = Math.sign(side ? du : ds) || 1, pen = (1 - d) * (side ? 4.7 : 7.6) * .5;
+      const a = A[i], b = A[j]; if (a.dead || b.dead) continue; const ds = this.track.delta(b.s, a.s); if (Math.abs(ds) > LEN) continue;
+      const W = a.spec.half + b.spec.half + .15, du = b.u - a.u, dh = b.h - a.h; if (Math.abs(du) > W || Math.abs(dh) > 2.6) continue;
+      const nx = ds / LEN, ny = du / W, d = (nx ** 6 + ny ** 6) ** (1 / 6); if (d >= 1) continue;       // rounded box the size of the hulls, so wings never slide through each other
+      const side = Math.abs(ny) > Math.abs(nx) * .72, t = a.sf.t, r = a.sf.r, ma = a.spec.mass, mb = b.spec.mass, wa = mb / (ma + mb), wb = 1 - wa;
+      const ax = side ? r : t, sg = Math.sign(side ? du : ds) || 1, pen = (1 - d) * (side ? W : LEN) * .6;
       for (let q = 0; q < 3; q++) { a.pos[q] -= ax[q] * sg * pen * wa; b.pos[q] += ax[q] * sg * pen * wb; }
       const rv = (dot(a.vel, ax) - dot(b.vel, ax)) * sg; if (rv <= 0) continue;
       const J = rv * (side ? 1.35 : 1.1), slam = side && (a.shuntT > 0 || b.shuntT > 0);
       for (let q = 0; q < 3; q++) { a.vel[q] -= ax[q] * sg * J * wa * (a.shuntT > 0 ? .5 : 1); b.vel[q] += ax[q] * sg * J * wb * (b.shuntT > 0 ? .5 : 1); }
       const imp = Math.min(30, rv);
       if (imp > 2.5) { if (slam) { const [w, l] = a.shuntT > 0 ? [a, b] : [b, a]; const dr = Math.sign(l.u - w.u) || 1; for (let q = 0; q < 3; q++) l.vel[q] += r[q] * dr * 15 / l.spec.mass; l.damage(15 * w.spec.mass / l.spec.mass); l.stall = .5; w.hull = Math.min(w.spec.hull, w.hull + 5); w.emit('slam', l.name); l.emit('slammed', w.name); w.shuntT = 0; }
-        else { a.damage(imp * .16 * wa * 2); b.damage(imp * .16 * wb * 2); }
+        else { a.damage(imp * .10 * wa * 2); b.damage(imp * .10 * wb * 2); }
         a.hit = Math.max(a.hit, imp / 40); b.hit = Math.max(b.hit, imp / 40); a.hitSide = side ? sg : 0; b.hitSide = side ? -sg : 0; a.emit('bump', imp); b.emit('bump', imp); }
     }
   }
