@@ -29,7 +29,10 @@ export function rockMaterial(tex, far = false) {
     // runs of algae start under ledges and die out: a patch mask keeps them from combing the whole face
     float cs=n3(P*vec3(.42,.026,.42),w)*.55+n3(P*vec3(1.25,.07,1.25)+3.,w)*.45,run=smoothstep(.46,.70,n3(P*vec3(.045,.030,.045)+31.,w));float st=smoothstep(.52,.74,cs+(big-.5)*.4)*(1.-.75*w.y)*run;alb*=mix(vec3(1),vec3(.34,.35,.37),st*.72);
     float tufa=smoothstep(.62,.80,n3(P*vec3(.33,.030,.33)+19.,w)+(mid-.5)*.3)*(1.-w.y)*(1.-run);alb=mix(alb,vec3(.54,.51,.45)*(.55+g*1.1),tufa*.30*(1.-skin*.6));
-    float ru=smoothstep(.42,.80,rust*.85+(mid-.5)*.75+(cs-.5)*.5);alb=mix(alb,alb*vec3(1.42,1.0,.70)+vec3(.026,.011,0),ru*.62);
+    float ru=smoothstep(.42,.80,rust*.85+(mid-.5)*.75+(cs-.5)*.12-.05);alb=mix(alb,alb*vec3(1.36,1.0,.74)+vec3(.020,.009,0),ru*.50);
+    #ifndef LITE
+    if(d<420.){vec3 fq=P*vec3(.13,.26,.13)+(mid-.5)*.8;float f1=abs(n3(fq+43.,w)-.5),f2=abs(n3(fq.yzx*2.3+17.,w)-.5),ck=max(smoothstep(.045,.0,f1),smoothstep(.035,.0,f2)*.6)*smoothstep(420.,120.,d);alb*=1.-.50*ck;ao*=1.-.45*ck;}
+    #endif
     // crevices hold dirt
     alb*=mix(.42,1.,smoothstep(.15,.75,ao));
     // living cover

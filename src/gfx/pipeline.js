@@ -4,8 +4,8 @@ import { pass, draw } from './fullscreen.js';
 export const LAYER = { MAIN: 0, STATIC: 1, DYNAMIC: 2, REFLECT: 3, NEARCAST: 4 };
 export const QUALITY = {
   low:    { lite: true, scale: .72, msaa: 0, near: 1024, refl: .25, mb: 6,  bloom: 5, foliage: .45, shadowS: [4096, 1024], aniso: 4 },
-  medium: { scale: .9,  msaa: 2, near: 1536, refl: .33, mb: 8,  bloom: 6, foliage: .75, shadowS: [8192, 2048], aniso: 8 },
-  high:   { scale: 1,   msaa: 4, near: 2048, refl: .5,  mb: 12, bloom: 6, foliage: 1,   shadowS: [8192, 2048], aniso: 12 },
+  medium: { scale: .9,  msaa: 2, near: 1536, refl: .33, mb: 10,  bloom: 6, foliage: .75, shadowS: [8192, 2048], aniso: 8 },
+  high:   { scale: 1,   msaa: 4, near: 2048, refl: .5,  mb: 16, bloom: 6, foliage: 1,   shadowS: [8192, 2048], aniso: 12 },
   ultra:  { scale: 1.25, msaa: 4, near: 3072, refl: .6, mb: 16, bloom: 6, foliage: 1.2, shadowS: [8192, 3072], aniso: 16 },
 };
 const depthDefault = material({ vs: `void main(){mat4 M=modelMatrix;
@@ -74,7 +74,7 @@ export class Pipeline {
       float cov(float T,float l){return 1.-smoothstep(.85,1.15,T/(l*.5+.4));}
       void main(){vec4 c=texture(tC,vUv);if(c.a>.6){o=c;return;}ivec2 p=ivec2(gl_FragCoord.xy);vec4 V=texelFetch(tV,p,0);float j=ign(gl_FragCoord.xy)-.5,j2=ign(gl_FragCoord.yx+17.)-.5;
       vec2 vn=texelFetch(tN,clamp(ivec2((gl_FragCoord.xy+vec2(j,j2)*float(uK)*.7)/float(uK)),ivec2(0),textureSize(tN,0)-1),0).xy;float ln=length(vn),lc=length(V.xy);if(ln<.7){o=c;return;}
-      int n=uFill>0?4:uN;float sp=uFill>0?1.5/float(uN):1.;if(uFill>0)j*=.5;vec3 s=vec3(0),c0=sq(c.rgb);vec2 vo=lc>.7?V.xy:vn;
+      int n=uFill>0?6:uN;float sp=uFill>0?2.2/float(uN):1.;if(uFill>0)j*=.5;vec3 s=vec3(0),c0=sq(c.rgb);vec2 vo=lc>.7?V.xy:vn;
       for(int i=0;i<n;i++){float t=((float(i)+.5+j)/float(n)-.5)*sp;vec2 d=((i&1)==0?vn:vo)*t,u=vUv+d*uPx;float T=length(d)/(uFill>0?sp:1.);vec4 Q=textureLod(tV,u,0.);vec3 q=sq(textureLod(tC,u,0.).rgb);
         float r=(V.z-Q.z)/min(V.z,Q.z),fr=smoothstep(.02,.12,r),bk=smoothstep(.02,.12,-r),ct=cov(T,length(Q.xy)),cc=cov(T,lc);float k=(fr*ct+bk*cc+(1.-fr-bk)*(uFill>0?1.:max(ct,cc)))*(1.-smoothstep(0.,.14,Q.a));s+=mix(c0,q,k);}
       s/=float(n);o=vec4(s/max(1.-max(s.r,max(s.g,s.b)),.02),c.a);}`,

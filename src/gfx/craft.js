@@ -81,12 +81,12 @@ const v3 = () => new THREE.Vector3(), damp = (r, dt) => 1 - Math.exp(-r * dt);
 /** energy that clings to the bodywork: green crawling arcs while it charges, a magenta sheath off a pad, a white flash when struck, a red warning on the side a rival will ram from */
 const auraMaterial = () => material({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { uE: { value: new THREE.Vector4() } },
   vs: 'uniform vec4 uE;out vec3 vL,vN,vW;void main(){vec3 p=position+normal*(.05+.05*uE.y);vL=p;vN=mat3(modelMatrix)*normal;vec4 w=modelMatrix*vec4(p,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
-  fs: `uniform vec4 uE;in vec3 vL,vN,vW;void main(){vec3 N=normalize(vN),V=normalize(uCam-vW);float f=pow(1.-abs(dot(N,V)),2.),t=uTime;vec3 c=vec3(0);
-    if(uE.x>.01){float k=floor(t*26.),a=0.;for(int i=0;i<3;i++){float fi=float(i),n=vnoise(vec2(vL.z*1.1+fi*17.,vL.x*1.3+vL.y*1.5+k*3.7+fi*9.))-.5+.4*(vnoise(vec2(vL.z*4.5+k,vL.x*3.5+vL.y*4.+fi*5.))-.5);a+=exp(-abs(n)*42.);}float b=pow(.5+.5*sin(vL.z*1.7+t*13.),8.);c+=(vec3(.03,1.,.46)*(f*2.4+b*.55+.10)+vec3(.45,1.,.78)*a*1.9)*uE.x;}
-    if(uE.y>.01){float z=1.-(vL.z+4.)/8.,sw=exp(-sq((z-(1.-uE.y)*1.9+.2)/.16));c+=vec3(1.,.05,.40)*(f*1.9*uE.y+sw*1.5)+vec3(1.,.6,.8)*sw*f*2.;}
-    if(uE.z>.01)c+=mix(vec3(1.,.16,.07),vec3(1.,.92,.84),uE.z)*(f*2.6+.9*uE.z)*uE.z;
+  fs: `uniform vec4 uE;in vec3 vL,vN,vW;void main(){vec3 N=normalize(vN),V=normalize(uCam-vW);float f=pow(1.-abs(dot(N,V)),2.6),t=uTime;vec3 c=vec3(0);
+    if(uE.x>.01){float k=floor(t*12.),a=0.;for(int i=0;i<3;i++){float fi=float(i),n=vnoise(vec2(vL.z*1.1+fi*17.,vL.x*1.3+vL.y*1.5+k*3.7+fi*9.))-.5+.4*(vnoise(vec2(vL.z*4.5+k,vL.x*3.5+vL.y*4.+fi*5.))-.5);a+=exp(-abs(n)*46.);}float q=(vL.z+4.2)/8.4,b=exp(-sq((q-fract(t*1.35)*1.5+.25)/.055));c+=(vec3(.03,1.,.46)*(f*1.35+b*(.20+f*1.4))+vec3(.45,1.,.78)*(a*(.012+.75*f)+b*.10))*uE.x;}
+    if(uE.y>.01){float z=1.-(vL.z+4.)/8.,sw=exp(-sq((z-(1.-uE.y)*1.9+.2)/.16));c+=vec3(1.,.05,.40)*(f*1.5*uE.y+sw*.34)+vec3(1.,.6,.8)*sw*(f*1.6+.10);}
+    if(abs(uE.z)>.01){float k=abs(uE.z),x=vL.x*sign(uE.z),w=1.-k,near=smoothstep(-.6,1.9,x);vec2 r=vec2(1.,1.732),h=r*.5,p=vec2(vL.z,vL.x*.8+vL.y*1.3)*2.1,a=mod(p,r)-h,b=mod(p-h,r)-h,g=abs(dot(a,a)<dot(b,b)?a:b);float cell=smoothstep(.10,.02,.5-max(dot(g,h),g.x)),wave=exp(-sq((1.9-x-w*5.)/.55));c+=mix(vec3(1.,.20,.06),vec3(1.,.86,.70),k*k)*(near*(f*2.6+.55*k*k*k)+wave*(cell*1.5+.10)+f*.5)*k;}
     if(abs(uE.w)>.01)c+=vec3(1.,.045,.02)*smoothstep(-.4,1.6,vL.x*sign(uE.w))*(.9+f*3.2)*abs(uE.w);
-    oCol=vec4(c*smoothstep(1.,3.,length(uCam-vW)),0.);}` });
+    c*=mix(1.,.30,smoothstep(-2.,-14.,vW.y));oCol=vec4(c*smoothstep(1.,3.,length(uCam-vW)),0.);}` });
 export class CraftVisual {
   constructor(lib, spec, pal, num, seed = 0) {
     const L = lib[spec.id]; this.spec = spec; this.seed = seed; this.root = new THREE.Group(); this.root.name = 'craft'; this.root.matrixAutoUpdate = false; this.mat = craftMaterial(spec, L.hinge, L.liv, L.dig, pal, num); this.lods = L.lods.map(g => { const m = new THREE.Mesh(g, this.mat); m.visible = false; this.root.add(m); return m; });
