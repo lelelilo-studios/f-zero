@@ -125,9 +125,9 @@ export class Pipeline {
     gl.setRenderTarget(this.refl); gl.setClearColor(0, 0); gl.clear(true, true, false); gl.render(scene, vcam); U.uCam.value.copy(c0); U.uRefl.value = 0; U.uClipY.value = -1e4;
     this.ocean.uni.uReflM.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(vcam.projectionMatrix).multiply(vcam.matrixWorldInverse); this.ocean.uni.tRefl.value = this.refl.texture; this.ocean.uni.uReflOn.value = 1; return true;
   }
-  render(dt, t, focus) {
-    const { gl, cam, scene } = this; this.alloc(); gl.info.reset(); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); U.uTime.value = t; U.uCam.value.setFromMatrixPosition(cam.matrixWorld); scene.updateMatrixWorld();
-    if (this.staticDirty) this.cull?.(null); this.renderShadows(focus); this.cull?.(cam); this.ocean?.update(t); if (this.ocean && this.q.refl > 0) this.renderReflection();
+  render(dt, t, focus, at = -1e9) {
+    const { gl, cam, scene } = this; this.alloc(); gl.info.reset(); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); U.uTime.value = t; U.uCam.value.setFromMatrixPosition(cam.matrixWorld); scene.updateMatrixWorld(); if (this.staticDirty) this.world?.(this.cam, -1e9);
+    if (this.staticDirty) this.cull?.(null); this.renderShadows(focus); this.cull?.(cam); this.world?.(cam, at); this.ocean?.update(t); if (this.ocean && this.q.refl > 0) this.renderReflection();
     const VP = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), iVP = VP.clone().invert(); if (this.sky) this.sky.material.uniforms.uInvVP.value.copy(iVP);
     cam.layers.set(LAYER.MAIN); gl.setRenderTarget(this.hdr); gl.setClearColor(0, 0); gl.clear(true, true, false); gl.render(scene, cam);
     const px = [1 / this.rw, 1 / this.rh]; let src = this.hdr; if (this.first) this.prevVP.copy(VP);

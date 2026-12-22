@@ -90,14 +90,14 @@ def bake(t, tris, lod):
     C = np.stack([np.clip(ao, 0, 1), veg, np.clip(rust+.35*over, 0, 1), over], 1); return W, N, ff, C
 
 def towers():
-    KC = np.array(side(4080, 205)); d = {}
+    SEC = dict(map(tuple, T['sections'])); cv0 = T['tunnel'][0]; KC = np.array(side(cv0+1572, 205)); d = {}
     cv = T['tunnel']; mid = [side(s, 0) for s in np.linspace(cv[0]+55, cv[1]-40, 5)]
     d['blowhole'] = dict(cols=[[m[0]+a, m[1]+b, r, h, 3.4] for m, a, b, r, h in zip(mid, (18, -10, 14, -12, 8), (0, 14, -10, 8, 10), (62, 66, 70, 64, 56), (128, 104, 146, 118, 96))]+[[side(cv[0]+190, 92)[0], side(cv[0]+190, 92)[1], 44, 168, 2.8], [side(cv[0]+330, -86)[0], side(cv[0]+330, -86)[1], 40, 92, 3]], cave=cv, holes=[(mid[2][0]+6, 34, mid[2][1]-4, 13), (mid[3][0]-10, 30, mid[3][1]+6, 9)], tris=230000, res=1.6)
     d['kingfisher'] = dict(cols=[[KC[0], KC[1], 98, 206, 3.0], [KC[0]+72, KC[1]-46, 52, 148, 3.4], [KC[0]-60, KC[1]+58, 56, 126, 3.2], [KC[0]+40, KC[1]+74, 40, 104, 2.6]], tris=170000, res=1.7)
     nd = [(1395, -58, 34, 152), (1520, 62, 40, 178), (1660, 58, 30, 128), (1700, -66, 42, 190), (1850, -60, 33, 140), (1930, 66, 46, 172), (2090, 62, 34, 150), (2140, -68, 44, 166), (2260, -60, 30, 132)]
     for i, (s, u, r, h) in enumerate(nd):
         c = side(s, u); r2 = np.random.default_rng(i+40); a = r2.uniform(0, 6.28); d['needle%d' % i] = dict(cols=[[c[0], c[1], r, h, [2.3, 5.5, 3.0][i % 3], (r2.uniform(-.09, .09), r2.uniform(-.09, .09)), (r2.uniform(0, 3.1), [1., 1.55, 1.25][i % 3])], [c[0]+np.sign(u)*R_[at(s)][0]*r*.95+8*np.cos(a), c[1]+np.sign(u)*R_[at(s)][2]*r*.95+8*np.sin(a), r*.8, h*r2.uniform(.45, .72), 3]], tris=62000, res=1.25)
-    ex = [('leapA', 3240, -78, 40, 118), ('leapB', 3330, 82, 46, 146), ('corm', 5010, 74, 40, 176), ('over', 4690, 70, 38, 170), ('sunA', 5620, 92, 44, 150), ('sunB', 6360, -120, 52, 168), ('home', 6900, -150, 50, 120), ('gan', 860, 150, 66, 176), ('gan2', 1090, -95, 42, 150)]
+    ex = [('leapA', cv0+732, -78, 40, 118), ('leapB', cv0+822, 82, 46, 146), ('corm', cv0+2502, 74, 40, 176), ('over', cv0+2182, 70, 38, 170), ('sunA', cv0+3112, 92, 44, 150), ('sunB', T['length']-905, -120, 52, 168), ('home', T['length']-365, -150, 50, 120), ('gan', 860, 150, 66, 176), ('gan2', 1090, -95, 42, 150)]
     for i, (nm, s, u, r, h) in enumerate(ex):
         c = side(s, u); r2 = np.random.default_rng(i+90); a = r2.uniform(0, 6.28, 2); d[nm] = dict(cols=[[c[0], c[1], r, h, r2.uniform(2.4, 4), (r2.uniform(-.08, .08), r2.uniform(-.08, .08))], [c[0]+np.sign(u)*R_[at(s)][0]*r*1.0, c[1]+np.sign(u)*R_[at(s)][2]*r*1.0, r*.85, h*r2.uniform(.5, .8), 3]], tris=56000, res=1.35)
     # ten island types, instanced to the horizon: [x, z, radius, height, domeness, lean, (axis, stretch), (cut direction, cut distance, slope)]

@@ -13,12 +13,14 @@ export const U = {
   uShadowS: { value: null }, uShadowMS: { value: new THREE.Matrix4() }, uShadowTS: { value: new THREE.Vector4() },
   uShadow0: { value: null }, uShadowM0: { value: new THREE.Matrix4() }, uShadowT0: { value: new THREE.Vector4() },
   uShadow1: { value: null }, uShadowM1: { value: new THREE.Matrix4() }, uShadowT1: { value: new THREE.Vector4() },
+  uSunW: { value: new THREE.Vector3(0, 1, 0) }, uDive: { value: 0 },          // sun direction once refracted into the sea; 1 while the camera is in or near the undersea tube
+  uHoleP: { value: [new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0)] }, uHoleA: { value: [new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 1, 0)] },     // where the tube pierces the surface: point + radius, axis
   uClipY: { value: -1e4 }, uCam: { value: new THREE.Vector3() }, uRefl: { value: 0 }, uShadowOn: { value: 1 },
 };
 
 export const GLSL_COMMON = /* glsl */`
 #define PI 3.14159265
-uniform float uTime; uniform vec3 uSunDir, uSunE, uSH[9]; uniform sampler2D uEnv, uHorizon, tNz; uniform vec2 uEnc; uniform vec4 uFog; uniform vec3 uCam; uniform float uRefl, uClipY, uShadowOn, uMaxL;
+uniform float uTime; uniform vec3 uSunDir, uSunE, uSH[9]; uniform sampler2D uEnv, uHorizon, tNz; uniform vec2 uEnc; uniform vec4 uFog; uniform vec3 uCam,uSunW;uniform float uDive; uniform float uRefl, uClipY, uShadowOn, uMaxL;
 float sat(float x){return clamp(x,0.,1.);} vec3 sat(vec3 x){return clamp(x,0.,1.);} float sq(float x){return x*x;}
 float hash12(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 vec2 hash22(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
@@ -35,10 +37,17 @@ vec3 envSample(vec3 d,float r){
   l=clamp(l,0.,6.);vec2 u=octUV(d);float a=floor(l);return lateSun(mix(envLevel(u,a),envLevel(u,min(a+1.,6.)),l-a),d);}
 vec3 irradiance(vec3 n){return max(vec3(0),uSH[0]*.282095+uSH[1]*.488603*n.y+uSH[2]*.488603*n.z+uSH[3]*.488603*n.x+uSH[4]*1.092548*n.x*n.y+uSH[5]*1.092548*n.y*n.z+uSH[6]*.315392*(3.*n.y*n.y-1.)+uSH[7]*1.092548*n.x*n.z+uSH[8]*.546274*(n.x*n.x-n.z*n.z));}
 vec3 horizonColor(vec3 d){float a=atan(d.z,d.x)/(2.*PI)+.5;return lateSun(decodeHDR(textureLod(uHorizon,vec2(a,.5),0.).rgb),vec3(d.x,0.,d.z));}
+// ---- under the sea. What light is left at a depth, the net of bright lines the waves focus, and the blue the water itself gives back along a ray
+vec3 sub(vec3 P){return P.y<0.?exp(P.y*vec3(.034,.0135,.0048))*mix(vec3(1.),vec3(.86,.94,1.16),sat(-P.y*.05)):vec3(1);}
+float caustic(vec3 P){vec2 q=(P.xz-uSunW.xz/max(uSunW.y,.2)*P.y)*.115;q+=(vec2(vnoise(q*.7+uTime*.11),vnoise(q*.7+31.-uTime*.09))-.5)*1.5;float a=1.-abs(2.*vnoise(q*1.9+uTime*.22)-1.),b=1.-abs(2.*vnoise(mat2(.76,.65,-.65,.76)*q*2.3-uTime*.19)-1.),c=min(a,b);return c*c*c*c*3.2;}
+vec3 seaGlow(vec3 d){float dep=max(-uCam.y,0.),up=sat(d.y*.5+.5);vec3 c=mix(vec3(.0006,.0040,.0150),vec3(.004,.046,.112),up*up*up);c+=vec3(.010,.088,.150)*pow(sat(d.y*1.05),1.6);float m=sat(dot(d,uSunW));c+=vec3(.05,.17,.205)*(.40*pow(m,4.)+.9*pow(m,18.));return c*exp(-dep*vec3(.016,.0042,.0026));}
+vec3 waterFog(vec3 col,vec3 P,float L){vec3 T=exp(-L*vec3(.0230,.0092,.0062));return col*T+seaGlow(normalize(P-uCam))*(1.-T);}
+/** metres of the way from the eye to P that lie in the water; the eye sits in the dry inside the tube */
+float wetPath(vec3 P){vec3 d=P-uCam;float L=length(d),f=uCam.y>0.?sat(-P.y/max(uCam.y-P.y,1e-3)):1.;return max(0.,L*f-14.);}
 // Aerial perspective: exponential-height haze that converges on the real horizon colour of the sky photo.
 vec4 fogAt(vec3 P){vec3 d=P-uCam;float L=length(d);d/=max(L,1e-3);float b=uFog.y,y0=max(uCam.y,0.),k=d.y*L*b;float f=abs(k)<1e-3?1.:(1.-exp(-k))/k;float od=uFog.x*exp(-y0*b)*f*L;if(uRefl>.5)od=uFog.x*exp(-max(P.y,0.)*b*.5)*L*sat(P.y/max(P.y-uCam.y,.01));
   vec3 c=horizonColor(d)*vec3(.90,.95,1.03);float m=sat(dot(d,uSunDir));c+=uSunE*(.030*pow(m,6.)+.10*pow(m,64.));return vec4(c,od*uFog.z);}
-vec3 applyFog(vec3 col,vec3 P){vec4 f=fogAt(P);vec3 T=exp(-f.w*vec3(.86,1.,1.22));return col*T+f.rgb*(1.-T);}
+vec3 applyFog(vec3 col,vec3 P){if(P.y<-2.5&&uRefl<.5)return waterFog(col,P,max(0.,length(P-uCam)-110.)*.8);/* road, craft and sparks down here stand in the same dry air as the eye, until the tube bends away */vec4 f=fogAt(P);vec3 T=exp(-f.w*vec3(.86,1.,1.22));return col*T+f.rgb*(1.-T);}
 `;
 export const GLSL_SHADOW = /* glsl */`
 uniform highp sampler2DShadow uShadowS,uShadow0,uShadow1;uniform mat4 uShadowMS,uShadowM0,uShadowM1;uniform vec4 uShadowTS,uShadowT0,uShadowT1; // T: 1/w,1/h, texel metres, bias
@@ -46,7 +55,7 @@ float pcf(highp sampler2DShadow t,vec3 p,vec2 px){ // 9-tap bilinear tent (Casta
   vec2 uv=p.xy/px-.5,b=floor(uv),f=uv-b;vec2 w0=3.-2.*f,w1=1.+2.*f;vec2 o0=(2.-f)/w0-1.,o1=f/w1+1.;b=(b+.5)*px;o0*=px;o1*=px;
   return (w0.x*w0.y*texture(t,vec3(b+o0,p.z))+w1.x*w0.y*texture(t,vec3(b+vec2(o1.x,o0.y),p.z))+w0.x*w1.y*texture(t,vec3(b+vec2(o0.x,o1.y),p.z))+w1.x*w1.y*texture(t,vec3(b+o1,p.z)))/16.;}
 float inside(vec3 p){vec2 e=step(vec2(.002),p.xy)*step(p.xy,vec2(.998));return e.x*e.y*step(p.z,.9999);}
-float sunShadow(vec3 P,vec3 N){if(uShadowOn<.5)return 1.;float nl=dot(N,uSunDir),s=1.;float o=sqrt(sat(1.-nl*nl));
+float sunShadow(vec3 P,vec3 N){if(uShadowOn<.5)return 1.;float nl=dot(N,uSunDir),s=1.;float o=sqrt(sat(1.-nl*nl));if(P.y<-2.5&&uRefl<.5){vec3 q=(uShadowM0*vec4(P+N*uShadowT0.z*(.6+1.8*o)+uSunDir*uShadowT0.w,1)).xyz;return inside(q)>.5?pcf(uShadow0,q,uShadowT0.xy):1.;}
   vec3 p=(uShadowMS*vec4(P+N*uShadowTS.z*(.6+1.6*o)+uSunDir*uShadowTS.w,1)).xyz;if(inside(p)>.5)s=pcf(uShadowS,p,uShadowTS.xy);
   if(uRefl<.5){
   p=(uShadowM0*vec4(P+N*uShadowT0.z*(.6+1.8*o)+uSunDir*uShadowT0.w,1)).xyz;if(inside(p)>.5){s=min(s,pcf(uShadow0,p,uShadowT0.xy));}
@@ -66,18 +75,18 @@ export const GLSL_SHADE = /* glsl */`
 #define REFLECT_HOOK(R,P,r,c) c
 #endif
 vec3 shade(Surf s,vec3 P){
-  vec3 V=normalize(uCam-P),N=s.N;float nv=max(dot(N,V),1e-3);vec3 L=uSunDir;float r=clamp(s.rough,.045,1.);
+  vec3 V=normalize(uCam-P),N=s.N;float nv=max(dot(N,V),1e-3);bool deep=P.y<0.;vec3 L=deep?uSunW:uSunDir,wt=sub(P);float r=clamp(s.rough,.045,1.);
   // a normal that turns within one pixel spreads its highlight instead of sparkling
   vec3 nx=dFdx(s.Ng),ny=dFdy(s.Ng);float kn=min(.20,.6*(dot(nx,nx)+dot(ny,ny)));r=sqrt(sqrt(min(1.,r*r*r*r+kn*kn+kn*.12)));
   float sh=s.shadow;if(sh>.001&&(dot(s.Ng,L)>-.15||s.trans>0.))sh*=sunShadow(P,s.Ng);
-  vec3 E=uSunE*sh;float nl=sat(dot(N,L));vec3 H=normalize(V+L);float nh=sat(dot(N,H)),vh=sat(dot(V,H));
+  vec3 E=uSunE*sh*wt;if(deep)E*=mix(1.,.35+caustic(P)*1.5,sat(-P.y*.25))*.8;float nl=sat(dot(N,L));vec3 H=normalize(V+L);float nh=sat(dot(N,H)),vh=sat(dot(V,H));
   vec3 F0=mix(s.spec,s.albedo,s.metal),dif=s.albedo*(1.-s.metal);vec3 F=F0+(1.-F0)*pow(1.-vh,5.);float a=r*r;
   vec3 c=E*nl*(dif/PI*(1.-F)+F*D_GGX(nh,a)*V_Sm(nv,nl,a));
   if(s.trans>0.){float b=sat(dot(-N,L)*.6+.4);float g=pow(sat(dot(-V,L)),4.);c+=E*s.albedo*(s.albedo.g>s.albedo.r?vec3(1.12,1.08,.50):vec3(1.05,1.,.92))*s.trans*(b*.24+g*.55);}
-  vec3 amb=irradiance(N)*s.sky;c+=dif*amb*s.ao;
-  vec3 R=reflect(-V,N);R=normalize(mix(R,N,a*.6));vec3 env=envSample(R,r)*s.sky;env=REFLECT_HOOK(R,P,r,env);
+  vec3 amb=irradiance(N)*s.sky*wt;c+=dif*amb*s.ao;
+  vec3 R=reflect(-V,N);R=normalize(mix(R,N,a*.6));vec3 env=envSample(R,r)*s.sky*wt;env=REFLECT_HOOK(R,P,r,env);
   float so=sat(pow(nv+s.ao,exp2(-16.*r-1.))-1.+s.ao);c+=env*envBRDF(F0,r,nv)*so;
-  if(s.coat>0.){float cr=sqrt(sqrt(min(1.,sq(sq(s.coatRough))+kn*kn+kn*.12))),ca=cr*cr;vec3 Nc=s.Ng;float cnv=max(dot(Nc,V),1e-3),Fc=(.04+.96*pow(1.-cnv,5.))*s.coat;vec3 Rc=reflect(-V,Nc);vec3 ce=envSample(Rc,cr)*s.sky;ce=REFLECT_HOOK(Rc,P,cr,ce);
+  if(s.coat>0.){float cr=sqrt(sqrt(min(1.,sq(sq(s.coatRough))+kn*kn+kn*.12))),ca=cr*cr;vec3 Nc=s.Ng;float cnv=max(dot(Nc,V),1e-3),Fc=(.04+.96*pow(1.-cnv,5.))*s.coat;vec3 Rc=reflect(-V,Nc);vec3 ce=envSample(Rc,cr)*s.sky*wt;ce=REFLECT_HOOK(Rc,P,cr,ce);
     c=c*(1.-Fc)+ce*Fc*mix(.35,1.,s.ao);float cnh=sat(dot(Nc,H)),cnl=sat(dot(Nc,L));c+=E*cnl*s.coat*(.04+.96*pow(1.-vh,5.))*D_GGX(cnh,max(ca,.004))*V_Sm(cnv,cnl,max(ca,.004));}
   c+=dif*s.extra+s.emissive;return c;}
 `;
@@ -115,9 +124,16 @@ in vec4 vC;
 #endif
 ${decl}
 `,
-    fs: /* glsl */`void surf(inout Surf s){${surf}}
+    fs: /* glsl */`void surf(inout Surf s){${surf}
+}
 void main(){if(vW.y<uClipY)discard;vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N;Surf s=newSurf(N);surf(s);s.rough=specAA(s.N,s.rough);
-vec3 em=s.emissive;s.emissive=vec3(0);vec3 c=min(shade(s,vW),vec3(uMaxL))+em;c=applyFog(c,vW);if(!(dot(c,c)<1e9))c=vec3(0);oCol=vec4(min(c,vec3(60.)),uRefl>.5?1.:s.mask);}`,
+vec3 em=s.emissive;s.emissive=vec3(0);vec3 c=min(shade(s,vW),vec3(uMaxL))+em;
+#ifdef SEA
+c=waterFog(c,vW,wetPath(vW));
+#else
+c=applyFog(c,vW);
+#endif
+if(!(dot(c,c)<1e9))c=vec3(0);oCol=vec4(min(c,vec3(60.)),uRefl>.5?1.:s.mask);}`,
   });
 }
 /** decode a log-encoded LDR image into a half-float texture so filtering happens in linear light */

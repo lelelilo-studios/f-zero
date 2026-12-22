@@ -19,6 +19,10 @@ export class Track {
   inGap(s) { return s > this.gap[0] && s < this.gap[1]; }
   /** the glass tube: past here the road has closed into a full circle, there are no rails, and u wraps round */
   closed(s) { return s > this.tube[1] && s < this.tube[2]; }
+  /** how far the road has curled up into the tube, 0 flat .. 1 closed, and the half-width of the asphalt laid along its floor */
+  curl(s) { const q = this.tube; if (s <= q[0] || s >= q[3]) return 0; const x = s / this.step, i = Math.floor(x) % this.n, t = x - i, j = (i + 1) % this.n; return Math.min(1, (this.HW[i] * (1 - t) + this.HW[j] * t) * (this.CUP[i] * (1 - t) + this.CUP[j] * t) / Math.PI); }
+  paved(s) { const q = this.tube, hw = this.frameHW(s); if (s <= q[0] || s >= q[3]) return hw; return Math.min(hw, 15 + 2 * Math.max(0, Math.min(1, (s - q[1]) / (q[2] - q[1])))); }
+  frameHW(s) { const x = this.wrap(s) / this.step, i = Math.floor(x) % this.n, t = x - Math.floor(x); return this.HW[i] * (1 - t) + this.HW[(i + 1) % this.n] * t; }
   /** below the waterline */
   under(s) { return s > this.sea[0] - 90 && s < this.sea[1] + 90; }
   /** signed way across the road from b to a: in the tube, the short way round */

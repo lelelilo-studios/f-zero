@@ -10,6 +10,7 @@ import { Track } from './track.js';
 import { racingLine } from './sim.js';
 import { loadShips } from './gfx/craft.js';
 import { buildStructures } from './gfx/structs.js';
+import { buildUndersea } from './gfx/undersea.js';
 import { unpack } from './meshpack.js';
 const A = 'assets/';
 export const json = u => fetch(u).then(r => { if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); });
@@ -22,25 +23,30 @@ export async function loadWorld(canvas, quality, progress = () => { }) {
   const pT = [tx('asphalt_d.jpg', { srgb: true }), tx('asphalt_n.jpg'), tx('asphalt_r.jpg'), tx('banner.jpg', { srgb: true, wrap: THREE.ClampToEdgeWrapping })];
   const pBuf = J(json(A + 'cliffs.mesh.json').then(unpack)), pMeta = J(json(A + 'cliffs.json')), pVeg = J(json(A + 'veg.json')), names = ['rock_d', 'rock_n', 'rock2_d', 'rock2_n', 'scrub_d', 'scrub_n', 'conc_d', 'conc_n'], pRock = names.map(n => tx(n + '.jpg', { srgb: n.endsWith('_d'), aniso: Math.min(an, 4) }));
   const pLeaf = [tx('veg_c.webp', { srgb: true, wrap: THREE.ClampToEdgeWrapping, aniso: 2 }), tx('veg_n.webp', { wrap: THREE.ClampToEdgeWrapping, aniso: 2 }), tx('crowd_n.webp', { wrap: THREE.ClampToEdgeWrapping, aniso: 2 }), tx('crowd_m.webp', { wrap: THREE.ClampToEdgeWrapping, aniso: 2 })], pLight = J(json(A + 'light.json')), pShips = J(loadShips(json(A + 'ships.json'), json(A + 'ships.mesh.json').then(unpack))), pShore = J(loadTex(A + 'shore.png', { wrap: THREE.ClampToEdgeWrapping, mips: false }));
-  const sky = await pSky; U.uSunDir.value.fromArray(sky.sunDir); U.uSunE.value.fromArray(sky.sunE).multiply(new THREE.Vector3(1.03, .93, 1.0)); U.uSH.value = sky.sh.map(v => new THREE.Vector3(...v)); U.uEnc.value.set(sky.A, sky.M);
+  const sky = await pSky; U.uSunDir.value.fromArray(sky.sunDir); { const d = U.uSunDir.value, k = 1 / 1.333; U.uSunW.value.set(d.x * k, Math.sqrt(1 - k * k * (1 - d.y * d.y)), d.z * k); } U.uSunE.value.fromArray(sky.sunE).multiply(new THREE.Vector3(1.03, .93, 1.0)); U.uSH.value = sky.sh.map(v => new THREE.Vector3(...v)); U.uEnc.value.set(sky.A, sky.M);
   U.uEnv.value = decodeToHalf(await pEnv, sky.A, sky.M); const ht = new THREE.Texture(await pHor); ht.wrapS = THREE.RepeatWrapping; ht.minFilter = ht.magFilter = THREE.LinearFilter; ht.generateMipmaps = false; ht.needsUpdate = true; U.uHorizon.value = ht;
   const skyT = await pSkyT; skyT.wrapS = THREE.RepeatWrapping; U.uSkyTex.value = skyT;
   const track = new Track(await pTrack), line = racingLine(track), light = await pLight; const [t0, t1] = track.tunnel, ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
   const inside = s => ss(t0 - 12, t0 + 46, s) * (1 - ss(t1 - 46, t1 + 12, s)), skyVis = s => { const x = s / track.length * light.sky.length, i = Math.floor(x) % light.sky.length, j = (i + 1) % light.sky.length, t = x - Math.floor(x), v = light.sky[i] * (1 - t) + light.sky[j] * t; return Math.min(1, .25 + .85 * v) * (1 - .93 * inside(s)); };
   const [ad, anm, ar, bn] = await Promise.all(pT); Object.assign(TU.tAsph, { value: ad }); TU.tAsphN.value = anm; TU.tAsphR.value = ar; TU.tBanner.value = bn;
-  TU.uLen.value = track.length; TU.uStart.value = track.start; TU.uGap.value.set(...track.gap); TU.uTunnel.value.set(...track.tunnel); TU.tTrack.value = trackTexture(track, line, skyVis);
-  const mesh = buildTrack(track); pipe.scene.add(mesh); mesh.traverse(m => { if (m.isMesh) { m.layers.enable(LAYER.STATIC); m.layers.enable(LAYER.REFLECT); if (m.name === 'shell') m.layers.enable(LAYER.NEARCAST); pipe.addCaster(m); } });
+  TU.uLen.value = track.length; TU.uStart.value = track.start; TU.uGap.value.set(...track.gap); TU.uTunnel.value.set(...track.tunnel); TU.uTube.value.set(...track.tube); TU.uPadT.value = track.pads.map(() => -1e3);
+  // where the glass goes through the surface, no sea is drawn: a cylinder a hand wider than the tube, at each end
+  track.sea.forEach((s, i) => { const f = track.frame(s), R = f.hw / Math.PI; U.uHoleP.value[i].set(...f.p.map((x, q) => x + f.u[q] * R), R + .12); U.uHoleA.value[i].set(...f.t); }); TU.tTrack.value = trackTexture(track, line, skyVis);
+  const mesh = buildTrack(track); pipe.scene.add(mesh); mesh.traverse(m => { if (m.isMesh && m.name !== 'glass') { m.layers.enable(LAYER.STATIC); m.layers.enable(LAYER.REFLECT); if (m.name === 'shell') m.layers.enable(LAYER.NEARCAST); pipe.addCaster(m); } });
   pipe.sky = makeSky(); pipe.scene.add(pipe.sky); pipe.ocean = new Ocean(gl); pipe.scene.add(pipe.ocean.mesh);
   const tex = Object.fromEntries((await Promise.all(pRock)).map((t, i) => [names[i], t])); [tex.veg_c, tex.veg_n, tex.crowd_n, tex.crowd_m] = await Promise.all(pLeaf);
   const buf = await pBuf, meta = await pMeta, ter = await buildTerrain(meta, buf, tex, pipe.q.lite); pipe.scene.add(ter.near, ter.far); pipe.cull = ter.far.cull; pipe.terrainMats = ter.mats; const cast = (o, st, re) => o.traverse(m => { if (m.isMesh) { if (st) m.layers.enable(LAYER.STATIC); if (re) m.layers.enable(LAYER.REFLECT); pipe.addCaster(m); } }); cast(ter.near, true, true); cast(ter.far, true, true);
   const fol = await buildFoliage(meta, buf, await pVeg, tex, pipe.q.foliage); pipe.scene.add(fol); pipe.foliageDens = fol.material.uniforms.uDens; fol.layers.enable(LAYER.STATIC); if (pipe.q.refl > .4) fol.layers.enable(LAYER.REFLECT); pipe.addCaster(fol, fol.userData.depth);
   const st = await buildStructures({ track, light, inside }, tex); pipe.scene.add(st.group); st.group.children.forEach(m => { if (m.name.startsWith('struct')) { m.layers.enable(LAYER.STATIC); m.layers.enable(LAYER.REFLECT); pipe.addCaster(m); } });
-  Object.assign(pipe.ocean.uni.tShore, { value: stampFoam(await pShore, st.foam) }); pipe.ocean.uni.uShoreR.value.set(-1536, -1536, 1 / 3072, 1); pipe.bounds = [-1500, 1500, -1500, 1500, 0, 215];
-  await Promise.all(jobs); return { pipe, track, line, trackMesh: mesh, env: sky, sky: skyVis, inside, light, ships: await pShips, structs: st };
+  const sea = buildUndersea(track, meta, tex, ter.far, pipe.q); sea.visible = false; pipe.scene.add(sea); const [sa, sb] = track.sea, surf = [ter.near, ter.far, fol, st.group];
+  /** called with the camera and its place on the road just before drawing: is it near the glass, and which half of the world can it see? */
+  pipe.world = (cam, s) => { const y = cam.position.y, on = s > track.tube[0] - 260 && s < track.tube[3] + 60, deep = y < -40 && s > sa + 60 && s < sb - 60; U.uDive.value = on ? 1 : 0; sea.visible = on; for (const o of surf) o.visible = !deep; };
+  Object.assign(pipe.ocean.uni.tShore, { value: stampFoam(await pShore, st.foam, meta.shore) }); pipe.ocean.uni.uShoreR.value.set(meta.shore[0], meta.shore[1], 1 / meta.shore[2], 1); pipe.bounds = [-1450, 1450, -1400, 2560, 0, 235];
+  await Promise.all(jobs); return { pipe, track, line, trackMesh: mesh, env: sky, sky: skyVis, inside, light, ships: await pShips, structs: st, undersea: sea };
 }
 /** piles and hulls disturb the water too: draw them into the shore-distance map */
-function stampFoam(t, list) {
-  const c = document.createElement('canvas'), n = c.width = c.height = t.image.width, g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(t.image, 0, 0); const D = g.getImageData(0, 0, n, n), d = D.data, k = 3072 / n;
-  for (const [x, z, r, a = .8] of list) { const px = (x + 1536) / k - .5, py = (z + 1536) / k - .5, R = Math.ceil((r + 14) / k); for (let j = Math.floor(py - R); j <= py + R + 1; j++) for (let i = Math.floor(px - R); i <= px + R + 1; i++) { if (i < 0 || j < 0 || i >= n || j >= n) continue; const q = (j * n + i) * 4, e = Math.max(0, Math.hypot(i - px, j - py) * k - r), w = Math.max(0, 1 - e / 14); if (w <= 0) continue; d[q] = Math.min(d[q], Math.max(e, (1 - w * w) * 64) / 64 * 255); if (w * a * 255 > d[q + 1]) { d[q + 1] = w * a * 255; d[q + 2] = 255; } /* blue: foam without a reef under it */ } }
+function stampFoam(t, list, [x0, z0, W]) {
+  const c = document.createElement('canvas'), n = c.width = c.height = t.image.width, g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(t.image, 0, 0); const D = g.getImageData(0, 0, n, n), d = D.data, k = W / n;
+  for (const [x, z, r, a = .8] of list) { const px = (x - x0) / k - .5, py = (z - z0) / k - .5, R = Math.ceil((r + 14) / k); for (let j = Math.floor(py - R); j <= py + R + 1; j++) for (let i = Math.floor(px - R); i <= px + R + 1; i++) { if (i < 0 || j < 0 || i >= n || j >= n) continue; const q = (j * n + i) * 4, e = Math.max(0, Math.hypot(i - px, j - py) * k - r), w = Math.max(0, 1 - e / 14); if (w <= 0) continue; d[q] = Math.min(d[q], Math.max(e, (1 - w * w) * 64) / 64 * 255); if (w * a * 255 > d[q + 1]) { d[q + 1] = w * a * 255; d[q + 2] = 255; } /* blue: foam without a reef under it */ } }
   g.putImageData(D, 0, 0); const o = new THREE.CanvasTexture(c); o.flipY = false; o.wrapS = o.wrapT = THREE.ClampToEdgeWrapping; o.generateMipmaps = false; o.minFilter = THREE.LinearFilter; return o;
 }

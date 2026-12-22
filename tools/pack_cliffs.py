@@ -57,13 +57,14 @@ for nm in names:
     near.append([mesh(d, 0, nm), mesh(d, 1, nm+'_1'), mesh(d, 2, nm+'_2')]); s = np.concatenate([a := scatter(d, .080), scatter(d, .17, True)]); s = s[(tree.query(s[:, :3])[0] < np.where(np.arange(len(s)) < len(a), 1e9, 62))]; s = s[~cave(s[:, :3])]; dist, _ = tree.query(s[:, :3]); veg.append(np.concatenate([s, dist[:, None]], 1)); shore_v.append(d['v1'][(d['v1'][:, 1] > -3.) & (d['v1'][:, 1] < 6)])
 inst = []; pt = cKDTree(P[::20][:, [0, 2]]); placed = []; sun = np.arctan2(-.878, -.4615)
 def ok(x, z, r): return pt.query([x, z])[0] > r+95 and all(np.hypot(x-a, z-b) > (r+c)*.86 for a, b, c in placed)
-for band, (r0, r1, cnt, s0, s1) in enumerate([(700, 1500, 13, .8, 1.35), (1500, 2700, 34, .8, 1.9), (2700, 5200, 60, 1.1, 2.9), (5200, 9500, 64, 2.0, 4.6)]):
+CZ = 590.                                                            # middle of the circuit
+for band, (r0, r1, cnt, s0, s1) in [(0, (-350, 420, 5, .45, .8)), (0, (700, 1500, 17, .8, 1.35)), (1, (1500, 2700, 38, .8, 1.9)), (2, (2700, 5200, 64, 1.1, 2.9)), (3, (5200, 9500, 64, 2.0, 4.6))]:
     k = tries = 0
     while k < cnt and tries < 6000:
-        tries += 1; a = rng.uniform(-np.pi, np.pi); r = rng.uniform(r0, r1)+350; x, z = np.cos(a)*r, np.sin(a)*r*1.12
+        tries += 1; a = rng.uniform(-np.pi, np.pi); r = rng.uniform(r0, r1)+350; x, z = np.cos(a)*r, np.sin(a)*r*1.18+CZ
         da = abs((a-sun+np.pi) % (2*np.pi)-np.pi)
         if da < .30 and rng.uniform() < .82: continue                 # keep the glitter path mostly open
-        if z < -1250 and abs(x) < 1500 and r < 3300: continue        # reserved for the city shore
+        if z < -1250 and abs(x) < 1500 and z > -3700: continue        # reserved for the city shore
         s = rng.uniform(s0, s1)
         if not ok(x, z, 85*s): continue
         placed.append((x, z, 85*s)); inst.append([{1: 8}.get(j := int(rng.integers(0, len(isles))), j), x, z, s, s*rng.uniform(.75, 1.25), rng.uniform(0, 6.283), band]); k += 1
@@ -74,9 +75,10 @@ for i in inst:
 V = np.concatenate(veg).astype('f4'); V = V[V[:, 7] > 15]; V = V[np.argsort(np.round(V[:, 0]/160)*1000+np.round(V[:, 2]/160))]
 q = V.copy(); lo, hi = V[:, :4].min(0), V[:, :4].max(0); U16 = np.round((V[:, :4]-lo)/(hi-lo)*65535).astype('u2'); B8 = np.stack([V[:, 4], V[:, 5]/6.2832*255, V[:, 6]*255], 1).round().astype('u1')
 z = zlib.compress(meshpack.planes(meshpack.delta16(U16))+meshpack.planes(B8), 9); vg = dict(n=len(V), lo=lo.round(3).tolist(), hi=hi.round(3).tolist(), off=put(np.frombuffer(z, 'u1')), len=len(z))
-json.dump(dict(near=near, isles=[i[:2] for i in isles], inst=[[int(i[0])]+[round(float(x), 3) for x in i[1:]] for i in inst], veg=vg, size=off), open(ROOT+'/assets/cliffs.json', 'w'), separators=(',', ':'))
+SHORE = (-2048, -1486, 4096)                                         # x, z of the corner and width of the shore map
+json.dump(dict(shore=SHORE, near=near, isles=[i[:2] for i in isles], inst=[[int(i[0])]+[round(float(x), 3) for x in i[1:]] for i in inst], veg=vg, size=off), open(ROOT+'/assets/cliffs.json', 'w'), separators=(',', ':'))
 meshpack.save(ROOT+'/assets/cliffs.mesh.json', b''.join(blob))
-N = 1536; x0, z0, W = -1536, -1536, 3072; M = np.zeros((N, N), bool)          # shore distance, 2 m/texel over the circuit
+N = 2048; x0, z0, W = SHORE; M = np.zeros((N, N), bool)          # shore distance, 2 m/texel over the circuit
 def mark(v): j = ((v[:, [0, 2]]-[x0, z0])/W*N).astype(int); g = ((j >= 0) & (j < N)).all(1); M[j[g, 1], j[g, 0]] = 1
 for v in shore_v: mark(v)
 for i in inst:
