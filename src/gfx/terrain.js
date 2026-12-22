@@ -6,18 +6,20 @@ export function rockMaterial(tex, far = false) {
   return litMaterial({
     defines: { USE_C: '', ...(far ? { FAR: '' } : {}) }, uniforms: { tR: { value: tex.rock_d }, tRN: { value: tex.rock_n }, tR2: { value: tex.rock2_d }, tR2N: { value: tex.rock2_n }, tG: { value: tex.scrub_d }, tGN: { value: tex.scrub_n } },
     decl: `uniform sampler2D tR,tRN,tR2,tR2N,tG,tGN;
-    vec3 tri(sampler2D t,vec3 p,vec3 w){return texture(t,p.zy).rgb*w.x+texture(t,p.xz).rgb*w.y+texture(t,p.xy).rgb*w.z;}
-    vec3 triN(sampler2D t,vec3 p,vec3 w,vec3 N,float k){vec3 a=texture(t,p.zy).xyz*2.-1.,b=texture(t,p.xz).xyz*2.-1.,c=texture(t,p.xy).xyz*2.-1.;a.xy*=k;b.xy*=k;c.xy*=k;
-      return normalize(vec3(0,a.y,a.x)*w.x+vec3(b.x,0,b.y)*w.y+vec3(c.x,c.y,0)*w.z+N);}
-    float n3(vec3 p,vec3 w){return vnoise(p.zy)*w.x+vnoise(p.xz)*w.y+vnoise(p.xy)*w.z;}`,
-    surf: `vec3 N=s.N,w=pow(abs(N),vec3(5.));w/=w.x+w.y+w.z;vec3 P=vW;float d=length(uCam-P);float ao=vC.r,veg=vC.g,rust=vC.b,over=vC.a;
+    // planes that barely contribute are skipped, so most of a cliff costs one fetch instead of three
+    vec3 tri(sampler2D t,vec3 p,vec3 w){vec3 dx=dFdx(p),dy=dFdy(p),c=vec3(0);if(w.x>0.)c+=textureGrad(t,p.zy,dx.zy,dy.zy).rgb*w.x;if(w.y>0.)c+=textureGrad(t,p.xz,dx.xz,dy.xz).rgb*w.y;if(w.z>0.)c+=textureGrad(t,p.xy,dx.xy,dy.xy).rgb*w.z;return c;}
+    vec3 triN(sampler2D t,vec3 p,vec3 w,vec3 N,float k){vec3 dx=dFdx(p),dy=dFdy(p),o=N;if(w.x>0.){vec2 a=textureGrad(t,p.zy,dx.zy,dy.zy).xy*2.-1.;o+=vec3(0,a.y,a.x)*w.x*k;}if(w.y>0.){vec2 b=textureGrad(t,p.xz,dx.xz,dy.xz).xy*2.-1.;o+=vec3(b.x,0,b.y)*w.y*k;}if(w.z>0.){vec2 c=textureGrad(t,p.xy,dx.xy,dy.xy).xy*2.-1.;o+=vec3(c.x,c.y,0)*w.z*k;}return normalize(o);}
+    float n3(vec3 p,vec3 w){float c=0.;if(w.x>0.)c+=vnoise(p.zy)*w.x;if(w.y>0.)c+=vnoise(p.xz)*w.y;if(w.z>0.)c+=vnoise(p.xy)*w.z;return c;}`,
+    surf: `vec3 N=s.N,w=pow(abs(N),vec3(5.));w=max(w/(w.x+w.y+w.z)-.03,0.);w/=w.x+w.y+w.z;vec3 P=vW;float d=length(uCam-P);float ao=vC.r,veg=vC.g,rust=vC.b,over=vC.a;
     // vertical stretch follows the way limestone weathers
     vec3 q=P*vec3(.058,.052,.058);vec3 r1=tri(tR,q,w);
     #ifdef FAR
     vec3 r2=r1;vec3 Nn=triN(tRN,q,w,N,.8);
     #else
     vec3 q2=P*vec3(.023,.021,.023)+.37;vec3 r2=tri(tR2,q2,w);vec3 Nn=triN(tRN,q,w,N,mix(1.25,.7,sat(d/900.)));Nn=triN(tR2N,q2*1.0,w,Nn,.80);
+    #ifndef LITE
     if(d<140.){vec3 q3=P*.21;Nn=triN(tR2N,q3,w,Nn,.55*smoothstep(140.,30.,d));r1*=mix(vec3(1),tri(tR2,q3,w)*1.75,.55*smoothstep(140.,30.,d));}
+    #endif
     #endif
     float g=dot(r1,vec3(.33)),big=n3(P*vec3(.017,.011,.017),w),mid=n3(P*vec3(.09,.05,.09)+7.,w);
     float bigA=n3(P*vec3(.031,.019,.031)+11.,w),g2=dot(r2,vec3(.33));
@@ -39,10 +41,16 @@ export function rockMaterial(tex, far = false) {
     #endif
     
     // close up the scrub breaks into tufts: leaf-scale colour, holes that show rock, and its own relief
-    float tuft=0.;if(d<260.){float kd=smoothstep(260.,60.,d);vec3 g3=tri(tG,P*.21,w);tuft=(dot(g3,vec3(.33))-.27)*kd;float bl=n3(P*vec3(.95)+5.,w);v=sat(v+(tuft*1.5+(bl-.5)*.7)*kd*(1.-abs(v*2.-1.)*.75));gv=mix(gv,gv*.5+dot(g3,vec3(.33))*.6,kd);}
+    float tuft=0.;
+    #ifndef LITE
+    if(d<260.){float kd=smoothstep(260.,60.,d);vec3 g3=tri(tG,P*.21,w);tuft=(dot(g3,vec3(.33))-.27)*kd;float bl=n3(P*vec3(.95)+5.,w);v=sat(v+(tuft*1.5+(bl-.5)*.7)*kd*(1.-abs(v*2.-1.)*.75));gv=mix(gv,gv*.5+dot(g3,vec3(.33))*.6,kd);}
+    #endif
     vec3 green=mix(vec3(.040,.058,.021),vec3(.105,.112,.044),n3(P*.11+4.,w))*(.55+2.2*gv)*(.62+.42*smoothstep(.2,.8,lump)+.34*fine);alb=mix(alb,green,v*.94);
     #ifndef FAR
-    Nn=normalize(mix(Nn,triN(tGN,gq,w,N,1.3),v*.8));if(d<260.)Nn=normalize(mix(Nn,triN(tGN,P*.21,w,Nn,1.9),v*.75*smoothstep(260.,60.,d)));ao*=mix(1.,smoothstep(-.20,.10,tuft)*.7+.35,v*smoothstep(260.,60.,d));
+    Nn=normalize(mix(Nn,triN(tGN,gq,w,N,1.3),v*.8));
+    #ifndef LITE
+    if(d<260.)Nn=normalize(mix(Nn,triN(tGN,P*.21,w,Nn,1.9),v*.75*smoothstep(260.,60.,d)));ao*=mix(1.,smoothstep(-.20,.10,tuft)*.7+.35,v*smoothstep(260.,60.,d));
+    #endif
     #endif
     { // crowns of the scrub canopy: gradient of the lump field bends the normal
       const float e=.9;vec3 q=P*.21;float l0=lump;vec3 gN=vec3(n3((P+vec3(e,0,0))*.21,w)-l0,n3((P+vec3(0,e,0))*.21,w)-l0,n3((P+vec3(0,0,e))*.21,w)-l0)/e;Nn=normalize(Nn-(gN-N*dot(gN,N))*3.2*v*exp(-d*.0006));ao*=mix(1.,.50+.62*smoothstep(.15,.6,lump),v);}
@@ -52,18 +60,28 @@ export function rockMaterial(tex, far = false) {
     s.extra=uSunE*vec3(.80,1.,1.32)*(.008+.024*sat(-N.y*.6+.4)*(1.-sat(P.y/70.)))*mix(.5,1.,ao);/* light bounced off sea and neighbouring sunlit rock */`,
   });
 }
-export async function buildTerrain(meta, buf, tex) {
+export async function buildTerrain(meta, buf, tex, lite) {
   const all = [...meta.near.flat(), ...meta.isles.flat()], D = new Map(await Promise.all(all.map(async m => [m, decode(m, await inflate(buf, m.off, m.len))])));
-  const near = new THREE.Group(), far = new THREE.Group(), mat = rockMaterial(tex), matF = rockMaterial(tex, true);
+  const near = new THREE.Group(), far = new THREE.Group(), mat = rockMaterial(tex), matF = rockMaterial(tex, true); if (lite) mat.defines.LITE = '';
   const geo = m => { const g = new THREE.BufferGeometry(); const d = D.get(m); g.setAttribute('position', new THREE.BufferAttribute(d.pos, 4, true)); g.setAttribute('normal', new THREE.BufferAttribute(d.nor, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(d.col, 4, true)); g.setIndex(new THREE.BufferAttribute(d.idx, 1));
     g.boundingBox = new THREE.Box3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(1, 1, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(.5, .5, .5), Math.sqrt(3) / 2); return g; };
   const S = m => [m.hi[0] - m.lo[0], m.hi[1] - m.lo[1], m.hi[2] - m.lo[2]];
   for (const lods of meta.near) {
     const l = new THREE.LOD(); const s = S(lods[0]); const c = [0, 1, 2].map(i => lods[0].lo[i] + s[i] / 2); l.position.set(...c); l.name = lods[0].name;
-    lods.forEach((m, i) => { const g = geo(m), k = S(m), me = new THREE.Mesh(g, mat); me.scale.set(...k); me.position.set(m.lo[0] - c[0], m.lo[1] - c[1], m.lo[2] - c[2]); me.name = m.name; l.addLevel(me, [0, 420, 1100][i], .06); }); near.add(l);
+    lods.forEach((m, i) => { const g = geo(m), k = S(m), me = new THREE.Mesh(g, mat); me.scale.set(...k); me.position.set(m.lo[0] - c[0], m.lo[1] - c[1], m.lo[2] - c[2]); me.name = m.name; l.addLevel(me, [0, 300, 800][i], .06); }); near.add(l);
   }
-  const lists = {}; for (const i of meta.inst) { const lod = i[6] > 1 ? 1 : 0; (lists[i[0] + '_' + lod] ??= []).push(i); }
-  for (const k in lists) { const [a, l] = k.split('_').map(Number), m = meta.isles[a][l], g = geo(m), s = S(m), im = new THREE.InstancedMesh(g, l ? matF : mat, lists[k].length), M = new THREE.Matrix4(), R = new THREE.Matrix4(), B = new THREE.Matrix4().makeScale(...s).setPosition(...m.lo);
-    lists[k].forEach((i, j) => { R.makeRotationY(i[5]); M.makeScale(i[3], i[4], i[3]); const Q = new THREE.Matrix4().makeTranslation(i[1], 0, i[2]).multiply(R).multiply(M).multiply(B); im.setMatrixAt(j, Q); }); im.frustumCulled = false; im.name = 'isle' + k; far.add(im); }
-  return { near, far };
+  // every island gets both meshes; each frame the ones in view go to the detailed or the light list by distance
+  const lists = {}; for (const i of meta.inst) { const k = i[0] + '_' + (i[6] > 1 ? 1 : 0); (lists[k] ??= []).push(i); }
+  const packs = Object.entries(lists).map(([k, list]) => { const [a, l] = k.split('_').map(Number); return { list, lods: (l ? [1] : [0, 1]).map(q => { const m = meta.isles[a][q], s = S(m), im = new THREE.InstancedMesh(geo(m), l ? matF : mat, list.length), M = new THREE.Matrix4(), R = new THREE.Matrix4(), B = new THREE.Matrix4().makeScale(...s).setPosition(...m.lo); list.forEach((i, j) => { R.makeRotationY(i[5]); M.makeScale(i[3], i[4], i[3]); im.setMatrixAt(j, new THREE.Matrix4().makeTranslation(i[1], 0, i[2]).multiply(R).multiply(M).multiply(B)); }); im.frustumCulled = false; im.name = 'isle' + a + '_' + q; far.add(im); return { im, all: im.instanceMatrix.array.slice(), m, s }; }),
+    get ball() { const { m, s } = this.lods[0], hx = (m.lo[0] + m.hi[0]) / 2, hz = (m.lo[2] + m.hi[2]) / 2, v = list.map(i => { const c = Math.cos(i[5]), n = Math.sin(i[5]); return [i[1] + (hx * c + hz * n) * i[3], m.hi[1] * i[4] / 2, i[2] + (-hx * n + hz * c) * i[3], Math.hypot(s[0] * i[3], s[2] * i[3], s[1] * i[4]) / 2, 0]; }); Object.defineProperty(this, 'ball', { value: v }); return v; } }; });
+  /** keep only the islands the camera, or its mirror image in the sea, can see. cull(null) draws every one, for the baked sun shadow */
+  far.cull = cam => {
+    const put = (L, j) => { L.im.instanceMatrix.array.set(L.all.subarray(j * 16, j * 16 + 16), L.n++ * 16); }; for (const p of packs) for (const L of p.lods) L.n = 0;
+    if (!cam) for (const p of packs) p.list.forEach((_, j) => put(p.lods[0], j)); else {
+      const e = cam.matrixWorld.elements, half = Math.atan(Math.tan(cam.fov * Math.PI / 360) * Math.hypot(1, cam.aspect)) + (cam.view?.enabled ? .16 : .04), sees = (x, y, z, r) => { const D = Math.hypot(x, y, z); return D < r * 1.02 || Math.acos(Math.max(-1, Math.min(1, -(x * e[8] + y * e[9] + z * e[10]) / D))) < half + Math.asin(Math.min(1, r / D)); };
+      for (const p of packs) p.ball.forEach((b, j) => { const x = b[0] - e[12], z = b[2] - e[14]; if (!sees(x, b[1] - e[13], z, b[3]) && !sees(x, -b[1] - e[13], z, b[3])) return; const D = Math.hypot(x, z) - b[3]; b[4] = D > (b[4] ? 330 : 380) * Math.max(1, b[3] / 110) ? 1 : 0; put(p.lods[Math.min(b[4], p.lods.length - 1)], j); });
+    }
+    for (const p of packs) for (const L of p.lods) { L.im.count = L.n; L.im.visible = L.n > 0; L.im.instanceMatrix.needsUpdate = true; }
+  };
+  return { near, far, mats: [mat] };
 }

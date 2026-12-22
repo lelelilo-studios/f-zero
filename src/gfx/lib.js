@@ -3,7 +3,10 @@
 import * as THREE from '../../vendor/three.module.js';
 export { THREE };
 
+// lattice for value noise: one filtered fetch instead of four hashes, the same field to the eye
+const NOISE = (() => { let a = 1234567; const n = 256, d = new Uint16Array(n * n); for (let i = 0; i < d.length; i++) { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; d[i] = THREE.DataUtils.toHalfFloat(((t ^ t >>> 14) >>> 0) / 4294967296); } const t = new THREE.DataTexture(d, n, n, THREE.RedFormat, THREE.HalfFloatType); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; })();
 export const U = {
+  tNz: { value: NOISE },
   uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunE: { value: new THREE.Vector3(4, 3.4, 1.7) }, uSH: { value: [] },
   uEnv: { value: null }, uHorizon: { value: null }, uSkyTex: { value: null }, uEnc: { value: new THREE.Vector2(24, 96) },
   uFog: { value: new THREE.Vector4(.000155, 1 / 190, 1, 0) },               // density, height falloff, strength
@@ -15,11 +18,11 @@ export const U = {
 
 export const GLSL_COMMON = /* glsl */`
 #define PI 3.14159265
-uniform float uTime; uniform vec3 uSunDir, uSunE, uSH[9]; uniform sampler2D uEnv, uHorizon; uniform vec2 uEnc; uniform vec4 uFog; uniform vec3 uCam; uniform float uRefl, uClipY, uShadowOn;
+uniform float uTime; uniform vec3 uSunDir, uSunE, uSH[9]; uniform sampler2D uEnv, uHorizon, tNz; uniform vec2 uEnc; uniform vec4 uFog; uniform vec3 uCam; uniform float uRefl, uClipY, uShadowOn;
 float sat(float x){return clamp(x,0.,1.);} vec3 sat(vec3 x){return clamp(x,0.,1.);} float sq(float x){return x*x;}
 float hash12(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 vec2 hash22(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
-float vnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash12(i),hash12(i+vec2(1,0)),f.x),mix(hash12(i+vec2(0,1)),hash12(i+vec2(1,1)),f.x),f.y);}
+float vnoise(vec2 p){vec2 i=floor(p),f=p-i;return textureLod(tNz,(i+f*f*(3.-2.*f)+.5)/256.,0.).r;}
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vnoise(p);p=mat2(1.6,1.2,-1.2,1.6)*p+7.3;a*=.5;}return s;}
 vec3 decodeHDR(vec3 c){return (exp2(c*log2(1.+uEnc.x*uEnc.y))-1.)/uEnc.x;}
 // The sky photo was taken mid-afternoon. This turns it into the last hour of sun: gold on cloud faces and along the horizon, a little rose in their shade, a quieter blue.

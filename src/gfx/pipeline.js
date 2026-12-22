@@ -3,7 +3,7 @@ import { THREE, U, material } from './lib.js';
 import { pass, draw } from './fullscreen.js';
 export const LAYER = { MAIN: 0, STATIC: 1, DYNAMIC: 2, REFLECT: 3, NEARCAST: 4 };
 export const QUALITY = {
-  low:    { scale: .72, msaa: 0, near: 1024, refl: .25, mb: 6,  bloom: 5, foliage: .45, shadowS: [4096, 1024], aniso: 4 },
+  low:    { lite: true, scale: .72, msaa: 0, near: 1024, refl: .25, mb: 6,  bloom: 5, foliage: .45, shadowS: [4096, 1024], aniso: 4 },
   medium: { scale: .9,  msaa: 2, near: 1536, refl: .33, mb: 8,  bloom: 6, foliage: .75, shadowS: [8192, 2048], aniso: 8 },
   high:   { scale: 1,   msaa: 4, near: 2048, refl: .5,  mb: 12, bloom: 6, foliage: 1,   shadowS: [8192, 2048], aniso: 12 },
   ultra:  { scale: 1.25, msaa: 4, near: 3072, refl: .6, mb: 16, bloom: 6, foliage: 1.2, shadowS: [8192, 3072], aniso: 16 },
@@ -48,7 +48,7 @@ export class Pipeline {
     this.aim(focus.x, focus.y, focus.z, 210, 60, -400, 400, this.s1, U.uShadowM1, U.uShadowT1, .15, true); this.depthPass(this.s1, [LAYER.DYNAMIC]);
   }
   /** change tier live; only the big static sun map keeps its size */
-  setQuality(q) { const o = this.q; this.q = { ...QUALITY[q] }; this.qname = q; if (this.q.near !== o.near) { const d = this.s0; d.depthTexture.image.width = d.depthTexture.image.height = this.q.near; d.depthTexture.needsUpdate = true; d.setSize(this.q.near, this.q.near); } if (this.foliageDens) this.foliageDens.value = this.q.foliage; this.staticDirty = true; this.rw = 0; if (this.W) this.alloc(); }
+  setQuality(q) { const o = this.q; this.q = { ...QUALITY[q] }; this.qname = q; if (this.q.near !== o.near) { const d = this.s0; d.depthTexture.image.width = d.depthTexture.image.height = this.q.near; d.depthTexture.needsUpdate = true; d.setSize(this.q.near, this.q.near); } if (this.foliageDens) this.foliageDens.value = this.q.foliage; for (const m of this.terrainMats || []) { if (this.q.lite) m.defines.LITE = ''; else delete m.defines.LITE; m.needsUpdate = true; } this.staticDirty = true; this.rw = 0; if (this.W) this.alloc(); }
   size(w, h) { this.W = w; this.H = h; this.gl.setPixelRatio(1); this.gl.setSize(w, h, false); this.alloc(); }
   alloc() {
     const s = this.q.scale * this.dyn, w = Math.max(320, Math.round(this.W * s) & ~1), h = Math.max(180, Math.round(this.H * s) & ~1); if (this.rw === w && this.rh === h && this.rtMs === this.q.msaa) return; this.rw = w; this.rh = h; this.rtMs = this.q.msaa;
@@ -111,7 +111,7 @@ export class Pipeline {
   }
   render(dt, t, focus) {
     const { gl, cam, scene } = this; this.alloc(); gl.info.reset(); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); U.uTime.value = t; U.uCam.value.setFromMatrixPosition(cam.matrixWorld); scene.updateMatrixWorld();
-    this.renderShadows(focus); this.ocean?.update(t); if (this.ocean && this.q.refl > 0) this.renderReflection();
+    if (this.staticDirty) this.cull?.(null); this.renderShadows(focus); this.cull?.(cam); this.ocean?.update(t); if (this.ocean && this.q.refl > 0) this.renderReflection();
     const VP = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), iVP = VP.clone().invert(); if (this.sky) this.sky.material.uniforms.uInvVP.value.copy(iVP);
     cam.layers.set(LAYER.MAIN); gl.setRenderTarget(this.hdr); gl.setClearColor(0, 0); gl.clear(true, true, false); gl.render(scene, cam);
     const px = [1 / this.rw, 1 / this.rh]; let src = this.hdr; if (this.first) this.prevVP.copy(VP);

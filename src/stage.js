@@ -18,6 +18,7 @@ export class Stage {
   update(dt, cam) {
     this.time += dt; const { race: R, W, fleet, fx } = this, tr = W.track, a = Math.min(1, this.acc / DT + (this.acc < 1e-6 ? 1 : 0)), al = this.acc < 1e-6 ? 1 : a, P = R.player; const near = fleet.map((f, i) => [f, R.craft[i], i]).sort((x, y) => (y[1] === P) - (x[1] === P) || cam.position.distanceToSquared(new THREE.Vector3(...x[1].pos)) - cam.position.distanceToSquared(new THREE.Vector3(...y[1].pos)));
     near.forEach(([f, c, i], k) => {
+      f.mat.uniforms.uNear.value = this.nearFade && c !== P ? 1 : 0;
       f.update(c, this.prev[i], al, dt, this.time, cam); tr.surface(c.s, c.u, this.f); const [sun, sky] = this.light(c.s), tun = this.W.inside(c.s); f.deck(this.f, c.u, sky, tun * .5, sun, !tr.inGap(c.s) && c.h > -3);
       if (k < 8) { const on = c.dead > 0 ? 0 : 1, h = Math.max(.3, c.h); TU.uBlob.value[k].set(this.f.p[0], this.f.p[1], this.f.p[2], on * Math.min(1, 1.5 / (h * h * .8 + .5))); const fl = f.mat.uniforms.uFlame.value; TU.uGlow.value[k].set(fl.r, fl.g, fl.b, on * (.25 + f.thr * 4.2 + (c.surgeT > 0 ? 7 : 0)) / (1 + Math.max(0, h - 1.2) * .6)); }
       const ds = 170; if (c.ev.length) { for (const e of c.ev) { this.event(e, c, f); this.onEvent(e, c, f); } c.ev.length = 0; }

@@ -17,18 +17,18 @@ function craftMaterial(spec, hinge, liv, digits, pal, num) {
   const { numT: nt, numS: ns } = spec, C = new THREE.Vector3(...spec.canopy);
   return litMaterial({
     defines: { USE_C: 1 }, side: THREE.DoubleSide,
-    uniforms: { tLiv: { value: liv }, tDig: { value: digits }, uBase: { value: pal.base }, uA: { value: pal.a }, uB: { value: pal.b }, uNumC: { value: pal.num }, uPM: { value: pal.metal }, uDigit: { value: new THREE.Vector2(num >= 10 ? Math.floor(num / 10) : -1, num % 10) }, uFlap: { value: new THREE.Vector2() }, uThr: { value: 0 }, uHeat: { value: 0 }, uFlame: { value: new THREE.Color(...(pal.flame || [.30, .52, 1.])) }, uDmg: { value: 0 }, uRot: { value: new THREE.Matrix3() }, uSkyV: { value: 1 }, uWarm: { value: 0 }, uFlash: { value: 0 }, uCenter: { value: C }, uEye: { value: new THREE.Vector3() },
+    uniforms: { tLiv: { value: liv }, tDig: { value: digits }, uBase: { value: pal.base }, uA: { value: pal.a }, uB: { value: pal.b }, uNumC: { value: pal.num }, uPM: { value: pal.metal }, uDigit: { value: new THREE.Vector2(num >= 10 ? Math.floor(num / 10) : -1, num % 10) }, uFlap: { value: new THREE.Vector2() }, uThr: { value: 0 }, uHeat: { value: 0 }, uFlame: { value: new THREE.Color(...(pal.flame || [.30, .52, 1.])) }, uDmg: { value: 0 }, uRot: { value: new THREE.Matrix3() }, uSkyV: { value: 1 }, uWarm: { value: 0 }, uFlash: { value: 0 }, uCenter: { value: C }, uNear: { value: 0 }, uEye: { value: new THREE.Vector3() },
       uDP: { value: new THREE.Vector3() }, uDN: { value: new THREE.Vector3(0, 1, 0) }, uDT: { value: new THREE.Vector3(0, 0, 1) }, uDR: { value: new THREE.Vector3(1, 0, 0) }, uDCol: { value: new THREE.Vector3(.1, .1, .1) }, uDW: { value: new THREE.Vector4(16, 0, 1, 1) } },
     vdecl: 'uniform vec2 uFlap;out vec3 vP,vPN;flat out int vMat;',
     vmain: `int part=int(color.g*255.+.5);vMat=int(color.r*255.+.5);vP=pos;vPN=nor;
       if(part>0){float a=-(part==1?uFlap.x:uFlap.y)*.95;vec2 q=pos.yz-vec2(${f1(hinge[0])},${f1(hinge[1])});float cs=cos(a),sn=sin(a);pos.yz=vec2(q.x*cs-q.y*sn,q.x*sn+q.y*cs)+vec2(${f1(hinge[0])},${f1(hinge[1])});nor.yz=vec2(nor.y*cs-nor.z*sn,nor.y*sn+nor.z*cs);w=M*vec4(pos,1);vN=normalize(mat3(M)*nor);}`,
-    decl: `in vec3 vP,vPN;flat in int vMat;uniform sampler2D tLiv,tDig;uniform vec3 uBase,uA,uB,uNumC,uFlame,uCenter,uEye;uniform float uPM,uThr,uHeat,uDmg,uSkyV,uWarm,uFlash;uniform vec2 uDigit;uniform mat3 uRot;
+    decl: `in vec3 vP,vPN;flat in int vMat;uniform sampler2D tLiv,tDig;uniform vec3 uBase,uA,uB,uNumC,uFlame,uCenter,uEye;uniform float uPM,uThr,uHeat,uDmg,uSkyV,uWarm,uFlash,uNear;uniform vec2 uDigit;uniform mat3 uRot;
       float dig(vec2 q){ // q in 0..1 box
         if(q.x<0.||q.x>1.||q.y<0.||q.y>1.)return 0.;float d;vec2 c;if(uDigit.x<0.){d=uDigit.y;c=vec2((q.x-.25)*2.,q.y);if(c.x<0.||c.x>1.)return 0.;}else{float k=step(.5,q.x);d=k>0.?uDigit.y:uDigit.x;c=vec2(fract(q.x*2.),q.y);}
         return textureGrad(tDig,vec2((d+clamp(c.x,.02,.98))/10.,c.y),dFdx(q)*vec2(.2,1.),dFdy(q)*vec2(.2,1.)).r;}
       vec3 heat(float t){return mix(mix(mix(vec3(.50,.48,.45),vec3(.52,.38,.20),smoothstep(.0,.35,t)),vec3(.34,.20,.34),smoothstep(.35,.62,t)),vec3(.16,.24,.38),smoothstep(.62,1.,t));}`,
     hook: HOOK,
-    surf: `vec3 p=vP,n=normalize(vPN);float ao=vC.b,cv=vC.a,d=length(uCam-vW);s.ao=ao;s.sky=uSkyV;s.mask=1.;float grime=fbm(p.xz*2.3+p.y*3.),fine=vnoise(p.xz*31.+p.y*17.);s.extra=vec3(1.,.80,.56)*uWarm;
+    surf: `vec3 p=vP,n=normalize(vPN);float ao=vC.b,cv=vC.a,d=length(uCam-vW);if(uNear>.5&&d<9.){float ig=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));if(ig>smoothstep(3.4,8.6,d)*1.02)discard;}s.ao=ao;s.sky=uSkyV;s.mask=1.;float grime=fbm(p.xz*2.3+p.y*3.),fine=vnoise(p.xz*31.+p.y*17.);s.extra=vec3(1.,.80,.56)*uWarm;
     vec3 fl=uFlame*uThr;s.extra+=fl*2.2*smoothstep(2.3,3.9,p.z)*step(vPN.z,.999)*sat(n.z*.6+.35);
     if(vMat==0){ // paint
       vec3 an=abs(n);bool top=an.y>an.x*.72;float sd=n.x<0.?1.:0.;vec2 uv=top?vec2((p.x+${f1(LX)}),p.z+${f1(LZ)}):vec2(${f1(LX * 2)}+sd*1.8+clamp(p.y,.01,1.79),p.z+${f1(LZ)});uv*=${f1(LS / LV)};
@@ -54,7 +54,7 @@ function craftMaterial(spec, hinge, liv, digits, pal, num) {
       s.albedo=vec3(.006,.008,.010);s.rough=.05;s.spec=vec3(.055);s.coat=1.;s.coatRough=.02;vec3 rd=normalize(p-uEye);rd=normalize(rd-n*.22);vec3 oc=p-uCenter;float b=dot(oc,rd),c=dot(oc,oc)-.0225,h=b*b-c;
       if(h>0.){vec3 hn=normalize(oc+rd*(-b-sqrt(h)));float vis=smoothstep(.0,-.25,hn.z-.12)*smoothstep(-.45,-.1,hn.y+.3);vec3 hc=mix(vec3(.80,.78,.73),vec3(.02),vis);float st=smoothstep(.035,.03,abs(hn.x));hc=mix(hc,uA,st*(1.-vis));s.albedo=hc*.30;}
       else{vec3 o2=p-(uCenter+vec3(0.,-.34,.05));o2*=vec3(.62,1.,.9);vec3 r2=rd*vec3(.62,1.,.9);float a=dot(r2,r2);b=dot(o2,r2);c=dot(o2,o2)-.052;h=b*b-a*c;if(h>0.)s.albedo=vec3(.045,.04,.04);}
-    }else if(vMat==5){s.albedo=vec3(.02);s.emissive=mix(uFlame,vec3(1.,.93,.80),.45)*(.6+uThr*26.)*(.85+.3*vnoise(p.xy*24.+uTime*30.));
+    }else if(vMat==5){s.albedo=vec3(.02);float fr=smoothstep(35.,120.,d);s.emissive=mix(uFlame,vec3(1.,.93,.80),mix(.45,.04,fr))*(.6+uThr*mix(26.,9.,fr))*(.85+.3*vnoise(p.xy*24.+uTime*30.));
     }else if(vMat==6){s.albedo=vec3(.012);s.rough=.8;
     }else if(vMat==7){s.albedo=vec3(.1);s.emissive=vec3(.10,.72,1.)*14.;
     }else if(vMat==8){s.albedo=vec3(.1);s.emissive=vec3(1.,.40,.08)*14.;
