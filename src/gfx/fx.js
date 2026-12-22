@@ -37,7 +37,7 @@ export class FX {
     { const n = 40, [I, a] = inst(quad(), n, { iP: 4, iV: 4, iN: 4, iC: 4 }); I.instanceCount = n; for (let i = 0; i < n; i++) a.iP.array[i * 4 + 3] = -1e4; this.bl = { a, n, i: 0 };
       add(scene, I, material({ ...ADD, blendSrcAlpha: THREE.ZeroFactor, side: THREE.DoubleSide, vs: `in vec4 iP,iV,iN,iC;out vec2 vQ;out vec4 vC;out float vA,vF;out vec3 vW;void main(){float t=uTime-iP.w,l=iV.w;vA=t/l;if(t<0.||t>l){gl_Position=vec4(2.,2.,2.,1.);return;}vec3 P=iP.xyz+iV.xyz*t,V=normalize(uCam-P);float R=iN.w,k=iC.w;vec3 x,y;
         if(k<.5){R*=1.-pow(1.-vA,2.6);x=normalize(cross(iN.xyz,vec3(.31,.9,.17)));y=cross(iN.xyz,x);}else{x=normalize(cross(V,vec3(0,1,0)+1e-4));y=cross(x,V);float a=fract(iP.w*7.13)*6.28,c=cos(a),s=sin(a);vec3 q=x*c+y*s;y=y*c-x*s;x=q;R*=k<1.5?.55+.45*vA:.35+.65*sqrt(vA);}
-        vec3 q=P+(x*position.x+y*position.y)*R;vQ=position.xy;vC=iC;vW=q;vF=smoothstep(.4,3.5,length(uCam-q));gl_Position=projectionMatrix*viewMatrix*vec4(q,1);}`,
+        vec3 q=P+(x*position.x+y*position.y)*R;vQ=position.xy;vC=iC;vW=q;vF=k<1.5?smoothstep(.4,3.5,length(uCam-q)):smoothstep(6.5,14.,length(uCam-q));gl_Position=projectionMatrix*viewMatrix*vec4(q,1);}`,
         fs: `in vec2 vQ;in vec4 vC;in float vA,vF;in vec3 vW;void main(){float r=length(vQ);if(r>1.)discard;float a=atan(vQ.y,vQ.x),z=1.-vA;vec3 c;
           if(vC.w<.5){float e=1.-r,w=.035+.05*z,edge=exp(-sq((e-.06)/w)*2.5),in_=exp(-e*7.)*.12,n=.65+.7*vnoise(vec2(a*5.,r*3.-uTime*6.));c=(vC.rgb*(edge*1.6+in_)+vec3(1.)*pow(edge,4.)*max(vC.r,max(vC.g,vC.b))*.35)*n*z*z;}
           else if(vC.w<1.5){float g=exp(-r*r*7.)*1.6+exp(-r*22.)*5.,ry=pow(vnoise(vec2(a*3.2+vC.x*9.,1.)),4.)*exp(-r*3.2)*2.;c=mix(vC.rgb,vec3(max(vC.r,max(vC.g,vC.b))),exp(-r*9.)*.7)*(g+ry)*(1.-r)*z*z;}

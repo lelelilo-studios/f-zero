@@ -87,11 +87,13 @@ export class Ocean {
         c+=vec3(.05,.16,.19)*pow(sat(length(sb)*1.8),2.);oCol=vec4(min(waterFog(c,vW,max(0.,dist-14.)),vec3(30.)),0.);return;}
       float nv=max(dot(N,V),.012);float F=.02+.98*pow(1.-nv,5.*exp(-2.69*a))/(1.+22.7*pow(a,1.5));F=min(F,.93);
       vec3 R=reflect(-V,N);R.y=abs(R.y)+a*.22;R=normalize(R);vec3 sky=envSample(R,sqrt(a)*.8);
-      float shd=sunShadow(vec3(vW.x,max(vW.y,-2.),vW.z),vec3(0,1,0));
+      float shd=sunShadow(vec3(vW.x,max(vW.y,-2.),vW.z),vec3(0,1,0)),shb=shd;
+      /* light spreads sideways under water, so what comes back up has a much softer shadow than what glints off the top; it only shows from high up */
+      {float w=clamp((uCam.y-22.)*.16,0.,18.);if(w>.5){vec2 o=vec2(vnoise(vW.xz*.31),vnoise(vW.xz*.31+17.))-.5;vec3 q=vec3(vW.x,0.,vW.z)+vec3(o.x,0.,o.y)*w*1.2,a=vec3(w,0.,w*.35),b=vec3(-w*.4,0.,w);shb=(shd+sunShadow(q+a,vec3(0,1,0))+sunShadow(q-a,vec3(0,1,0))+sunShadow(q+b,vec3(0,1,0))+sunShadow(q-b,vec3(0,1,0)))*.2;}shb=mix(.34,1.,shb);}
       if(uReflOn>.5){float tl=clamp(dist*.0009,0.,1.);vec3 Q=vec3(vW.x,0.,vW.z)+vec3(N.x,0,N.z)*min(dist,900.)*.55*(1.-.55*tl);vec4 q=uReflM*vec4(Q,1);vec2 uv=q.xy/q.w;float e=a*.33/(.35+dist*.0006);vec4 r=vec4(0);
         float j=hash12(gl_FragCoord.xy)-.5;for(int i=0;i<5;i++){float o=(float(i)-2.+j)/2.5;r+=textureLod(tRefl,clamp(uv+vec2(o*e*.12,o*e),.001,.999),clamp(log2(1.+e*90.),0.,4.));}r/=5.;sky=mix(sky,r.rgb/max(r.a,1e-3),clamp(r.a,0.,1.)*smoothstep(-.02,.02,uv.y));}
       // refracted light: deep blue-green body, turquoise over the reef fringe
-      vec3 E=irradiance(vec3(0,1,0))*PI*.32+uSunE*uSunDir.y*shd;float fr=exp(-shore/9.)*sh.g*(1.-sh.b);vec3 body=mix(vec3(.0035,.0165,.0205),vec3(.020,.115,.105),fr)*E;
+      vec3 E=irradiance(vec3(0,1,0))*PI*.32+uSunE*uSunDir.y*shb;float fr=exp(-shore/9.)*sh.g*(1.-sh.b);vec3 body=mix(vec3(.0035,.0165,.0205),vec3(.020,.115,.105),fr)*E;
       float back=pow(sat(dot(normalize(vec3(V.x,0,V.z)),-normalize(vec3(uSunDir.x,0,uSunDir.z)))),3.);body+=vec3(.010,.062,.052)*uSunE*shd*back*sat(vH*.9+.25)*sat(length(s)*2.2)*.55;
       vec3 c=mix(body,sky,F);
       vec3 H=normalize(V+uSunDir);float nh=sat(dot(N,H)),vh=sat(dot(V,H)),nl=max(dot(N,uSunDir),.02);float ag=max(a,.028);float Fs=.02+.98*pow(1.-vh,5.);

@@ -20,8 +20,9 @@ export class Input {
     }
     const t = this.touch; o.keyThrust = o.thrust; if (t.on) { o.steer = o.steer || t.steer; o.thrust = t.brake > .3 ? 0 : 1; o.pitch = o.pitch || t.brake || 0; o.abL = Math.max(o.abL, t.abL); o.abR = Math.max(o.abR, t.abR); o.brake = Math.max(o.brake, t.brake || 0); }
     o.surge = this.pressed('surge'); o.attack = this.pressed('attack'); o.spin = this.pressed('spin'); o.shunt = (this.pressed('shuntR') ? 1 : 0) - (this.pressed('shuntL') ? 1 : 0);
-    // double-tap steer also rams
-    const now = performance.now(); for (const [a, d] of [['steerL', -1], ['steerR', 1]]) if (MAP[a].some(c => this.hit.has(c))) { if (this.tap && this.tap[0] === d && now - this.tap[1] < 210) { o.shunt = d; this.tap = null; } else this.tap = [d, now]; }
+    // double-tap steer also rams, if the race says someone is there to be rammed: quick corrections look just the same
+    o.tap = 0;
+    const now = performance.now(); for (const [a, d] of [['steerL', -1], ['steerR', 1]]) if (MAP[a].some(c => this.hit.has(c))) { if (this.tap && this.tap[0] === d && now - this.tap[1] < 210) { o.tap = d; this.tap = null; } else this.tap = [d, now]; }
     return o;
   }
   rumble(s, w, ms) { try { this.last === 'pad' && this.dev?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: s, weakMagnitude: w }); } catch { } }
