@@ -102,7 +102,7 @@ body.touch .map{bottom:auto;top:20rem;width:13rem;height:13rem}body.touch .spd{b
 .set{margin-top:1rem}.set .row{font-size:1.2rem;padding:.44rem 0}.set .row small{font-size:1.05rem}
 #results .scrim{background:linear-gradient(90deg,rgba(4,9,13,.72) 0,rgba(4,9,13,.72) 64%,rgba(4,9,13,0) 82%)}#results .sheet{top:1.7rem}.big{gap:1.8rem}.big .x{font-size:5.2rem}.big h3{font-size:3.6rem}.big div{padding-bottom:.2rem}.big p{font-size:1.15rem;margin-top:.35rem}table{font-size:1.08rem;margin-top:.8rem}td,th{padding-top:.1rem;padding-bottom:.1rem}#results .menu{margin-top:.7rem}#results .menu button{font-size:1.45rem}#results .foot{display:none}
 .pos{left:3rem;top:2rem}.pos .x{font-size:6.6rem}.pos sup{font-size:2rem}.lap{left:3rem;top:8.3rem;font-size:1.2rem;min-width:13rem}.near{left:3rem;top:10.6rem;min-width:13rem;font-size:1.05rem}
-.tim{right:3rem;top:2.2rem}.tim .t{font-size:3.6rem}.tim p{font-size:1.1rem;margin-top:.45rem}.spd{right:3rem;bottom:2.2rem;width:20rem}.spd .n{font-size:7rem}.map{left:2.4rem;bottom:1.6rem;width:13rem;height:13rem}.sec{bottom:2.2rem;font-size:1.25rem}
+.tim{right:3rem;top:2.2rem}.tim .t{font-size:3.6rem}.tim p{font-size:1.1rem;margin-top:.45rem}.spd{right:3rem;bottom:2.2rem;width:20rem}.spd .n{font-size:7rem}.map{left:2.4rem;bottom:1.6rem;width:13rem;height:13rem}.sec{bottom:3.5rem;font-size:1.25rem}
 body.touch .map{top:11.4rem;width:11rem;height:11rem}body.touch .spd{top:9.6rem}
 }
 /* ---- narrow windows: a phone held upright */

@@ -16,12 +16,13 @@ export const U = {
   uLamp: { value: new THREE.Vector4(0, -1e4, 0, 0) }, uLampC: { value: new THREE.Vector3(1, .5, .2) },          // one point light for the instant something is hit or goes up: where, how strong, what colour
   uSunW: { value: new THREE.Vector3(0, 1, 0) }, uDive: { value: 0 },          // sun direction once refracted into the sea; 1 while the camera is in or near the undersea tube
   uHoleP: { value: [new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0)] }, uHoleA: { value: [new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 1, 0)] },     // where the tube pierces the surface: point + radius, axis
-  uClipY: { value: -1e4 }, uCam: { value: new THREE.Vector3() }, uRefl: { value: 0 }, uShadowOn: { value: 1 },
+  uClipY: { value: -1e4 }, uCam: { value: new THREE.Vector3() }, uRefl: { value: 0 }, uShadowOn: { value: 1 }, uRH: { value: 1080 },
 };
 
 export const GLSL_COMMON = /* glsl */`
 #define PI 3.14159265
-uniform float uTime; uniform vec3 uSunDir, uSunE, uSH[9]; uniform sampler2D uEnv, uHorizon, tNz; uniform vec2 uEnc; uniform vec4 uFog; uniform vec3 uCam,uSunW,uLampC;uniform vec4 uLamp;uniform float uDive; uniform float uRefl, uClipY, uShadowOn, uMaxL;
+uniform float uTime; uniform vec3 uSunDir, uSunE, uSH[9]; uniform sampler2D uEnv, uHorizon, tNz; uniform vec2 uEnc; uniform vec4 uFog; uniform vec3 uCam,uSunW,uLampC;uniform vec4 uLamp;uniform float uDive; uniform float uRefl, uClipY, uShadowOn, uMaxL, uRH;
+#define PX(D) ((D)*2./(projectionMatrix[1][1]*uRH)) /* vertex shaders only: how wide one drawn pixel is at distance D. Threads thinner than that break into dots, so they are drawn wider and fainter */
 float sat(float x){return clamp(x,0.,1.);} vec3 sat(vec3 x){return clamp(x,0.,1.);} float sq(float x){return x*x;}
 float hash12(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 vec2 hash22(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
