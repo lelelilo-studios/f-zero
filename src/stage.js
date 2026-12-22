@@ -30,7 +30,7 @@ export class Stage {
       if (c.hull < c.spec.hull * .3 && !c.dead && Math.random() < dt * 30) fx.puff(f.pos.clone().addScaledVector(f.vis.fwd, -1.4).addScaledVector(f.up, .2), c.vel.map(x => x * .55), 1, .6, .35, .9, 2, .6);
       // spray torn off damp deck near the water
       if (k < 4 && c.grounded && c.speed > 90 && c.pos[1] < 27 && c.pos[1] > 1 && !tr.closed(c.s) && Math.random() < dt * 90) { fx.lit = sun; fx.puff(f.pos.clone().addScaledVector(f.vis.fwd, -3.5).addScaledVector(f.vis.up, -.65).addScaledVector(f.vis.right, (Math.random() - .5) * 2.2), c.vel.map(x => x * .62), 1, .30, .05, 0, 3, .5); }
-      if (f.fall) { const F = f.fall; if (k < 8 && dt > 0) { fx.fire(F.p, F.v.toArray().map(x => x * .5), 1, 1.2, .38, .4, 1); fx.puff(F.p, F.v.toArray().map(x => x * .4), 1, .9, .6, .9, 2, 1.0); } if (F.t > F.end) { this.blow(F.p, F.v.toArray().map(x => x * .84), f, 1); f.fall = null; } }
+      if (f.fall) { const F = f.fall; if (k < 8 && dt > 0) { fx.fire(F.p, F.v.toArray().map(x => x * .5), 1, 1.2, .38, .4, 1); fx.puff(F.p, F.v.toArray().map(x => x * .4), 1, .9, .6, .9, 2, 1.0); } if (F.t > F.end) { this.blow(F.p, F.v.toArray().map(x => x * .84), f, 1); this.onBlow?.(cam.position.distanceTo(F.p)); f.fall = null; } }
       // charge lifts off the coils and climbs round the hull
       if (k < 5 && c.charging > .3 && !c.dead) { f.mAcc = (f.mAcc || 0) + dt * 95; while (f.mAcc > 1) { f.mAcc--; const a = Math.random() * 6.28, w = c.spec.half * SCALE * (1 + .5 * Math.random()); fx.motes(f.pos.clone().addScaledVector(V.right, Math.cos(a) * w).addScaledVector(V.fwd, (Math.random() - .3) * 5).addScaledVector(V.up, -.55), c.vel.map(x => x * .985), 1, [2.5, 26, 13], 1.6, .42, .017, 0, V.up); } }
     });
@@ -39,7 +39,7 @@ export class Stage {
   }
   /** a craft goes up: fire, a wave through the air, bodywork and smoke */
   blow(p, v, f, k = 1) {
-    const fx = this.fx, up = f.vis.up; fx.burst(p, v, 11 * k, .20, [1, .70, .40], 1.8); fx.fire(p, v, 12, 4.4 * k, 1.0, .55, 9); fx.ring(p, up, v, 17 * k, .55, [1, .50, .18], 1.7); fx.ring(p, f.vis.fwd, v, 11 * k, .45, [1, .55, .26], 1.2, .04); fx.debris(p, v, 26, [...(f.cols || []), [.5, .5, .52], [.06, .06, .07]], 17); fx.sparks(p, up, null, v, 150, 2.4); fx.puff(p, v.map(x => x * .7), 26, 2.6, .8, .85, 12, 1.7); this.shakeAt(p, 1.5);
+    const fx = this.fx, up = f.vis.up; fx.burst(p, v, 13 * k, .22, [1, .70, .40], 1.8); fx.fire(p, v, 12, 4.4 * k, 1.0, .55, 9); fx.ring(p, up, v, 17 * k, .55, [1, .50, .18], 1.7); fx.ring(p, f.vis.fwd, v, 11 * k, .45, [1, .55, .26], 1.2, .04); fx.debris(p, v, 26, [...(f.cols || []), [.5, .5, .52], [.06, .06, .07]], 17); fx.sparks(p, up, null, v, 150, 2.4); fx.puff(p, v.map(x => x * .7), 26, 2.6, .8, .85, 12, 1.7); this.shakeAt(p, 1.5);
   }
   shakeAt(p, k) { const d = this.pipe.cam.position.distanceTo(p); this.quake = Math.max(this.quake, k / (1 + (d / 26) ** 2)); }
   event([t, v], c, f) {
@@ -50,7 +50,7 @@ export class Stage {
     else if (t === 'spin') { f.spinDir = v; fx.ring(p, V.up, c.vel, 4.6, .55, c.isPlayer ? [.2, .75, 1] : [1, .25, .12], 2.6); }
     else if (t === 'slam') { const o = v.c, q = mid(c.pos, o.pos); fx.burst(q, c.vel, 5.2, .26, [1, .74, .42], 5); fx.ring(q, v.spin ? V.up : V.right, c.vel, 6.5, .40, v.counter ? [.4, .85, 1] : [1, .6, .22], 4); fx.sparks(q, V.right.clone().multiplyScalar(v.side).addScaledVector(V.up, .5), null, c.vel, 80, 1.5); fx.debris(q, c.vel, 5, [[.55, .55, .57], [.08, .08, .09]], 9); this.shakeAt(q, .55); }
     else if (t === 'slammed') E.hit = 1;
-    else if (t === 'ko') { const w = new THREE.Vector3(...c.koV), sd = c.koSide; f.fall = { t: 0, end: c.isPlayer ? .42 : .58, p: f.origin?.clone() || p.clone(), v: w.addScaledVector(V.right, sd * 9 - w.dot(V.right)).addScaledVector(V.up, 14).addScaledVector(V.fwd, 9), a: 0, w: -sd * 13, k: V.fwd.clone().addScaledVector(V.right, .35 * sd).normalize(), x: V.right.clone(), y: V.up.clone(), z: V.fwd.clone().negate() }; fx.burst(p, c.koV, 7, .3, [1, .6, .3], 5); fx.sparks(p, V.up, null, c.koV, 90, 1.8); }
+    else if (t === 'ko') { const w = new THREE.Vector3(...c.koV), sd = c.koSide; f.fall = { t: 0, end: c.isPlayer ? .42 : .58, p: f.origin?.clone() || p.clone(), v: w.addScaledVector(V.right, sd * 9 - w.dot(V.right)).addScaledVector(V.up, 14).addScaledVector(V.fwd, 2), a: 0, w: -sd * 13, k: V.fwd.clone().addScaledVector(V.right, .35 * sd).normalize(), x: V.right.clone(), y: V.up.clone(), z: V.fwd.clone().negate() }; fx.burst(p, c.koV, 7, .3, [1, .6, .3], 5); fx.sparks(p, V.up, null, c.koV, 90, 1.8); }
     else if (t === 'wall') { const s = c.hitSide || 1; fx.sparks(p.clone().addScaledVector(V.right, s * 1.5), V.right.clone().multiplyScalar(-s), null, c.vel, Math.min(90, 14 + v * 3), 1.1); if (v > 12) fx.puff(p.addScaledVector(V.right, s * 1.3), c.vel.map(x => x * .6), 4, .8, .4, .6); }
     else if (t === 'bump' && v > 3) fx.sparks(p.addScaledVector(V.right, (c.hitSide || 0) * 1.35), V.up, null, c.vel, Math.min(40, 6 + v * 2), .8); else if (t === 'land') { for (const s of [-1, 1]) fx.sparks(p.clone().addScaledVector(V.up, -.58).addScaledVector(V.right, s * .9), V.up, null, c.vel, Math.round(12 + v * 36), .7); fx.puff(p.addScaledVector(V.up, -.58), c.vel.map(x => x * .5), 7, 1.1, .3 * v, 0, 7); }
     else if (t === 'wreck') this.blow(p, V.fwd.clone().multiplyScalar(50).toArray(), f, .8);

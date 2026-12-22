@@ -131,8 +131,8 @@ export class Craft {
     inp.surge = false;
     // ---- attack: a ram throws the craft sideways, a spin sweeps everything around it. Both cost a little speed and leave it open for a moment after
     if (this.shuntCool <= 0 && v > 30 && this.stunT <= 0) {
-      if (inp.shunt) { this.shuntT = RAM.t; this.shuntCool = RAM.cool; this.shuntDir = Math.sign(inp.shunt); this.struck = []; vf *= .985; this.emit('shunt', this.shuntDir); }
-      else if (inp.spin) { this.spinT = SPIN.t; this.shuntCool = SPIN.cool; this.spinA = 0; this.struck = []; this.emit('spin', this.steer < 0 ? -1 : 1); }
+      if (inp.shunt) { this.shuntT = RAM.t; this.shuntCool = this.cool0 = RAM.cool; this.shuntDir = Math.sign(inp.shunt); this.struck = []; vf *= .985; this.emit('shunt', this.shuntDir); }
+      else if (inp.spin) { this.spinT = SPIN.t; this.shuntCool = this.cool0 = SPIN.cool; this.spinA = 0; this.struck = []; this.emit('spin', this.steer < 0 ? -1 : 1); }
     }
     if (this.shuntT > RAM.t - .1) vl += this.shuntDir * RAM.dv / .1 * dt;               // the jets push for a tenth of a second: a shove, not a teleport
     if (this.spinT > 0) vf -= vf * .055 * dt; inp.spin = false;
