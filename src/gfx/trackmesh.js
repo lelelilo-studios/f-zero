@@ -72,7 +72,7 @@ function deckMaterial(track) {
     // slab-to-slab tone shift
     float slab=hash12(vec2(floor(S/16.+.5),floor((u+hw*.42)/(hw*.84)+10.)));alb*=1.22+.44*slab;rough+=(slab-.5)*.10;
     // the deck is laid in 16 m pours, light and dark by turns, with a dressed strip at each joint: this is what the eye counts at speed
-    {float w=max(fS*.5,.04),par=smoothstep(-w,w,abs(rep(S+8.,32.))-8.);alb*=mix(.74,1.26,par);rough+=(par-.5)*-.07;float dr=smoothstep(.34+fS*.5,.30-min(fS*.5,.29),abs(jt))*min(1.,.64/max(fS,.64));alb=mix(alb,vec3(.30,.30,.29)*(.8+.4*mac),dr*.85*(1.-smoothstep(3.,8.,fS)));}
+    {float w=max(fS*.5,.04),par=smoothstep(-w,w,abs(rep(S+8.,32.))-8.);alb*=mix(.74,1.26,par);rough+=(par-.5)*-.07;float dr=smoothstep(.34+fS*.5,.30-min(fS*.5,.29),abs(jt))*min(1.,.64/max(fS,.64));alb=mix(alb,vec3(.25,.25,.245)*(.8+.4*mac),dr*.85*(1.-smoothstep(3.,8.,fS)));}
     // relaid patches with tar-sealed edges, sealed cracks wandering across the slabs
     {vec2 pc0=vec2(S/9.,(u+40.)/3.6),pi=floor(pc0),pf=fract(pc0);float ph=hash12(pi+3.1);if(ph>.91){vec2 b=vec2(.5)-abs(pf-.5);float ed=min(b.x*9.,b.y*3.6)-.12;float in0=smoothstep(0.,.05+px,ed);alb*=mix(1.,.62+.62*hash12(pi+9.),in0);rough+=in0*(hash12(pi+5.)-.4)*.22;alb*=1.-.34*smoothstep(.07+px,.02,abs(ed))*min(1.,.09/px);}
     float wob=vnoise(vec2(u*.22,floor(S/48.)*7.))*9.+vnoise(vec2(u*1.3,floor(S/48.)))*1.1,ck=abs(mod(S,48.)-19.5-wob);float pS=fwidth(S);float cr=smoothstep(.075+pS*.8,.03,ck)*min(1.,.11/max(pS,.001))*step(.35,hash12(vec2(floor(S/48.),4.)));alb*=1.-.62*cr;}

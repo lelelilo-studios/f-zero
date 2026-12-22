@@ -1,10 +1,10 @@
 // 60 fps clips of the player's own view, flown with on/off keys like a person would. node tools/film60.cjs outdir w h q clip [clip...]   (resumable)
 const { open } = require('./shot.cjs'), fs = require('fs');
 const CLIPS = {
-  start: { n: 480, ship: 0, seed: 4, at: null, lane: '(s,L)=>L*.7' },
+  start: { n: 330, ship: 0, seed: 4, at: null, lane: '(s,L)=>L*.7' },
   hairpin: { n: 330, ship: 3, seed: 5, at: 4560, v: 165, pack: 1, lane: '(s,L)=>L*.8' },
   leap: { n: 270, ship: 1, seed: 6, at: 2820, v: 176, pack: 1, surge: 1, lane: '(s,L)=>L*.4' },
-  spiral: { n: 600, ship: 0, seed: 12, at: 5560, v: 165, pack: 1, lane: '(s,L)=>s<5900?9.5:s<6130?-10:s<6420?9:L*.7' },
+  spiral: { n: 480, ship: 0, seed: 12, at: 5560, v: 165, pack: 1, lane: '(s,L)=>s<5900?9.5:s<6130?-10:s<6420?9:L*.7' },
 };
 (async () => {
   const [, , out, w, h, q, ...names] = process.argv;
