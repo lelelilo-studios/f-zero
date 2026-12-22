@@ -10,6 +10,7 @@ import { Track } from './track.js';
 import { racingLine } from './sim.js';
 import { loadShips } from './gfx/craft.js';
 import { buildStructures } from './gfx/structs.js';
+import { unpack } from './meshpack.js';
 const A = 'assets/';
 export const json = u => fetch(u).then(r => { if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); });
 
@@ -19,8 +20,8 @@ export async function loadWorld(canvas, quality, progress = () => { }) {
   const pTrack = J(json(A + 'track.json')), pSky = J(json(A + 'sky.json')), pEnv = J(loadImage(A + 'env.png')), pHor = J(loadImage(A + 'horizon.png'));
   const pSkyT = J(loadTex(A + 'sky.jpg', { wrap: THREE.ClampToEdgeWrapping, aniso: 4 }));
   const pT = [tx('asphalt_d.jpg', { srgb: true }), tx('asphalt_n.jpg'), tx('asphalt_r.jpg'), tx('banner.jpg', { srgb: true, wrap: THREE.ClampToEdgeWrapping })];
-  const pBuf = J(fetch(A + 'cliffs.bin').then(r => r.arrayBuffer())), pMeta = J(json(A + 'cliffs.json')), pVeg = J(json(A + 'veg.json')), names = ['rock_d', 'rock_n', 'rock2_d', 'rock2_n', 'scrub_d', 'scrub_n', 'conc_d', 'conc_n'], pRock = names.map(n => tx(n + '.jpg', { srgb: n.endsWith('_d') }));
-  const pLeaf = [tx('veg_c.webp', { srgb: true, wrap: THREE.ClampToEdgeWrapping, aniso: 2 }), tx('veg_n.webp', { wrap: THREE.ClampToEdgeWrapping, aniso: 2 })], pLight = J(json(A + 'light.json')), pShips = J(loadShips(json(A + 'ships.json'), fetch(A + 'ships.bin').then(r => r.arrayBuffer()))), pShore = J(loadTex(A + 'shore.png', { wrap: THREE.ClampToEdgeWrapping, mips: false }));
+  const pBuf = J(json(A + 'cliffs.mesh.json').then(unpack)), pMeta = J(json(A + 'cliffs.json')), pVeg = J(json(A + 'veg.json')), names = ['rock_d', 'rock_n', 'rock2_d', 'rock2_n', 'scrub_d', 'scrub_n', 'conc_d', 'conc_n'], pRock = names.map(n => tx(n + '.jpg', { srgb: n.endsWith('_d') }));
+  const pLeaf = [tx('veg_c.webp', { srgb: true, wrap: THREE.ClampToEdgeWrapping, aniso: 2 }), tx('veg_n.webp', { wrap: THREE.ClampToEdgeWrapping, aniso: 2 })], pLight = J(json(A + 'light.json')), pShips = J(loadShips(json(A + 'ships.json'), json(A + 'ships.mesh.json').then(unpack))), pShore = J(loadTex(A + 'shore.png', { wrap: THREE.ClampToEdgeWrapping, mips: false }));
   const sky = await pSky; U.uSunDir.value.fromArray(sky.sunDir); U.uSunE.value.fromArray(sky.sunE).multiply(new THREE.Vector3(1.03, .93, 1.0)); U.uSH.value = sky.sh.map(v => new THREE.Vector3(...v)); U.uEnc.value.set(sky.A, sky.M);
   U.uEnv.value = decodeToHalf(await pEnv, sky.A, sky.M); const ht = new THREE.Texture(await pHor); ht.wrapS = THREE.RepeatWrapping; ht.minFilter = ht.magFilter = THREE.LinearFilter; ht.generateMipmaps = false; ht.needsUpdate = true; U.uHorizon.value = ht;
   const skyT = await pSkyT; skyT.wrapS = THREE.RepeatWrapping; U.uSkyTex.value = skyT;

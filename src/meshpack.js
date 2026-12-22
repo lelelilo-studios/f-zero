@@ -1,4 +1,6 @@
 // Counterpart of tools/meshpack.py
+const raw = s => { if (Uint8Array.fromBase64) return Uint8Array.fromBase64(s); const t = atob(s), a = new Uint8Array(t.length); for (let i = 0; i < a.length; i++) a[i] = t.charCodeAt(i); return a; };
+export const unpack = j => { const o = new Uint8Array(j.bytes); let p = 0; for (const s of j.data) { const a = raw(s); o.set(a, p); p += a.length; } return o.buffer; };
 export async function inflate(buf, off, len) { const s = new Blob([new Uint8Array(buf, off, len)]).stream().pipeThrough(new DecompressionStream('deflate')); return new Uint8Array(await new Response(s).arrayBuffer()); }
 export function decode(m, b) {
   const { nv, ni } = m, pos = new Uint16Array(nv * 4), fine = !!m.n16, nor = fine ? new Int16Array(nv * 4) : new Int8Array(nv * 4), K = fine ? 32767 : 127, Q = fine ? 32767.5 : 127.5, col = new Uint8Array(nv * 4), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni); let o = 0;

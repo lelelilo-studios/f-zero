@@ -23,3 +23,8 @@ def encode(v, n, f, c, fine=False):
     x = f.ravel(); hw = np.maximum.accumulate(np.concatenate([[-1], x]))[:-1]+1; code = (hw-x).astype('u4'); assert code.max() < 2**24
     raw = planes(delta16(q))+(planes(delta16(octa16(n))) if fine else planes(delta8(octa(n))))+planes(delta8(np.round(np.clip(c, 0, 1)*255).astype('u1')))+planes(code.astype('<u4'))[:3*len(x)]
     z = zlib.compress(raw, 9); return dict(**({'n16': 1} if fine else {}), nv=len(v), ni=len(x), lo=lo.round(3).tolist(), hi=hi.round(3).tolist(), raw=len(raw)), z
+
+def save(path, data, chunk=786432):
+    """One file of base64 lines inside JSON: the page host serves JSON to everyone but .bin only to signed-in members."""
+    import json, base64
+    with open(path, 'w') as f: f.write('{"bytes":%d,"data":[\n' % len(data) + ',\n'.join(json.dumps(base64.b64encode(data[i:i+chunk]).decode()) for i in range(0, len(data), chunk)) + '\n]}\n')

@@ -1,4 +1,4 @@
-"""Packs the baked towers into assets/cliffs.bin + cliffs.json, scatters vegetation, and
+"""Packs the baked towers into assets/cliffs.mesh.json + cliffs.json, scatters vegetation, and
 renders the shore-distance map.  usage: pack_cliffs.py <dir written by build_cliffs.py>"""
 import sys, os, json, numpy as np
 from scipy.spatial import cKDTree
@@ -61,7 +61,7 @@ V = np.concatenate(veg).astype('f4'); V = V[V[:, 7] > 15]; V = V[np.argsort(np.r
 q = V.copy(); lo, hi = V[:, :4].min(0), V[:, :4].max(0); U16 = np.round((V[:, :4]-lo)/(hi-lo)*65535).astype('u2'); B8 = np.stack([V[:, 4], V[:, 5]/6.2832*255, V[:, 6]*255], 1).round().astype('u1')
 z = zlib.compress(meshpack.planes(meshpack.delta16(U16))+meshpack.planes(B8), 9); vg = dict(n=len(V), lo=lo.round(3).tolist(), hi=hi.round(3).tolist(), off=put(np.frombuffer(z, 'u1')), len=len(z))
 json.dump(dict(near=near, isles=[i[:2] for i in isles], inst=[[int(i[0])]+[round(float(x), 3) for x in i[1:]] for i in inst], veg=vg, size=off), open(ROOT+'/assets/cliffs.json', 'w'), separators=(',', ':'))
-open(ROOT+'/assets/cliffs.bin', 'wb').write(b''.join(blob))
+meshpack.save(ROOT+'/assets/cliffs.mesh.json', b''.join(blob))
 N = 1536; x0, z0, W = -1536, -1536, 3072; M = np.zeros((N, N), bool)          # shore distance, 2 m/texel over the circuit
 def mark(v): j = ((v[:, [0, 2]]-[x0, z0])/W*N).astype(int); g = ((j >= 0) & (j < N)).all(1); M[j[g, 1], j[g, 0]] = 1
 for v in shore_v: mark(v)

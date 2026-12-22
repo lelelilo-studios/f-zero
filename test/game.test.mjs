@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
-import { Track } from '../src/track.js'; import { Race, Craft, DT } from '../src/sim.js'; import { SHIPS } from '../src/ships.js'; import { decode, inflate } from '../src/meshpack.js'; import { run as fly } from '../tools/keybot.mjs';
+import { Track } from '../src/track.js'; import { Race, Craft, DT } from '../src/sim.js'; import { SHIPS } from '../src/ships.js'; import { decode, inflate, unpack } from '../src/meshpack.js'; import { run as fly } from '../tools/keybot.mjs';
 const read = f => fs.readFileSync(new URL('../' + f, import.meta.url)), track = new Track(JSON.parse(read('assets/track.json')));
 const race = (o, secs, each) => { const r = new Race(track, o); r.autopilot(true); while (r.time < secs) { r.step(DT); each?.(r); for (const c of r.craft) c.ev.length = 0; } return r; };
 
@@ -20,7 +20,7 @@ test('every craft can be raced by keyboard alone, and difficulty orders sensibly
   const lead = [0, 1, 2].map(level => +fly({ level, delay: .13, seed: 5, laps: 2 }).lead); assert.ok(lead[0] >= lead[1] - .5 && lead[1] >= lead[2] - .5, String(lead));
 });
 test('cliff meshes wind outwards (they were once inside-out)', async () => {
-  const meta = JSON.parse(read('assets/cliffs.json')), b = read('assets/cliffs.bin'), buf = b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
+  const meta = JSON.parse(read('assets/cliffs.json')), buf = unpack(JSON.parse(read('assets/cliffs.mesh.json')));
   for (const m of [...meta.near.map(l => l[2]), ...meta.isles.map(l => l[1])]) { const d = decode(m, await inflate(buf, m.off, m.len)), n = d.pos.length / m.nv, P = i => [0, 1, 2].map(k => d.pos[i * n + k] / 65535 * (m.hi[k] - m.lo[k]) - (m.hi[k] - m.lo[k]) / 2); let v = 0; const I = d.idx ?? d.index; for (let i = 0; i < I.length; i += 3) { const [a, q, c] = [P(I[i]), P(I[i + 1]), P(I[i + 2])]; v += a[0] * (q[1] * c[2] - q[2] * c[1]) - a[1] * (q[0] * c[2] - q[2] * c[0]) + a[2] * (q[0] * c[1] - q[1] * c[0]); } assert.ok(v > 0, m.name); }
 });
 test('every asset the game asks for exists', () => { const src = ['world.js', 'audio.js', 'main.js'].map(f => String(read('src/' + f))).join('') + read('style.css') + read('index.html'); for (const [, f] of src.matchAll(/['"(`](?:\.\/)?((?:assets|vendor)\/[\w./-]+\.\w+)/g)) assert.ok(fs.existsSync(new URL('../' + f, import.meta.url)), f); });
