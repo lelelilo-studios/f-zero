@@ -34,7 +34,8 @@ const MRT = 'layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;';
 export class Ocean {
   constructor(gl, { segs = 300, rings = 190 } = {}) {
     this.gl = gl; this.h0 = spectrum();
-    const mk = () => new THREE.WebGLRenderTarget(N, N * C, { count: 2, type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, generateMipmaps: false });
+    const FT = gl.extensions.has('EXT_color_buffer_float') ? THREE.FloatType : THREE.HalfFloatType; // some phones can only draw into half floats
+    const mk = () => new THREE.WebGLRenderTarget(N, N * C, { count: 2, type: FT, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, generateMipmaps: false });
     this.a = mk(); this.b = mk();
     this.maps = BANDS.map(() => { const t = new THREE.WebGLRenderTarget(N, N, { count: 2, type: THREE.HalfFloatType, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false, generateMipmaps: true, anisotropy: 12 }); return t; });
     const cm = 'vec2 cm(vec2 a,vec2 b){return vec2(a.x*b.x-a.y*b.y,a.x*b.y+a.y*b.x);}';

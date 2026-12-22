@@ -18,7 +18,7 @@ export class Input {
       if (Math.abs(x) > .1 || g.buttons.some(q => q.pressed)) this.last = 'pad'; if (x) o.steer = x; o.thrust = Math.max(o.thrust, b(0), b(7)); o.brake = Math.max(o.brake, b(1), b(6)); o.abL = Math.max(o.abL, b(4)); o.abR = Math.max(o.abR, b(5)); if (y) o.pitch = y;
       const edge = (i, n) => { if (b(i) > .5 && !(was[i] > .5)) this.pad['_' + n] = true; }; edge(2, 'surge'); edge(3, 'view'); edge(9, 'pause'); edge(0, 'ok'); edge(8, 'reset'); edge(12, 'up'); edge(13, 'dn'); edge(14, 'lf'); edge(15, 'rt'); edge(1, 'esc'); edge(10, 'shuntL'); edge(11, 'shuntR'); this.pb = g.buttons.map(q => q.value); this.dev = g;
     }
-    const t = this.touch; if (t.on) { o.steer = o.steer || t.steer; o.thrust = 1; o.abL = Math.max(o.abL, t.abL); o.abR = Math.max(o.abR, t.abR); o.brake = Math.max(o.brake, t.brake || 0); }
+    const t = this.touch; o.keyThrust = o.thrust; if (t.on) { o.steer = o.steer || t.steer; o.thrust = t.brake > .3 ? 0 : 1; o.pitch = o.pitch || t.brake || 0; o.abL = Math.max(o.abL, t.abL); o.abR = Math.max(o.abR, t.abR); o.brake = Math.max(o.brake, t.brake || 0); }
     o.surge = this.pressed('surge'); o.shunt = (this.pressed('shuntR') ? 1 : 0) - (this.pressed('shuntL') ? 1 : 0);
     // double-tap steer also shunts
     const now = performance.now(); for (const [a, d] of [['steerL', -1], ['steerR', 1]]) if (MAP[a].some(c => this.hit.has(c))) { if (this.tap && this.tap[0] === d && now - this.tap[1] < 210) { o.shunt = d; this.tap = null; } else this.tap = [d, now]; }
