@@ -53,6 +53,9 @@ dq = cKDTree(flat[(S > 20) & (S < 590)]).query(np.stack([X.ravel(), Z.ravel()], 
 F = np.where(rock, np.maximum(gaussian_filter(F, 2), -3), F); F = gaussian_filter(F, .7)
 # coral heads and seagrass: patches on the shelf, thicker towards the edge, never on the beach or the bars
 cor = sm(.12, .55, noise(20, 21, 2)*.6+noise(64, 22, 2)*.75+.55*sm(.35, .95, q)-.30)*sm(-1.1, -2.2, F)*(1-.75*sm(-7, -13, F))*(1-np.minimum(bar*2, 1)); F += cor*.7*np.clip(fine+.4, 0, 1)*sm(-1.6, -3, F)
+# plunge pools: x, z of the foot of each waterfall and the way it faces (src/gfx/falls.js), with a stream out to the sea
+for px, pz, az in ((637.3, -211.3, 4.45), (77.5, 2122.1, .26), (470.7, 164.7, 4.71)):
+    dx, dz = X-px, Z-pz; a = dx*np.cos(az)+dz*np.sin(az); b = -dx*np.sin(az)+dz*np.cos(az)+7*np.sin(a*.055)*sm(6, 40, a); w = 5.5+np.clip(a, 0, 120)*.05+1.5*fine; pool = -4.2+3.9*(np.hypot(a-5, b*.85)/(14+2.5*mid+1.5*fine))**2; ch = np.where((a > 0) & (a < 130), -1.5-.012*a+1.6*(np.abs(b)/w)**2, 40); F = np.where((np.abs(a) < 160) & (np.abs(b) < 60), np.minimum(F, np.minimum(pool, ch)), F)
 F = np.clip(F, -16, 4); enc = np.where(F < 0, .75*(1-np.sqrt(np.maximum(-F, 0)/16)), .75+.25*np.sqrt(np.maximum(F, 0)/4))
 Image.fromarray((np.stack([enc, np.round(cor*24)/24, enc*0], -1)*255).round().astype('u1')).save(ROOT+'/assets/bed.png', optimize=True)
 print('sand above water', round(((F > .05) & ~rock).sum()*K*K), 'm2; under 5 m', round(((F > -5) & ~rock).sum()*K*K/1e6, 2), 'km2; png', os.path.getsize(ROOT+'/assets/bed.png')//1024, 'KB')

@@ -7,6 +7,7 @@ import { buildTrack, trackTexture, TU } from './gfx/trackmesh.js';
 import { buildTerrain } from './gfx/terrain.js';
 import { buildFoliage } from './gfx/foliage.js';
 import { readBed, buildShoals } from './gfx/shoals.js';
+import { buildFalls } from './gfx/falls.js';
 import { Track } from './track.js';
 import { racingLine } from './sim.js';
 import { loadShips } from './gfx/craft.js';
@@ -38,13 +39,14 @@ export async function loadWorld(canvas, quality, progress = () => { }) {
   pipe.sky = makeSky(); pipe.scene.add(pipe.sky); pipe.ocean = new Ocean(gl); pipe.scene.add(pipe.ocean.mesh);
   const tex = Object.fromEntries((await Promise.all(pRock)).map((t, i) => [names[i], t])); [tex.veg_c, tex.veg_n, tex.crowd_n, tex.crowd_m] = await Promise.all(pLeaf);
   const buf = await pBuf, meta = await pMeta, ter = await buildTerrain(meta, buf, tex, pipe.q.lite); pipe.scene.add(ter.near, ter.far); pipe.cull = ter.far.cull; pipe.terrainMats = ter.mats; const cast = (o, st, re) => o.traverse(m => { if (m.isMesh) { if (st) m.layers.enable(LAYER.STATIC); if (re) m.layers.enable(LAYER.REFLECT); pipe.addCaster(m); } }); cast(ter.near, true, true); cast(ter.far, true, true);
+  const falls = buildFalls(ter.near); pipe.scene.add(falls.group); falls.group.children.forEach(m => m.layers.enable(LAYER.REFLECT));
   const bed = readBed(await pBed, (await pShore).image, meta.shore), shoals = buildShoals(track, bed, tex, pipe.q); pipe.scene.add(shoals.group); for (const c of shoals.casters) pipe.addCaster(...c); pipe.cull = cam => { ter.far.cull(cam); shoals.cull(cam); };
   const fol = await buildFoliage(meta, buf, await pVeg, tex, pipe.q.foliage, shoals.scrub); pipe.scene.add(fol); pipe.foliageDens = fol.material.uniforms.uDens; fol.layers.enable(LAYER.STATIC); if (pipe.q.refl > .4) fol.layers.enable(LAYER.REFLECT); pipe.addCaster(fol, fol.userData.depth);
   const st = await buildStructures({ track, light, inside, bed, palms: shoals.palms }, tex); pipe.scene.add(st.group); st.group.children.forEach(m => { if (m.name.startsWith('struct')) { m.layers.enable(LAYER.STATIC); m.layers.enable(LAYER.REFLECT); pipe.addCaster(m); } });
-  pipe.scene.add(buildBeacons(track)); const sea = buildUndersea(track, meta, tex, ter.far, pipe.q); sea.visible = false; pipe.scene.add(sea); const [sa, sb] = track.sea, surf = [ter.near, ter.far, fol, st.group, shoals.group];
+  pipe.scene.add(buildBeacons(track)); const sea = buildUndersea(track, meta, tex, ter.far, pipe.q); sea.visible = false; pipe.scene.add(sea); const [sa, sb] = track.sea, surf = [ter.near, ter.far, fol, st.group, shoals.group, falls.group];
   /** called with the camera and its place on the road just before drawing: is it near the glass, and which half of the world can it see? */
   pipe.world = (cam, s) => { const y = cam.position.y, on = s > track.tube[0] - 260 && s < track.tube[3] + 60, deep = y < -40 && s > sa + 60 && s < sb - 60; U.uDive.value = on ? 1 : 0; sea.visible = on; for (const o of surf) o.visible = !deep; };
-  Object.assign(pipe.ocean.uni.tShore, { value: stampFoam(await pShore, st.foam, meta.shore) }); pipe.ocean.uni.uShoreR.value.set(meta.shore[0], meta.shore[1], 1 / meta.shore[2], 1); pipe.bounds = [-1450, 1450, -1400, 2560, 0, 235];
+  Object.assign(pipe.ocean.uni.tShore, { value: stampFoam(await pShore, [...st.foam, ...falls.foam], meta.shore) }); pipe.ocean.uni.uShoreR.value.set(meta.shore[0], meta.shore[1], 1 / meta.shore[2], 1); pipe.bounds = [-1450, 1450, -1400, 2560, 0, 235];
   await Promise.all(jobs); return { pipe, track, line, trackMesh: mesh, env: sky, sky: skyVis, inside, light, ships: await pShips, structs: st, undersea: sea };
 }
 /** piles and hulls disturb the water too: draw them into the shore-distance map */
