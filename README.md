@@ -1,6 +1,6 @@
 # Overtide
 
-An anti-gravity racer that runs in the browser. One circuit, Saltglass Strait: 11.3 km of suspended road through a karst archipelago at golden hour. Twelve craft, three laps, a little over two minutes.
+An anti-gravity racer that runs in the browser. One circuit, Saltglass Strait: 15.7 km of suspended road through a karst archipelago at golden hour, down through a glass tube under the sea, along a stretched corkscrew and over a loop as tall as a tower. Twelve craft, three laps, just under three minutes.
 
 ```
 npm start        # serves the folder on http://localhost:8080
@@ -15,17 +15,22 @@ There is no build step. It needs a browser with WebGL2 and a real graphics card.
 |---|---|---|
 | Left/Right or A/D | Left stick | Steer |
 | Up or W | A or RT | Thrust |
-| Down or S | B or LT | Brake. In the air, lift the nose |
+| Down or S | LT | Brake. In the air, lift the nose |
 | Q, E | LB, RB | Airbrakes |
 | Space or Shift | X | Surge |
-| Z, C, or tap a direction twice | Left, right stick click | Shunt sideways |
-| V, B | Y (view only) | Change view, look back |
+| F or Enter | B | Attack: ram the craft beside you, or the side you are steering to; spin if there is one on each side, or none |
+| Z, C, or tap a direction twice next to a rival | Left, right stick click | Ram left, ram right |
+| X | Y | Spin attack |
+| V, B | Back (view only) | Change view, look back |
 | Esc | Start | Pause |
 
 - **Slide, then release.** An airbrake held through a corner slides the craft and fills a bar. Letting go fires a kick of speed.
-- **Surge spends hull.** It is the fastest thing you have, and it leaves you fragile. Green strips repair you.
+- **Surge spends hull.** It is the fastest thing you have, and it leaves you fragile. Green strips repair you, and the craft lights up while they do.
 - **Chain.** A surge straight after a pad, a slide kick or a clean landing costs about half and pushes harder.
-- **Shunt and tuck in.** Drafting is faster and mends the hull; a shunt clears the craft in front.
+- **Hit them.** A ram takes hull and shoves the other craft off line; into a rail it hurts more. A spin hits both sides and turns a ram back on whoever threw it. Empty a rival's hull and it is out of the race, and a third of yours comes back.
+- **They hit back.** A rival's flank glows red just before it rams, and that edge of the screen with it. Lift, dodge or spin.
+- **Use the whole tube.** The road under the sea goes all the way round: two pads and a charging strip are up on the walls, and another pad is on the ceiling.
+- **Tuck in.** Drafting is faster and mends the hull.
 
 ## How it is put together
 
