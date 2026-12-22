@@ -72,7 +72,7 @@ function deckMaterial(track) {
     // slab-to-slab tone shift
     float slab=hash12(vec2(floor(S/24.+.5),floor((u+hw*.42)/(hw*.84)+10.)));alb*=.80+.40*slab;rough+=(slab-.5)*.10;
     // relaid patches with tar-sealed edges, sealed cracks wandering across the slabs
-    {vec2 pc0=vec2(S/9.,(u+40.)/3.6),pi=floor(pc0),pf=fract(pc0);float ph=hash12(pi+3.1);if(ph>.87){vec2 b=vec2(.5)-abs(pf-.5);float ed=min(b.x*9.,b.y*3.6)-.12;float in0=smoothstep(0.,.05+px,ed);alb*=mix(1.,.62+.62*hash12(pi+9.),in0);rough+=in0*(hash12(pi+5.)-.4)*.22;alb*=1.-.6*smoothstep(.10+px,.02,abs(ed));}
+    {vec2 pc0=vec2(S/9.,(u+40.)/3.6),pi=floor(pc0),pf=fract(pc0);float ph=hash12(pi+3.1);if(ph>.91){vec2 b=vec2(.5)-abs(pf-.5);float ed=min(b.x*9.,b.y*3.6)-.12;float in0=smoothstep(0.,.05+px,ed);alb*=mix(1.,.62+.62*hash12(pi+9.),in0);rough+=in0*(hash12(pi+5.)-.4)*.22;alb*=1.-.34*smoothstep(.07+px,.02,abs(ed))*min(1.,.09/px);}
     float wob=vnoise(vec2(u*.22,floor(S/48.)*7.))*9.+vnoise(vec2(u*1.3,floor(S/48.)))*1.1,ck=abs(mod(S,48.)-19.5-wob);float pS=fwidth(S);float cr=smoothstep(.075+pS*.8,.03,ck)*min(1.,.11/max(pS,.001))*step(.35,hash12(vec2(floor(S/48.),4.)));alb*=1.-.62*cr;}
     // rubbered-in racing line: darker, smoother
     float rl=exp(-sq((u-ln)/3.1))*(.55+.45*mac),rl2=exp(-sq((u-ln-1.25)/.55))+exp(-sq((u-ln+1.25)/.55));alb*=1.-.44*rl-.20*rl2*smoothstep(.30,.6,mac2);rough-=.15*rl;
@@ -102,7 +102,7 @@ function deckMaterial(track) {
     vec3 Nn=normalize(N+(Rt*nm.x+T*nm.y)*.55*(1.-wet*.92)*(1.-rail)*(1.-.5*paint)*exp(-d*.02));s.N=Nn;
     // contact occlusion under each craft; thruster light on the deck
     float occ=1.;vec3 gl=vec3(0);for(int i=0;i<8;i++){vec3 b=vW-uBlob[i].xyz;float r2=dot(b,b);if(r2<400.){float ax=dot(b,T),ay=dot(b,Rt);occ*=1.-.86*uBlob[i].w*exp(-sq(ax/3.3)-sq(ay/1.9));float bx=ax+5.2;gl+=uGlow[i].rgb*uGlow[i].a/(1.6+bx*bx*(bx>0.?.8:.10)+ay*ay*.55);}}
-    float wallAO=1.-.45*exp(-e*1.1);s.ao=occ*wallAO;s.extra=gl;
+    float wallAO=1.-.45*exp(-max(e,0.)*1.1);s.ao=occ*wallAO;s.extra=gl;
     // light spilled by the barrier lines and tunnel rings
     s.extra+=(vec3(1.,.42,.08)*step(0.,u)+vec3(.10,.72,1.)*step(u,0.))*.30/(1.+e*e*1.6);
     if(S>uTunnel.x-60.&&S<uTunnel.y+60.){float in1=smoothstep(uTunnel.x-10.,uTunnel.x+40.,S)*smoothstep(uTunnel.y+10.,uTunnel.y-40.,S);float x=rep(S-uTunnel.x,24.);s.extra+=vec3(1.,.80,.56)*in1*1.15/(1.+x*x*.05);}

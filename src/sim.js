@@ -203,12 +203,12 @@ export class Race {
   constructor(track, { ship = 0, laps = 3, field = 12, level = 1, seed = 7, assist = .55, solo = false } = {}) {
     this.track = track; this.laps = laps; this.time = -3.6; this.state = 'grid'; this.assist = assist; this.line = Race.line && Race.line.t === track ? Race.line.l : racingLine(track); Race.line = { t: track, l: this.line };
     const r = rng(seed); this.craft = []; this.pilots = []; this.grid = true; const n = solo ? 1 : field;
-    const slot = solo ? 0 : n - 1 - (level === 0 ? 3 : 0), skillLo = [.12, .45, .78][level], skillHi = [.60, .88, 1][level], tune = [.895, .955, 1.0][level];
+    const slot = solo ? 0 : n - 1 - (level === 0 ? 3 : 0), skillLo = [.05, .20, .55][level], skillHi = [.60, .88, 1][level], tune = [.88, .945, 1.0][level];
     let k = 0; for (let g = 0; g < n; g++) {
       const pl = g === slot, spec = SHIPS[pl ? ship : (g * 3 + 1 + (seed % 4)) % 4], c = new Craft(track, spec, g), s = track.wrap(track.start - 16 - g * 11), u = (g % 2 ? 7.2 : -7.2);
       c.reset(s, u); c.prog = track.delta(s, track.start); c.gridSlot = g; this.craft.push(c);
       if (pl) { c.isPlayer = true; c.name = 'You'; this.player = c; }
-      else { c.name = RIVALS[k++ % RIVALS.length]; const sk = lerp(skillHi, skillLo, (g / Math.max(1, n - 1)) * .85 + r() * .15), p = new Pilot(c, this.line, sk, seed * 131 + g * 17); p.base = tune * lerp(.985, 1.006, sk); this.pilots.push(p); }
+      else { c.name = RIVALS[k++ % RIVALS.length]; const sk = lerp(skillHi, skillLo, (g / Math.max(1, n - 1)) * .85 + r() * .15), p = new Pilot(c, this.line, sk, seed * 131 + g * 17); p.base = tune * lerp(.950, 1.008, sk); this.pilots.push(p); }
     }
     this.livery(); this.order = [...this.craft]; this.launch = 0; this.rank();
   }

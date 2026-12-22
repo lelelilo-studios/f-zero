@@ -16,7 +16,7 @@ export function rockMaterial(tex, far = false) {
     #ifdef FAR
     vec3 r2=r1;vec3 Nn=triN(tRN,q,w,N,.8);
     #else
-    vec3 q2=P*vec3(.021,.0125,.021)+.37;vec3 r2=tri(tR2,q2,w);vec3 Nn=triN(tRN,q,w,N,mix(1.25,.5,sat(d/900.)));Nn=triN(tR2N,q2*1.0,w,Nn,.55);
+    vec3 q2=P*vec3(.021,.0125,.021)+.37;vec3 r2=tri(tR2,q2,w);vec3 Nn=triN(tRN,q,w,N,mix(1.4,.7,sat(d/900.)));Nn=triN(tR2N,q2*1.0,w,Nn,.95);
     if(d<140.){vec3 q3=P*.21;Nn=triN(tR2N,q3,w,Nn,.55*smoothstep(140.,30.,d));r1*=mix(vec3(1),tri(tR2,q3,w)*1.75,.55*smoothstep(140.,30.,d));}
     #endif
     float g=dot(r1,vec3(.33)),big=n3(P*vec3(.017,.011,.017),w),mid=n3(P*vec3(.09,.05,.09)+7.,w);
@@ -24,7 +24,7 @@ export function rockMaterial(tex, far = false) {
     // black algae streaks run down from every ledge; pale tufa beside them
     float cs=n3(P*vec3(.42,.012,.42),w)*.62+n3(P*vec3(1.15,.03,1.15)+3.,w)*.38;float st=smoothstep(.50,.72,cs+(big-.5)*.55)*(1.-.75*w.y);alb*=mix(vec3(1),vec3(.30,.31,.33),st*.80);
     float tufa=smoothstep(.62,.78,n3(P*vec3(.33,.014,.33)+19.,w)+(mid-.5)*.3)*(1.-w.y);alb=mix(alb,vec3(.56,.52,.45)*(.55+g*1.1),tufa*.42*(1.-st));
-    float ru=smoothstep(.38,.75,rust*.85+(mid-.5)*.75+(cs-.5)*.6);alb=mix(alb,alb*vec3(1.75,.98,.55)+vec3(.045,.012,0),ru*.80);
+    float ru=smoothstep(.38,.75,rust*.85+(mid-.5)*.75+(cs-.5)*.6);alb=mix(alb,alb*vec3(1.52,1.0,.66)+vec3(.030,.011,0),ru*.72);
     // crevices hold dirt
     alb*=mix(.42,1.,smoothstep(.15,.75,ao));
     // living cover
@@ -42,7 +42,7 @@ export function rockMaterial(tex, far = false) {
       const float e=.9;vec3 q=P*.21;float l0=lump;vec3 gN=vec3(n3((P+vec3(e,0,0))*.21,w)-l0,n3((P+vec3(0,e,0))*.21,w)-l0,n3((P+vec3(0,0,e))*.21,w)-l0)/e;Nn=normalize(Nn-(gN-N*dot(gN,N))*3.2*v*exp(-d*.0006));ao*=mix(1.,.50+.62*smoothstep(.15,.6,lump),v);}
     // tide line: dark, wet, barnacled
     float tide=smoothstep(5.4,3.0,P.y+(mid-.5)*2.6);alb*=mix(vec3(1),vec3(.20,.21,.18),tide);float oys=smoothstep(2.2,3.4,P.y)*smoothstep(5.6,4.2,P.y)*smoothstep(.45,.75,n3(P*1.4,w));alb=mix(alb,vec3(.36,.34,.29),oys*.4);
-    alb*=mix(.80,1.,v);s.albedo=max(alb,vec3(.004));s.rough=mix(mix(.86,.93,v),.38,tide*.85);s.rough=mix(s.rough,.55,st*.35*(1.-v));s.ao=mix(.34,1.,ao)*mix(1.,.85,v);s.N=Nn;s.trans=0.;s.sky=1.12;
+    alb*=mix(.92,1.,v);s.albedo=max(alb,vec3(.004));s.rough=mix(mix(.86,.93,v),.38,tide*.85);s.rough=mix(s.rough,.55,st*.35*(1.-v));s.ao=mix(.34,1.,ao)*mix(1.,.85,v);s.N=Nn;s.trans=0.;s.sky=1.12;
     s.extra=uSunE*vec3(.80,1.,1.32)*(.008+.024*sat(-N.y*.6+.4)*(1.-sat(P.y/70.)))*mix(.5,1.,ao);/* light bounced off sea and neighbouring sunlit rock */`,
   });
 }

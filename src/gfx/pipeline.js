@@ -52,9 +52,9 @@ export class Pipeline {
   size(w, h) { this.W = w; this.H = h; this.gl.setPixelRatio(1); this.gl.setSize(w, h, false); this.alloc(); }
   alloc() {
     const s = this.q.scale * this.dyn, w = Math.max(320, Math.round(this.W * s) & ~1), h = Math.max(180, Math.round(this.H * s) & ~1); if (this.rw === w && this.rh === h && this.rtMs === this.q.msaa) return; this.rw = w; this.rh = h; this.rtMs = this.q.msaa;
-    for (const k of ['hdr', 'mb', 'ldr', 'refl']) this[k]?.dispose(); this.bl?.forEach(t => t.dispose()); this.bu?.forEach(t => t.dispose());
+    for (const k of ['hdr', 'mb', 'mb2', 'ldr', 'refl']) this[k]?.dispose(); this.bl?.forEach(t => t.dispose()); this.bu?.forEach(t => t.dispose());
     const H = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }, d = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
-    this.hdr = new THREE.WebGLRenderTarget(w, h, { ...H, samples: this.q.msaa, depthTexture: d }); this.mb = new THREE.WebGLRenderTarget(w, h, { ...H, depthBuffer: false }); this.ldr = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
+    this.hdr = new THREE.WebGLRenderTarget(w, h, { ...H, samples: this.q.msaa, depthTexture: d }); this.mb = new THREE.WebGLRenderTarget(w, h, { ...H, depthBuffer: false }); this.mb2 = new THREE.WebGLRenderTarget(w, h, { ...H, depthBuffer: false }); this.ldr = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
     const rs = this.q.refl; this.refl = new THREE.WebGLRenderTarget(Math.round(w * rs), Math.round(h * rs), { ...H, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true }); this.bl = []; this.bu = [];
     let a = w >> 1, b = h >> 1; for (let i = 0; i < this.q.bloom; i++) { this.bl.push(new THREE.WebGLRenderTarget(a, b, { ...H, depthBuffer: false })); this.bu.push(new THREE.WebGLRenderTarget(a, b, { ...H, depthBuffer: false })); a = Math.max(2, a >> 1); b = Math.max(2, b >> 1); }
     this.cam.aspect = this.W / this.H; this.first = true;
@@ -62,12 +62,13 @@ export class Pipeline {
   initPost() {
     const S = v => ({ value: v }), v2 = () => S(new THREE.Vector2());
     this.exp = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }));
-    this.pMB = pass(`uniform sampler2D tC,tD;uniform mat4 uInv,uPrev;uniform vec2 uPx;uniform float uAmt;uniform int uN;
+    this.pMB = pass(`uniform sampler2D tC,tD;uniform mat4 uInv,uPrev;uniform vec2 uPx;uniform float uAmt;uniform int uN,uFill;
       vec2 vel(vec2 uv,float d){vec4 p=uInv*vec4(uv*2.-1.,d*2.-1.,1);vec4 q=uPrev*vec4(p.xyz/p.w,1);if(q.w<=0.)return vec2(0);return (uv-(q.xy/q.w*.5+.5))*uAmt;}
       float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
       void main(){vec4 c=texture(tC,vUv);float d=texture(tD,vUv).r;vec2 v=vel(vUv,d)*(1.-smoothstep(.0,.6,c.a));float l=length(v/uPx),mx=float(uN)*3.2+6.;if(l>mx)v*=mx/l;if(l<.6){o=vec4(c.rgb,c.a);return;}
-      float j=ign(gl_FragCoord.xy)-.5;vec3 s=c.rgb;float w=1.;for(int i=0;i<uN;i++){float t=(float(i)+.5+j)/float(uN)-.5;vec4 q=textureLod(tC,vUv+v*t,0.);float k=1.-smoothstep(.05,.5,q.a);s+=min(q.rgb,vec3(40.))*k;w+=k;}o=vec4(s/w,c.a);}`,
-      { tC: S(null), tD: S(null), uInv: S(new THREE.Matrix4()), uPrev: S(new THREE.Matrix4()), uPx: v2(), uAmt: S(.5), uN: S(12) });
+      if(uFill>0){v/=float(uN);vec3 s=c.rgb;float w=1.;for(int i=0;i<4;i++){float t=(float(i)+.5)/4.-.5;vec4 q=textureLod(tC,vUv+v*t*1.6,0.);float k=1.-smoothstep(.0,.14,q.a);s+=min(q.rgb,vec3(40.))*k;w+=k;}o=vec4(s/w,c.a);return;} // second pass closes the gaps between the first pass's samples
+      float j=ign(gl_FragCoord.xy)-.5;vec3 s=c.rgb;float w=1.;for(int i=0;i<uN;i++){float t=(float(i)+.5+j)/float(uN)-.5;vec4 q=textureLod(tC,vUv+v*t,0.);float k=1.-smoothstep(.0,.14,q.a);s+=min(q.rgb,vec3(40.))*k;w+=k;}o=vec4(s/w,c.a);}`,
+      { tC: S(null), tD: S(null), uInv: S(new THREE.Matrix4()), uPrev: S(new THREE.Matrix4()), uPx: v2(), uAmt: S(.5), uN: S(12), uFill: S(0) });
     this.pDown = pass(`uniform sampler2D t;uniform vec2 uPx;uniform float uFirst;vec3 S(float x,float y){vec3 c=textureLod(t,vUv+vec2(x,y)*uPx,0.).rgb;return dot(c,c)<1e9?min(max(c,0.),vec3(200.)):vec3(0);}float K(vec3 c){return 1./(1.+dot(c,vec3(.25,.5,.25))*.55);}
       void main(){vec3 a=S(-2.,2.),b=S(0.,2.),c=S(2.,2.),d=S(-2.,0.),e=S(0.,0.),f=S(2.,0.),g=S(-2.,-2.),h=S(0.,-2.),i=S(2.,-2.),j=S(-1.,1.),k=S(1.,1.),l=S(-1.,-1.),m=S(1.,-1.);
       if(uFirst>.5){vec3 A=(j+k+l+m)*.25,B=(a+b+d+e)*.25,C=(b+c+e+f)*.25,D=(d+e+g+h)*.25,E=(e+f+h+i)*.25;float wa=K(A)*.5,wb=K(B)*.125,wc=K(C)*.125,wd=K(D)*.125,we=K(E)*.125;o=vec4((A*wa+B*wb+C*wc+D*wd+E*we)/(wa+wb+wc+wd+we),1);}
@@ -114,7 +115,7 @@ export class Pipeline {
     const VP = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), iVP = VP.clone().invert(); if (this.sky) this.sky.material.uniforms.uInvVP.value.copy(iVP);
     cam.layers.set(LAYER.MAIN); gl.setRenderTarget(this.hdr); gl.setClearColor(0, 0); gl.clear(true, true, false); gl.render(scene, cam);
     const px = [1 / this.rw, 1 / this.rh]; let src = this.hdr; if (this.first) this.prevVP.copy(VP);
-    if (this.q.mb && this.blurScale > 0) { const u = this.pMB.uniforms; u.tC.value = this.hdr.texture; u.tD.value = this.hdr.depthTexture; u.uInv.value.copy(iVP); u.uPrev.value.copy(this.prevVP); u.uPx.value.set(...px); u.uAmt.value = this.blurScale * .5 * Math.min(2.2, (1 / 60) / Math.max(dt, 1 / 400)); u.uN.value = this.q.mb; draw(gl, this.pMB, this.mb); src = this.mb; }
+    if (this.q.mb && this.blurScale > 0) { const u = this.pMB.uniforms; u.tC.value = this.hdr.texture; u.tD.value = this.hdr.depthTexture; u.uInv.value.copy(iVP); u.uPrev.value.copy(this.prevVP); u.uPx.value.set(...px); u.uAmt.value = this.blurScale * .5 * Math.min(2.2, (1 / 60) / Math.max(dt, 1 / 400)); u.uN.value = this.q.mb; u.uFill.value = 0; draw(gl, this.pMB, this.mb); src = this.mb; if (this.mb2) { u.tC.value = this.mb.texture; u.uFill.value = 1; draw(gl, this.pMB, this.mb2); src = this.mb2; } }
     this.prevVP.copy(VP);
     let s = src; this.bl.forEach((b, i) => { const u = this.pDown.uniforms; u.t.value = s.texture; u.uPx.value.set(1 / s.width, 1 / s.height); u.uFirst.value = i === 0 ? 1 : 0; draw(gl, this.pDown, b); s = b; });
     let up = this.bl[this.bl.length - 1]; for (let i = this.bl.length - 2; i >= 0; i--) { const u = this.pUp.uniforms; u.t.value = up.texture; u.u.value = this.bl[i].texture; u.uPx.value.set(1 / up.width, 1 / up.height); u.uW.value = 1; draw(gl, this.pUp, this.bu[i]); up = this.bu[i]; }

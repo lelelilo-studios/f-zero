@@ -114,7 +114,7 @@ export async function buildStructures(world, tex) {
       else if(mode==3){vec2 q=vec2(qv.x/27.,1.-qv.y/4.2);e=pow(texture(tTitle,clamp(q,.002,.998)).rgb,vec3(2.2))*3.4+vec3(.004,.010,.014);float sw=exp(-sq((q.x-fract(uTime*.13)*1.6+.3)*14.));e*=1.+.9*sw;e+=vec3(.05,.55,.8)*step(q.y,.03)*2.+vec3(1.,.4,.08)*step(.97,q.y)*2.;}
       else{float h=max(1.5,round(dFdx(vUv.x)*0.+1.5));vec2 sz=vM.y>=0?vec2(1.):vec2(1.);float H=qv.y;float W=8.*2.5;vec2 q=vec2(fract(qv.x/20.+uTime*.03),0.);q.y=1.-clamp(qv.y/2.5,0.,1.);if(par*255.>1.5&&vUv.y>=0.){}vec3 b=textureGrad(tBanner,vec2(q.x,(float(vM.y)+clamp(q.y,.03,.97))/8.),dFdx(vec2(vUv.x/20.,vUv.y/20.)),dFdy(vec2(vUv.x/20.,vUv.y/20.))).rgb;e=b*2.0;}
       vec2 dq=abs(fract(px)-.5);e*=mix(1.,1.55*smoothstep(.5,.30,max(dq.x,dq.y)),near);s.albedo=vec3(.015);s.rough=.35;s.emissive=e;
-    }else if(m==5){vec3 c=lampC(vM.y);s.albedo=vec3(.2);s.emissive=c*(1.+15.*par);
+    }else if(m==5){vec3 c=lampC(vM.y);s.albedo=vec3(.2);s.emissive=c*(1.+15.*par)*mix(1.,.10,smoothstep(70.,520.,length(uCam-P)));
     }else if(m==6){vec3 b=vM.y==0?vec3(.80,.79,.76):vM.y==1?vec3(.46,.12,.045):vec3(.56,.34,.12);b*=.86+.2*big;if(vM.y>0){float bt=abs(fract(vUv.y)-.5);b*=1.-.25*smoothstep(.40,.5,bt);b*=.85+.3*vnoise(P.xy*2.1+P.z);}s.albedo=b;s.rough=.8;s.trans=vM.y==0?.55:.8;
       s.extra=b*0.;vec3 V=normalize(uCam-P);float th=sat(dot(-N,uSunDir));s.emissive=b*(uSunE*vec3(.92,1.,1.5)*th*(vM.y==0?.055:.10)*sunShadow(P-N*.4,-N)+irradiance(-N)*(vM.y==0?.38:.2));
     }else if(m==7){float row=fract(vUv.y*float(1));vec3 b=vM.y==0?vec3(.035,.055,.085):vec3(.075,.036,.028);s.albedo=mix(b,vec3(.20),step(.6,N.y)*.45);s.rough=.7;s.sky=.55;

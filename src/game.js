@@ -11,7 +11,7 @@ const GSTEP = .1;
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('overtide.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('overtide.' + k, JSON.stringify(v)); } catch { } } };
 const smooth = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }, V = (...a) => new THREE.Vector3(...a);
 const LEVELS = ['Club', 'Pro', 'Ace'], TIERS = ['low', 'medium', 'high', 'ultra'];
-export const defaults = { ship: 0, level: 1, laps: 3, quality: 'auto', music: 7, sfx: 8, assist: 1, shake: 2, blur: 2, seen: {} };
+export const defaults = { ship: 0, level: 0, laps: 3, quality: 'auto', music: 7, sfx: 8, assist: 1, shake: 2, blur: 2, seen: {} };
 export const loadSettings = () => ({ ...defaults, ...store.get('settings', {}) });
 
 export class Game {
@@ -47,17 +47,16 @@ export class Game {
   cut(fn) { if (this.pend) return; this.pend = fn; this.veilTo = 1; }
   // ---- race events: messages, coaching, sound
   event([t, v], c, f) {
-    const mine = c === this.race.player && !this.race.auto, ui = this.ui, live = this.state === 'race'; this.audio.event(t, v, c, mine, f); if (!mine || !live) return; const I = this.input;
+    const mine = c === this.race.player && (!this.race.auto || c.finished), ui = this.ui, live = this.state === 'race'; this.audio.event(t, v, c, mine, f); if (!mine || !live) return; if (t === 'finish') return this.finish(); if (c.finished) return; const I = this.input;
     if (t === 'launch') v > 0 ? ui.say('Perfect launch') : v < 0 && ui.say('Flooded', 'Open the throttle later'); else if (t === 'slipkick') ui.say(v >= 1 ? 'Full slide kick' : 'Slide kick'); else if (t === 'surge' && v) ui.say('Chained surge'); else if (t === 'clean') ui.say('Clean landing'); else if (t === 'slam') ui.say('Slammed ' + v); else if (t === 'slammed') ui.say('', v + ' slammed you'); else if (t === 'wreck') ui.say('Wrecked', 'Back in a moment', '#ff7a66'); else if (t === 'fall') ui.say('Overboard', 'Back in a moment', '#ff7a66'); else if (t === 'deny') ui.say('', 'Not enough hull to surge');
     if (t === 'wall') I.rumble(Math.min(1, v / 30), .4, 160); else if (t === 'surge') I.rumble(.5, .8, 260); else if (t === 'land') I.rumble(v, .3, 180); else if (t === 'bump') I.rumble(.3, .3, 90);
     if (t === 'lap' && !c.finished) { const L = c.laps[c.laps.length - 1], pb = !this.rec.lap || L < this.rec.lap; if (pb) { this.rec.lap = L; this.rec.cum = this.cum; this.rec.ship = c.spec.id; store.set('records', this.rec); this.keepGhost(); } const n = v; ui.say(n === this.race.laps ? 'Final lap' : 'Lap ' + n, pb ? fmt(L) + '  best lap' : fmt(L)); this.cum = []; this.ghostRec = []; }
-    if (t === 'finish') this.finish();
   }
   finish() { const r = this.race, P = r.player, L = P.laps[P.laps.length - 1]; if (!this.rec.lap || L < this.rec.lap) { this.rec.lap = L; this.rec.cum = this.cum; store.set('records', this.rec); this.keepGhost(); } const key = (this.mode === 'trial' ? 't' : 'r' + this.set.level) + r.laps, old = this.rec.race[key]; this.newRec = !old || P.finishTime < old; if (this.newRec) { this.rec.race[key] = P.finishTime; store.set('records', this.rec); } this.oldRec = old; this.doneT = .001; this.ui.show(); this.finPlace = P.place; this.audio.event('finishline', P.place, P, true); this.pipe.fade = 0; this.flash = 1; }
   results() {
-    this.state = 'results'; const r = this.race, P = r.player, T = c => c.finished ? c.finishTime : r.time + Math.max(.05, (r.laps * this.track.length - c.prog)) / 150, nth = ['', 'First', 'Second', 'Third'], items = [{ label: 'Race again', act: () => this.start() }, { label: 'Change craft', act: () => this.garage(this.mode) }, { label: 'Title', act: () => this.cut(() => this.title()) }], best = Math.min(...P.laps);
+    this.state = 'results'; const r = this.race, P = r.player, T = c => c.finished ? c.finishTime : r.time + Math.max(.05, (r.laps * this.track.length - c.prog)) / 150, nth = ['', 'First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth', 'Eleventh', 'Twelfth'], items = [{ label: 'Race again', act: () => this.start() }, { label: 'Change craft', act: () => this.garage(this.mode) }, { label: 'Title', act: () => this.cut(() => this.title()) }], best = Math.min(...P.laps);
     if (this.mode === 'trial') this.ui.results({ solo: true, big: '', head: fmt(P.finishTime), sub: this.newRec ? 'New record for ' + r.laps + ' laps' : 'Record ' + fmt(this.oldRec), rows: P.laps.map((x, i) => ({ me: x === best, a: 'Lap ' + (i + 1), t: fmt(x), g: x === best ? '' : '+' + (x - best).toFixed(3) })), items });
-    else { const all = [...r.craft].sort((a, b) => T(a) - T(b)), t0 = T(all[0]); this.ui.results({ big: String(this.finPlace), head: nth[this.finPlace] || 'Finished', sub: fmt(P.finishTime) + (this.newRec ? '  New record' : '') + ', best lap ' + fmt(best), rows: all.map((c, i) => ({ me: c === P, p: i + 1, n: c.name, c: c.spec.name, b: c.laps.length ? fmt(Math.min(...c.laps)) : '–', t: i ? '+' + (T(c) - t0).toFixed(2) : fmt(t0) })), items }); }
+    else { const all = [...r.craft].sort((a, b) => T(a) - T(b)), t0 = T(all[0]); this.ui.results({ big: '', head: nth[this.finPlace] || 'Finished', sub: fmt(P.finishTime) + (this.newRec ? ', a new record' : '') + '. Best lap ' + fmt(best), rows: all.map((c, i) => ({ me: c === P, p: i + 1, n: c.name, c: c.spec.name, b: c.laps.length ? fmt(Math.min(...c.laps)) : '–', t: i ? '+' + (T(c) - t0).toFixed(2) : fmt(t0) })), items }); }
   }
   // ---- ghost of the best lap, time trial only
   setupGhost() {
