@@ -12,7 +12,7 @@ export class ChaseCam {
     const right = V().crossVectors(this.dir, this.up).normalize(); this.lat = lerp(this.lat, -c.steer * .85 - (c.abR - c.abL) * .7, k || damp(3.2, dt)); this.hOff = lerp(this.hOff, c.grounded ? 0 : .9, k || damp(2.5, dt));
     if (this.mode === 1) { this.pos.copy(P).addScaledVector(F, 2.6).addScaledVector(Un, 1.05); this.look.copy(this.pos).addScaledVector(F, 20).addScaledVector(Un, -.7); }
     else { const far = this.mode === 2 ? 1.5 : 1, s = back ? -1 : 1; this.pos.copy(P).addScaledVector(this.dir, -this.dist * far * s).addScaledVector(this.up, (3.05 + this.hOff) * far).addScaledVector(right, this.lat); this.look.copy(P).addScaledVector(this.dir, 15 * s).addScaledVector(this.up, 1.45 - this.hOff * .8); }
-    const n = (a, b) => Math.sin(this.t * a) * Math.sin(this.t * b + 1.3), q = this.shake; this.pos.addScaledVector(right, q * .22 * n(61, 23)).addScaledVector(this.up, q * .26 * n(53, 31)); this.look.addScaledVector(right, q * .5 * n(47, 29)).addScaledVector(this.up, q * .6 * n(59, 19));
+    const n = (a, b) => Math.sin(this.t * a) * Math.sin(this.t * b + 1.3), q = this.shake * (this.shakeScale ?? 1); this.pos.addScaledVector(right, q * .22 * n(61, 23)).addScaledVector(this.up, q * .26 * n(53, 31)); this.look.addScaledVector(right, q * .5 * n(47, 29)).addScaledVector(this.up, q * .6 * n(59, 19));
     cam.position.copy(this.pos); cam.up.copy(this.up).addScaledVector(right, c.steer * .035 + (c.abR - c.abL) * .03).normalize(); cam.lookAt(this.look); cam.fov = this.mode === 1 ? this.fov + 6 : this.fov; this.reset = false;
   }
 }

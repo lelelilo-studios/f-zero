@@ -32,7 +32,7 @@ export async function loadWorld(canvas, quality, progress = () => { }) {
   pipe.sky = makeSky(); pipe.scene.add(pipe.sky); pipe.ocean = new Ocean(gl); pipe.scene.add(pipe.ocean.mesh);
   const tex = Object.fromEntries((await Promise.all(pRock)).map((t, i) => [names[i], t])); [tex.veg_c, tex.veg_n] = await Promise.all(pLeaf);
   const buf = await pBuf, meta = await pMeta, ter = await buildTerrain(meta, buf, tex); pipe.scene.add(ter.near, ter.far); const cast = (o, st, re) => o.traverse(m => { if (m.isMesh) { if (st) m.layers.enable(LAYER.STATIC); if (re) m.layers.enable(LAYER.REFLECT); pipe.addCaster(m); } }); cast(ter.near, true, true); cast(ter.far, true, true);
-  const fol = await buildFoliage(meta, buf, await pVeg, tex, pipe.q.foliage); pipe.scene.add(fol); fol.layers.enable(LAYER.STATIC); if (pipe.q.refl > .4) fol.layers.enable(LAYER.REFLECT); pipe.addCaster(fol, fol.userData.depth);
+  const fol = await buildFoliage(meta, buf, await pVeg, tex, pipe.q.foliage); pipe.scene.add(fol); pipe.foliageDens = fol.material.uniforms.uDens; fol.layers.enable(LAYER.STATIC); if (pipe.q.refl > .4) fol.layers.enable(LAYER.REFLECT); pipe.addCaster(fol, fol.userData.depth);
   const st = await buildStructures({ track, light, inside }, tex); pipe.scene.add(st.group); st.group.children.forEach(m => { if (m.name.startsWith('struct')) { m.layers.enable(LAYER.STATIC); m.layers.enable(LAYER.REFLECT); pipe.addCaster(m); } });
   Object.assign(pipe.ocean.uni.tShore, { value: stampFoam(await pShore, st.foam) }); pipe.ocean.uni.uShoreR.value.set(-1536, -1536, 1 / 3072, 1); pipe.bounds = [-1500, 1500, -1500, 1500, 0, 215];
   await Promise.all(jobs); return { pipe, track, line, trackMesh: mesh, env: sky, sky: skyVis, inside, light, ships: await pShips, structs: st };

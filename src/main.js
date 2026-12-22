@@ -1,14 +1,13 @@
-import { THREE, U } from './gfx/lib.js';
-import { loadWorld } from './world.js';
-import { Race, DT, KMH } from './sim.js';
-import { ChaseCam, CineCam } from './camera.js';
-import { Stage } from './stage.js';
-const Q = new URLSearchParams(location.search), canvas = document.getElementById('c');
-const W = await loadWorld(canvas, Q.get('q') || 'high'); const { pipe, track } = W;
-const size = () => pipe.size(innerWidth, innerHeight); size(); addEventListener('resize', size);
-const stage = new Stage(W); let race; const newRace = o => { race = new Race(track, o); race.autopilot(true); stage.setRace(race); }; newRace({ ship: +(Q.get('ship') || 0) });
-const chase = new ChaseCam(track), cine = new CineCam(track);
-function frame(dt, camFn) { stage.tick(dt); const i = race.craft.indexOf(race.player), p = race.player, f = stage.fleet[i]; const step = () => stage.update(dt, pipe.cam); f.update(p, stage.prev[i], 1, 0, stage.time, pipe.cam); if (camFn) camFn(pipe.cam, cine, { pos: f.pos, ...{ fwd: f.vis.fwd, up: f.vis.up } }, p, stage); else chase.update(pipe.cam, p, { pos: f.pos, fwd: f.vis.fwd, up: f.vis.up }, dt); step(); pipe.render(dt, stage.time, f.pos); }
-window.__dev = { W, THREE, U, stage, newRace, get race() { return race; }, frame, chase, cine, track, ff(s) { while (race.time < s) race.step(DT); race.craft.forEach((c, i) => { stage.snap(c, stage.prev[i]); c.ev.length = 0; }); stage.fx.reset(); chase.reset = true; pipe.first = true; },
-  warp(s, v = 165) { const c = race.player; c.reset(s, W.line.at(s)); for (let i = 0; i < 3; i++) c.vel[i] = c.fwd[i] * v; race.time = 10; race.state = 'race'; c.lap = 1; stage.snap(c, stage.prev[race.craft.indexOf(c)]); stage.fx.reset(); chase.reset = true; pipe.first = true; } };
-document.title = 'ready'; if (!Q.has('dev')) { let l = performance.now(); (function loop(n) { const d = Math.min(.05, (n - l) / 1000); l = n; frame(d); requestAnimationFrame(loop); })(l); }
+// Boot. ?dev loads the bare harness used by the render tools.
+const Q = new URLSearchParams(location.search);
+if (Q.has('dev')) await import('./dev.js');
+else {
+  const { UI } = await import('./ui.js'), ui = new UI(document.getElementById('ui')); try {
+    const [{ loadWorld }, { Game, loadSettings }, { Audio }] = await Promise.all([import('./world.js'), import('./game.js'), import('./audio.js')]); const settings = loadSettings(), auto = Q.get('q') || guess(), tier = settings.quality === 'auto' ? auto : settings.quality;
+    const audio = new Audio(); const W = await loadWorld(document.getElementById('c'), tier, p => ui.boot(p * .8)); const game = window.__game = new Game(W, ui, audio, { settings, auto });
+    // draw a few very different views behind the loading screen so the driver compiles everything now, not mid-race
+    game.title(); const c = game.race.player, tr = W.track; let i = 0; for (const s of [200, 1500, 2700, 3400, 5700, 6100]) { await new Promise(r => requestAnimationFrame(r)); c.reset(s, 0); game.settle(); game.state = 'race'; game.frame(1 / 60); ui.boot(.8 + ++i / 30); } game.state = 'boot'; game.title(); ui.boot(1); ui.bootDone();
+    let last = performance.now(); const loop = n => { const d = n - last; last = n; if (!window.__manual) { game.frame(Math.min(.05, Math.max(.001, d / 1000))); if (!Q.has('nopace') && d < 200) game.pace(d); } requestAnimationFrame(loop); }; requestAnimationFrame(loop); window.__ready = true;
+  } catch (e) { console.error(e); window.__err = String(e.stack || e); const b = document.querySelector('#boot p span'); b.textContent = /webgl/i.test(String(e)) ? 'This browser could not start WebGL 2. Try a current Chrome, Edge, Firefox or Safari with hardware acceleration on.' : 'Something failed to load. Reload the page to try again.'; }
+}
+function guess() { let r = ''; try { const g = document.createElement('canvas').getContext('webgl2'), x = g.getExtension('WEBGL_debug_renderer_info'); r = g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER); g.getExtension('WEBGL_lose_context')?.loseContext(); } catch { } if (/swiftshader|llvmpipe|software|basic render/i.test(r)) return 'low'; if (/RTX|RX [5-9]\d{3}|Apple M[1-9]|Apple GPU|Radeon Pro|Arc/i.test(r) && !matchMedia('(pointer:coarse)').matches) return 'high'; if (/Mali|Adreno|PowerVR/i.test(r) || matchMedia('(pointer:coarse)').matches) return 'low'; if (/Intel/i.test(r)) return 'low'; return 'medium'; }

@@ -47,6 +47,8 @@ export class Pipeline {
     this.aim(focus.x, focus.y, focus.z, 26, 26, -120, 160, this.s0, U.uShadowM0, U.uShadowT0, .035, true); this.depthPass(this.s0, [LAYER.DYNAMIC, LAYER.NEARCAST]);
     this.aim(focus.x, focus.y, focus.z, 210, 60, -400, 400, this.s1, U.uShadowM1, U.uShadowT1, .15, true); this.depthPass(this.s1, [LAYER.DYNAMIC]);
   }
+  /** change tier live; only the big static sun map keeps its size */
+  setQuality(q) { const o = this.q; this.q = { ...QUALITY[q] }; this.qname = q; if (this.q.near !== o.near) { const d = this.s0; d.depthTexture.image.width = d.depthTexture.image.height = this.q.near; d.depthTexture.needsUpdate = true; d.setSize(this.q.near, this.q.near); } if (this.foliageDens) this.foliageDens.value = this.q.foliage; this.staticDirty = true; this.rw = 0; if (this.W) this.alloc(); }
   size(w, h) { this.W = w; this.H = h; this.gl.setPixelRatio(1); this.gl.setSize(w, h, false); this.alloc(); }
   alloc() {
     const s = this.q.scale * this.dyn, w = Math.max(320, Math.round(this.W * s) & ~1), h = Math.max(180, Math.round(this.H * s) & ~1); if (this.rw === w && this.rh === h && this.rtMs === this.q.msaa) return; this.rw = w; this.rh = h; this.rtMs = this.q.msaa;

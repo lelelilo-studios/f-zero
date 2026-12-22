@@ -207,7 +207,7 @@ export class Race {
     this.time += dt; const P = this.player;
     if (this.state === 'grid') {
       if (P && !this.auto) { if (P.in.thrust > .5) this.launch += dt; else this.launch = 0; }
-      if (this.time >= 0) { this.state = 'race'; if (P) { const l = this.launch; if (this.auto || (l > .35 && l < 1.05)) { P.kickBy(34, 1.1); P.emit('launch', 1); } else if (l > 2.2) { P.stall = 1.1; P.emit('launch', -1); } else P.emit('launch', 0); } }
+      if (this.time >= 0) { this.state = 'race'; if (P) { const l = this.launch; if (this.auto || (l > .3 && l < 1.42)) { P.kickBy(34, 1.1); P.emit('launch', 1); } else if (l > 2.2) { P.stall = 1.1; P.emit('launch', -1); } else P.emit('launch', 0); } }
       else { for (const c of this.craft) { c.thrustVis += ((c.isPlayer ? c.in.thrust : .5 + .4 * Math.sin(this.time * 7 + c.id)) * .8 - c.thrustVis) * .06; c.in.surge = false; c.in.shunt = 0; } return; }
     }
     for (const p of this.pilots) p.think(dt, this); if (this.auto) this.auto.think(dt, this);
