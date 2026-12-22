@@ -3,7 +3,7 @@ const { open } = require('./shot.cjs'), fs = require('fs');
 const chase = (setup, n) => ({ setup, n });
 const SHOTS = {
   a_bay: { n: 84, setup: '__dev.newRace({ship:0,seed:4});__dev.ff(24)', cam: `(u,cam)=>{const e=u*u*(3-2*u);cam.position.set(640-52*e,66-10*e,372-74*e);cam.up.set(0,1,0);cam.lookAt(120+20*e,40,-360);cam.fov=58-4*e;cam.updateProjectionMatrix();}` },
-  b_grid: { n: 78, setup: '__dev.newRace({ship:0,seed:4});__dev.ff(-.35)', cam: `(u,cam,cine,vis,p)=>{const T=__dev.track,g=T.surface(T.start+34,-11.5);cam.position.set(g.p[0],g.p[1]+1.5,g.p[2]);cam.up.set(0,1,0);const q=__fp||(window.__fp=vis.pos.clone());q.lerp(vis.pos,.22);cam.lookAt(q.x,q.y+1,q.z);cam.fov=44;cam.updateProjectionMatrix();}` },
+  b_grid: { n: 72, setup: '__dev.newRace({ship:0,seed:4});__dev.ff(1.7)', cam: `(u,cam,cine,vis,p)=>{const T=__dev.track,g=T.surface(T.start+52,-11.5);cam.position.set(g.p[0],g.p[1]+1.5,g.p[2]);cam.up.set(0,1,0);const q=__fp||(window.__fp=vis.pos.clone());q.lerp(vis.pos,.22);cam.lookAt(q.x,q.y+1,q.z);cam.fov=44;cam.updateProjectionMatrix();}` },
   c_needles: chase('__dev.newRace({ship:0,seed:4});__dev.ff(8.2)', 126),
   d_tunnel: chase('__dev.newRace({ship:2,seed:5});__dev.ff(14.4)', 108),
   e_leap: { n: 75, setup: '__dev.newRace({ship:3,seed:9});__dev.ff(17.9)', cam: `(u,cam,cine,vis)=>{cine.orbit(cam,vis,2.42-u*.75,11.5+2*Math.sin(u*3),2.2+1.6*u,54,2,.8);cam.updateProjectionMatrix();}` },

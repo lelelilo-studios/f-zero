@@ -32,7 +32,7 @@ im[ys.start:ys.stop, xs[:, None].T] = np.minimum(im[ys.start:ys.stop, xs[:, None
 up = im[:H//2]
 b = cv2.GaussianBlur(up[:, :, ::-1], (0, 0), .4)
 q = enc(up)*255; q += np.random.default_rng(1).uniform(-.5, .5, q.shape)*.6
-cv2.imwrite(OUT+'/sky.jpg', np.clip(q+.5, 0, 255).astype('u1')[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, 90, cv2.IMWRITE_JPEG_SAMPLING_FACTOR, cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444])
+cv2.imwrite(OUT+'/sky.jpg', np.clip(q+.5, 0, 255).astype('u1')[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, 96, cv2.IMWRITE_JPEG_SAMPLING_FACTOR, cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444])
 # lighting environment: sky above, sea below
 h, w = 128, 256; env = cv2.resize(im, (w, h), interpolation=cv2.INTER_AREA); d = dirs(h, w); do = (np.pi/h)*(2*np.pi/w)*np.sqrt(1-d[..., 1]**2)
 Eh = (env[:h//2]*np.maximum(d[:h//2, :, 1:2], 0)*do[:h//2, :, None]).sum((0, 1)) + E*sun[1]

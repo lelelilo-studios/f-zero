@@ -19,7 +19,7 @@ export class Pipeline {
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: true });
     const gl = this.gl; gl.autoClear = false; gl.info.autoReset = false; gl.outputColorSpace = THREE.LinearSRGBColorSpace; gl.toneMapping = THREE.NoToneMapping; gl.shadowMap.enabled = false;
     this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = true; this.cam = new THREE.PerspectiveCamera(75, 16 / 9, .5, 42000); this.scene.add(this.cam); this.vcam = new THREE.PerspectiveCamera();
-    this.casters = []; this.q = { ...QUALITY[q] }; this.qname = q; this.dyn = 1; this.prevVP = new THREE.Matrix4(); this.first = true; this.exposureBias = 1; this.fade = 0; this.staticDirty = true; this.blurScale = 1; this.lens = { ca: 1, grain: 1, vig: 1 };
+    this.casters = []; this.q = { ...QUALITY[q] }; this.qname = q; this.dyn = 1; this.prevVP = new THREE.Matrix4(); this.first = true; this.exposureBias = 1; this.fade = 0; this.staticDirty = true; this.blurScale = 1; this.lens = { ca: 1, grain: 1, vig: 1, scrim: [0, 1, 0, 1] };
     this.initShadows(); this.initPost();
   }
   addCaster(m, mat) { m.userData.depthMat = mat || depthDefault; this.casters.push(m); }
@@ -87,7 +87,7 @@ export class Pipeline {
       void main(){vec3 c=S(0.,0.)*4.+(S(-1.,0.)+S(1.,0.)+S(0.,1.)+S(0.,-1.))*2.+S(-1.,-1.)+S(1.,-1.)+S(-1.,1.)+S(1.,1.);o=vec4(textureLod(u,vUv,0.).rgb+c/16.*uW,1);}`, { t: S(null), u: S(null), uPx: v2(), uW: S(1) });
     this.pExp = pass(`uniform sampler2D t,p;uniform float uDt,uFirst;uniform vec3 uKey;void main(){float s=0.,w=0.;for(int y=0;y<9;y++)for(int x=0;x<16;x++){vec2 q=(vec2(x,y)+.5)/vec2(16,9);vec3 c=textureLod(t,q,0.).rgb;float l=log2(clamp(dot(c,vec3(.2126,.7152,.0722)),.004,2.2));vec2 z=q-vec2(.5,.45);float k=exp(-dot(z,z)*5.);s+=l*k;w+=k;}
       float L=exp2(s/w),e=clamp(uKey.x/pow(L,uKey.y),.40,uKey.z);float q=texelFetch(p,ivec2(0),0).r;o=vec4(uFirst>.5?e:mix(q,e,1.-exp(-uDt*(e<q?2.6:1.5))),0,0,1);}`, { t: S(null), p: S(null), uDt: S(.016), uFirst: S(1), uKey: S(new THREE.Vector3(.46, .61, 4.5)) });
-    this.pComp = pass(`uniform sampler2D tC,tB,tE,tS;uniform vec2 uPx;uniform float uT,uBias,uFade,uCA,uGrain,uVig,uSpeed;uniform vec3 uSun;uniform vec3 uFlash,uTint,uGr;
+    this.pComp = pass(`uniform sampler2D tC,tB,tE,tS;uniform vec2 uPx;uniform float uT,uBias,uFade,uCA,uGrain,uVig,uSpeed;uniform vec3 uSun;uniform vec3 uFlash,uTint,uGr;uniform vec4 uScr;
       float h(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
       float sat(float x){return clamp(x,0.,1.);}vec3 sat(vec3 x){return clamp(x,0.,1.);}
       vec3 agx(vec3 v){const mat3 M=mat3(.842479062253094,.0423282422610123,.0423756549057051,.0784335999999992,.878468636469772,.0784336,.0792237451477643,.0791661274605434,.879142973793104);v=M*v;v=clamp((log2(max(v,1e-10))+12.47393)/16.5,0.,1.);vec3 x=v*v,y=x*x;return 15.5*y*x-40.14*y*v+31.96*y-6.868*x*v+.4298*x+.1191*v-.00232;}
@@ -101,9 +101,11 @@ export class Pipeline {
       // veiling glare and faint ghosts when the sun is in shot
       if(uSun.z>0.){vec2 d=(vUv-uSun.xy)*vec2(uPx.y/uPx.x,1.);float R=length(d);float vis=uSun.z;c+=vec3(1.,.78,.46)*vis*(.055*exp(-R*2.2));vec2 g=.5-(uSun.xy-.5);for(int i=0;i<4;i++){float k=float(i)*.36-.35;vec2 p=mix(vec2(.5),g,k*1.6);float z=length((vUv-p)*vec2(uPx.y/uPx.x,1.));float rr=.035+.03*float(i);c+=vec3(.55+.1*float(i),.75,.9-.15*float(i))*vis*.012*smoothstep(rr,rr*.72,z)*(.4+.6*smoothstep(rr*.5,rr,z));}}
       float e=texelFetch(tE,ivec2(0),0).r*uBias*mix(1.,.86,uSun.z);c*=e;c*=1.-uVig*smoothstep(.12,.62,r2)*.46;c+=uFlash;
+      // menu backing: the picture is stopped down like a graduated filter, so a bright sky deepens instead of going grey
+      if(uScr.x+uScr.z>0.){float a=1.-smoothstep(0.,uScr.y,vUv.x),b2=1.-smoothstep(0.,uScr.w,vUv.y);c*=exp2(-uScr.x*a-uScr.z*b2);}
       c=film(c);c=clamp((c-.034)/.966,0.,1.);float l=dot(c,vec3(.3,.6,.1));
       float n=h(gl_FragCoord.xy+fract(uT)*vec2(311.7,173.3))+h(gl_FragCoord.xy*1.31+fract(uT*1.7)*vec2(97.1,211.3))-1.;c+=n*uGrain*.017*(1.-.6*l)+(n)*.0022;c=mix(c,vec3(0),uFade);o=vec4(c,l);}`,
-      { tC: S(null), tB: S(null), tE: S(null), uPx: v2(), uT: S(0), uBias: S(1), uFade: S(0), uCA: S(1), uGrain: S(1), uVig: S(1), uSpeed: S(0), uSun: S(new THREE.Vector3()), uFlash: S(new THREE.Vector3()), uTint: S(new THREE.Vector3(1.025, 1, .965)), uGr: S(new THREE.Vector3(1.0, 1.10, .013)) });
+      { tC: S(null), tB: S(null), tE: S(null), uPx: v2(), uT: S(0), uBias: S(1), uFade: S(0), uCA: S(1), uGrain: S(1), uVig: S(1), uSpeed: S(0), uSun: S(new THREE.Vector3()), uFlash: S(new THREE.Vector3()), uScr: S(new THREE.Vector4(0, 1, 0, 1)), uTint: S(new THREE.Vector3(1.025, 1, .965)), uGr: S(new THREE.Vector3(1.0, 1.10, .013)) });
     this.pFX = pass(`uniform sampler2D t;uniform vec2 uPx;uniform float uSharp;float L(vec2 o){return dot(textureLod(t,vUv+o*uPx,0.).rgb,vec3(.299,.587,.114));}
       void main(){vec3 m=textureLod(t,vUv,0.).rgb;float M=dot(m,vec3(.299,.587,.114)),nw=L(vec2(-1,1)),ne=L(vec2(1,1)),sw=L(vec2(-1,-1)),se=L(vec2(1,-1));float lo=min(M,min(min(nw,ne),min(sw,se))),hi=max(M,max(max(nw,ne),max(sw,se)));
       vec3 blur=(textureLod(t,vUv+vec2(1,0)*uPx,0.).rgb+textureLod(t,vUv-vec2(1,0)*uPx,0.).rgb+textureLod(t,vUv+vec2(0,1)*uPx,0.).rgb+textureLod(t,vUv-vec2(0,1)*uPx,0.).rgb)*.25;
@@ -132,7 +134,7 @@ export class Pipeline {
     let s = src; this.bl.forEach((b, i) => { const u = this.pDown.uniforms; u.t.value = s.texture; u.uPx.value.set(1 / s.width, 1 / s.height); u.uFirst.value = i === 0 ? 1 : 0; draw(gl, this.pDown, b); s = b; });
     let up = this.bl[this.bl.length - 1]; for (let i = this.bl.length - 2; i >= 0; i--) { const u = this.pUp.uniforms; u.t.value = up.texture; u.u.value = this.bl[i].texture; u.uPx.value.set(1 / up.width, 1 / up.height); u.uW.value = 1; draw(gl, this.pUp, this.bu[i]); up = this.bu[i]; }
     { const u = this.pExp.uniforms, k = Math.min(3, this.bl.length - 1); u.t.value = this.bl[k].texture; u.p.value = this.exp[0].texture; u.uDt.value = dt; u.uFirst.value = this.first ? 1 : 0; draw(gl, this.pExp, this.exp[1]); this.exp.reverse(); }
-    const u = this.pComp.uniforms; u.tC.value = src.texture; u.tB.value = up.texture; u.tE.value = this.exp[0].texture; u.uPx.value.set(...px); u.uT.value = t; u.uBias.value = this.exposureBias; u.uFade.value = this.fade; u.uCA.value = this.lens.ca; u.uGrain.value = this.lens.grain; u.uVig.value = this.lens.vig;
+    const u = this.pComp.uniforms; u.tC.value = src.texture; u.tB.value = up.texture; u.tE.value = this.exp[0].texture; u.uPx.value.set(...px); u.uT.value = t; u.uBias.value = this.exposureBias; u.uFade.value = this.fade; u.uCA.value = this.lens.ca; u.uGrain.value = this.lens.grain; u.uVig.value = this.lens.vig; u.uScr.value.set(...this.lens.scrim);
     const L = U.uSunDir.value.clone().multiplyScalar(1e4).add(U.uCam.value).applyMatrix4(VP), fw = new THREE.Vector3(0, 0, -1).transformDirection(cam.matrixWorld).dot(U.uSunDir.value); u.uSun.value.set(L.x * .5 + .5, L.y * .5 + .5, fw > 0 ? (this.sunVis ?? 1) * Math.max(0, 1 - Math.max(Math.abs(L.x), Math.abs(L.y)) * .75) : 0);
     draw(gl, this.pComp, this.ldr); this.pFX.uniforms.t.value = this.ldr.texture; this.pFX.uniforms.uPx.value.set(...px); gl.setViewport(0, 0, this.W, this.H); draw(gl, this.pFX, null); this.first = false;
   }
