@@ -53,10 +53,24 @@ export function rockMaterial(tex, far = false) {
     #endif
     #endif
     { // crowns of the scrub canopy: gradient of the lump field bends the normal
-      const float e=.9;vec3 q=P*.21;float l0=lump;vec3 gN=vec3(n3((P+vec3(e,0,0))*.21,w)-l0,n3((P+vec3(0,e,0))*.21,w)-l0,n3((P+vec3(0,0,e))*.21,w)-l0)/e;Nn=normalize(Nn-(gN-N*dot(gN,N))*2.2*v*exp(-d*.0006));ao*=mix(1.,.50+.62*smoothstep(.15,.6,lump),v);}
+      #ifdef FAR
+      const float e=2.4,K=.075,A=7.5;float l0=n3(P*K,w); // whole tree crowns: the smallest thing still a pixel or two wide out there
+      #else
+      const float e=.9,K=.21,A=2.2;float l0=lump;
+      #endif
+      vec3 gN=vec3(n3((P+vec3(e,0,0))*K,w)-l0,n3((P+vec3(0,e,0))*K,w)-l0,n3((P+vec3(0,0,e))*K,w)-l0)/e;
+      #ifdef FAR
+      Nn=normalize(Nn-(gN-N*dot(gN,N))*A*v);float cr=smoothstep(.22,.62,l0);ao*=mix(1.,.38+.80*cr,v);alb*=mix(1.,.55+.75*cr,v);
+      #else
+      Nn=normalize(Nn-(gN-N*dot(gN,N))*A*v*exp(-d*.0006));ao*=mix(1.,.50+.62*smoothstep(.15,.6,lump),v);
+      #endif
+      }
     // tide line: dark, wet, barnacled
     float tide=smoothstep(5.4,3.0,P.y+(mid-.5)*2.6);alb*=mix(vec3(1),vec3(.20,.21,.18),tide);float oys=smoothstep(2.2,3.4,P.y)*smoothstep(5.6,4.2,P.y)*smoothstep(.45,.75,n3(P*1.4,w));alb=mix(alb,vec3(.36,.34,.29),oys*.4);
     alb*=mix(.92,1.,v);s.albedo=max(alb,vec3(.004));s.rough=mix(mix(.86,.93,v),.38,tide*.85);s.rough=mix(s.rough,.55,st*.35*(1.-v));s.ao=mix(.34,1.,ao)*mix(1.,.85,v);s.N=Nn;s.trans=0.;s.sky=1.12;s.shadow=smoothstep(.03,.30,dot(N,uSunDir));
+    #ifdef FAR
+    s.shadow*=mix(1.,smoothstep(.02,.45,dot(N,uSunDir)),smoothstep(700.,1500.,d)); // beyond the shadow maps, ridges that only graze the sun would otherwise draw bright worms down a dark face
+    #endif
     s.extra=uSunE*vec3(.80,1.,1.32)*(.008+.024*sat(-N.y*.6+.4)*(1.-sat(P.y/70.)))*mix(.5,1.,ao);/* light bounced off sea and neighbouring sunlit rock */`,
   });
 }

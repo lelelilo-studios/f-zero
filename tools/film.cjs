@@ -2,8 +2,8 @@
 const { open } = require('./shot.cjs'), fs = require('fs');
 const chase = (setup, n) => ({ setup, n });
 const SHOTS = {
-  a_bay: { n: 84, setup: '__dev.newRace({ship:0,seed:4});__dev.ff(24)', cam: `(u,cam)=>{const e=u*u*(3-2*u);cam.position.set(640-52*e,66-10*e,372-74*e);cam.up.set(0,1,0);cam.lookAt(120+20*e,40,-360);cam.fov=58-4*e;cam.updateProjectionMatrix();}` },
-  b_grid: { n: 72, setup: '__dev.newRace({ship:0,seed:4});__dev.ff(1.7)', cam: `(u,cam,cine,vis,p)=>{const T=__dev.track,g=T.surface(T.start+52,-11.5);cam.position.set(g.p[0],g.p[1]+1.5,g.p[2]);cam.up.set(0,1,0);const q=__fp||(window.__fp=vis.pos.clone());q.lerp(vis.pos,.22);cam.lookAt(q.x,q.y+1,q.z);cam.fov=44;cam.updateProjectionMatrix();}` },
+  a_bay: { n: 84, setup: '__dev.newRace({ship:0,seed:4});__dev.ff(24)', cam: `(u,cam)=>{const e=u*u*(3-2*u);cam.position.set(612-34*e,150-9*e,332-58*e);cam.up.set(0,1,0);cam.lookAt(120,42,-360);cam.fov=50-3*e;cam.updateProjectionMatrix();}` },
+  b_grid: { n: 57, setup: '__dev.newRace({ship:0,seed:4});__dev.ff(1.7)', cam: `(u,cam,cine,vis,p)=>{const T=__dev.track,g=T.surface(T.start+52,-11.5);cam.position.set(g.p[0],g.p[1]+1.5,g.p[2]);cam.up.set(0,1,0);const q=__fp||(window.__fp=vis.pos.clone());q.lerp(vis.pos,.22);cam.lookAt(q.x,q.y+1,q.z);cam.fov=44;cam.updateProjectionMatrix();}` },
   c_needles: chase('__dev.newRace({ship:0,seed:4});__dev.ff(8.2)', 126),
   d_tunnel: chase('__dev.newRace({ship:2,seed:5});__dev.ff(14.4)', 108),
   e_leap: { n: 75, setup: '__dev.newRace({ship:3,seed:9});__dev.ff(17.9)', cam: `(u,cam,cine,vis)=>{cine.orbit(cam,vis,2.42-u*.75,11.5+2*Math.sin(u*3),2.2+1.6*u,54,2,.8);cam.updateProjectionMatrix();}` },
@@ -16,7 +16,7 @@ const SHOTS = {
   const [, , out, w, h, q, every, ...names] = process.argv, ev = +every;
   for (const k of names.length ? names : Object.keys(SHOTS)) {
     const sh = SHOTS[k], dir = out + '/' + k; fs.mkdirSync(dir, { recursive: true }); const file = i => `${dir}/${String(i).padStart(4, '0')}.jpg`; let miss = 0; for (let i = 0; i < sh.n; i += ev) if (!fs.existsSync(file(i))) miss++; if (!miss) { console.log(k, 'complete'); continue; }
-    const s = await open({ w: +w, h: +h, q, args: 'nodyn' }), t0 = Date.now(); await s.p.evaluate(sh.setup + `;window.__fp=null;window.__cam=${sh.cam || 'null'};__dev.W.pipe.dyn=false;`);
+    const s = await open({ w: +w, h: +h, q, args: 'nodyn' }), t0 = Date.now(); await s.p.evaluate(sh.setup + `;window.__fp=null;window.__cam=${sh.cam || 'null'};__dev.W.pipe.dyn=1;`);
     for (let i = 0; i < sh.n; i++) {
       const want = i % ev === 0 && !fs.existsSync(file(i));
       const d = await s.p.evaluate(([u, want]) => { const P = __dev.W.pipe, r = P.render, f = __cam && ((...a) => __cam(u, ...a)); if (!want) { P.render = () => { }; __dev.frame(1 / 30, f); P.render = r; P.first = true; return null; } if (P.first) { __dev.frame(1e-4, f); __dev.frame(1e-4, f); } __dev.frame(1 / 30, f); return document.getElementById('c').toDataURL('image/jpeg', .96); }, [i / (sh.n - 1), want]);
