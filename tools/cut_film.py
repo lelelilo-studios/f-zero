@@ -3,7 +3,7 @@ python3 tools/cut_film.py frames_dir fonts_dir out.mp4      fonts_dir holds the 
 import os, subprocess, sys
 from PIL import Image, ImageDraw, ImageFont
 src, fonts, out = sys.argv[1:4]; FPS = 30; BEAT = 60 / 174 * FPS
-CUT = [('a_bay', 8, 0), ('b_grid', 4, 8), ('c_needles', 12, 0), ('d_tunnel', 10, 2), ('e_leap', 6, 6), ('f_cormorant', 8, 6), ('g_corkscrew', 10, 8), ('h_line', 6, 2), ('i_end', 8, 0)]
+CUT = [('a_bay', 8, 0), ('b_grid', 4, 1), ('c_needles', 12, 0), ('d_tunnel', 10, 2), ('e_leap', 6, 6), ('f_cormorant', 8, 6), ('g_corkscrew', 10, 8), ('h_line', 6, 2), ('i_end', 8, 0)]
 files, beat = [], 0
 for name, n, off in CUT:
     a, b = round(beat * BEAT), round((beat + n) * BEAT); beat += n; have = sorted(f for f in os.listdir(f'{src}/{name}') if f.endswith('.jpg'))
@@ -23,7 +23,7 @@ def ease(x): x = min(1, max(0, x)); return x * x * (3 - 2 * x)
 def over(im, ov, a):
     if a <= 0: return im
     m = ov.getchannel('A').point(lambda v: round(v * a)); im = im.copy(); im.paste(ov.convert('RGB'), (0, 0), m); return im
-t0 = 60 / 174 * 4 * 5; ff = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-', '-ss', f'{t0:.4f}', '-i', 'assets/audio/race.mp3', '-t', f'{total / FPS:.3f}', '-af', f'afade=t=in:st=0:d=0.25,afade=t=out:st={end / FPS + .1:.3f}:d={card / FPS - .15:.3f}', '-c:v', 'libx264', '-preset', 'slow', '-crf', '17', '-pix_fmt', 'yuv420p', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-c:a', 'aac', '-b:a', '224k', '-movflags', '+faststart', out], stdin=subprocess.PIPE)
+t0 = 60 / 174 * 4 * 5; ff = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-', '-ss', f'{t0:.4f}', '-i', 'assets/audio/race.mp3', '-t', f'{total / FPS:.3f}', '-af', f'volume=-4.5dB,alimiter=limit=0.82:attack=4:release=80:level=false,afade=t=in:st=0:d=0.25,afade=t=out:st={end / FPS + .1:.3f}:d={card / FPS - .15:.3f}', '-c:v', 'libx264', '-preset', 'slow', '-crf', '18', '-pix_fmt', 'yuv420p', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-c:a', 'aac', '-b:a', '224k', '-movflags', '+faststart', out], stdin=subprocess.PIPE)
 first = round(CUT[0][1] * BEAT)
 for i in range(total):
     if i < end:
