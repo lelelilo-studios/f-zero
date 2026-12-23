@@ -9,6 +9,7 @@ It belongs to the same genre as F-Zero and Wipeout and uses nothing from either.
 | Typeface | Saira, Omnibus-Type, in `assets/fonts/` | SIL OFL 1.1, `assets/fonts/OFL-Saira.txt` |
 | Sky | Poly Haven: Table Mountain 2 (Pure Sky) | CC0 |
 | Surface scans | Poly Haven: Asphalt Pit Lane, Marble Cliff 01 and 06, Concrete Layers 02, Aerial Rocks 04 | CC0 |
+| Clouds seen from space | NASA/GSFC, MODIS Rapid Response, image GSFC_20171208_Archive_e002165 (open-cell cloud over the Pacific off Peru), reduced to cloud cover and made to tile by `tools/build_orbit.py` | Public domain |
 | Trees and shrubs | Poly Haven: Island Tree 01 and 02, Jacaranda Tree, Tree Small 02, Searsia Burchellii, Searsia Lucida and Didelta Spinosa, rendered to impostors by `tools/bl_impostor.py` | CC0 |
 
 The barrier panels also use Krona One, Unica One and Playfair Display SC (all SIL OFL 1.1), drawn into the texture. The font files are not shipped.
