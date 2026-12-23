@@ -91,7 +91,7 @@ export class Damage {
   }
 }
 /* ---- the gauge: a strip of cells in a machined housing along the trailing edge, where whoever is behind cannot miss it */
-const GAUGE = { kestrel: { from: 0, to: 1.80, z0: 3.0, y0: 1.38, half: 14, h: .115 }, mantis: { from: 0, to: 1.0, z0: 2.4, y0: 1.40, half: 9, h: .125 }, ironwood: { from: 0, to: 1.98, z0: 3.3, y0: 1.5, half: 14, h: .125 }, sable: { from: 1.36, to: 2.36, z0: 2.4, y0: .40, y1: .70, half: 9, h: .125 } };
+const GAUGE = { kestrel: { from: 0, to: 1.80, z0: 3.0, y0: 1.38, half: 12, h: .20 }, mantis: { from: 0, to: 1.0, z0: 2.4, y0: 1.40, half: 7, h: .21 }, ironwood: { from: 0, to: 1.98, z0: 3.3, y0: 1.5, half: 12, h: .21 }, sable: { from: 1.36, to: 2.36, z0: 2.4, y0: .40, y1: .70, half: 7, h: .20 } };
 export function gaugeGeometry(id, entry) {
   const G = GAUGE[id], g = entry.lods[0], p = g.attributes.position.array, n = p.length / 3, N = 24, run = []; for (let i = 0; i <= N; i++) { const x = G.from + (G.to - G.from) * i / N; let z = -9, y = 0; for (let k = 0; k < n; k++) { const X = p[k * 3], Y = p[k * 3 + 1], Z = p[k * 3 + 2]; if (Math.abs(X - x) < .055 + (G.to - G.from) / N * .8 && Y > G.y0 && Y < (G.y1 ?? 9) && Z > G.z0) { if (Z > z) { z = Z; y = Y; } else if (Z > z - .004) y = Math.max(y, Y); } } run.push([x, y, z]); }
   for (let i = 0; i <= N; i++) if (run[i][2] < 0) run[i] = run.find(r => r[2] > 0) ? [...run.reduce((a, b) => b[2] > 0 && Math.abs(b[0] - run[i][0]) < Math.abs(a[0] - run[i][0]) ? b : a, [99, 0, 0])].map((c, k) => k ? c : run[i][0]) : [run[i][0], 1.4, 3.4]; for (let q = 0; q < 3; q++) for (let i = 1; i < N; i++) for (const a of [1, 2]) run[i][a] = (run[i - 1][a] + 2 * run[i][a] + run[i + 1][a]) / 4;
@@ -105,9 +105,9 @@ export const gaugeMaterial = n => material({ side: THREE.DoubleSide, uniforms: {
     vec3 c=vec3(.016)*irradiance(N)+envSample(reflect(-V,N),.25)*(.035+.5*pow(max(0.,1.-dot(N,V)),5.));
     if(vQ.z>.5){float t=abs(vQ.x),x=t*${f1(n)},w=fwidth(x),i=floor(x),f=x-i,fr=(i+.5)/${f1(n)};
       // each cell is a slanted lozenge behind glass; from afar the gaps between them close up
-      float gap=.13,sl=vQ.y*.16,cell=smoothstep(gap*.5-w*.7,gap*.5+w*.7,f+sl)*smoothstep(1.-gap*.5+w*.7,1.-gap*.5-w*.7,f+sl);cell=mix(cell,.86,smoothstep(.25,.8,w));float v=smoothstep(.40,.30,abs(vQ.y));
+      float gap=.13,sl=vQ.y*.16,cell=smoothstep(gap*.5-w*.7,gap*.5+w*.7,f+sl)*smoothstep(1.-gap*.5+w*.7,1.-gap*.5-w*.7,f+sl);cell=mix(cell,.86,smoothstep(.30,.9,w));float v=smoothstep(.40,.30,abs(vQ.y));
       float h=uB.x,on=smoothstep(-.5,.5,(h-fr)*${f1(n)}+.5),was=smoothstep(-.5,.5,(uB.y-fr)*${f1(n)}+.5)*(1.-on);if(h>0.&&i<.5)on=1.;
-      vec3 good=vec3(.03,1.,.62),mid=vec3(1.,.50,.03),bad=vec3(1.,.035,.02),col=h>.5?mix(mid,good,smoothstep(.5,.72,h)):mix(bad,mid,smoothstep(.22,.46,h));
+      vec3 good=vec3(.0,1.,.42),mid=vec3(1.,.36,.0),bad=vec3(1.,.012,.006),col=h>.5?mix(mid,good,smoothstep(.5,.72,h)):mix(bad,mid,smoothstep(.22,.46,h));
       float beat=h<.26?.35+.65*step(.45,fract(uTime*2.6)):1.;on*=beat;float run=uB.z*exp(-sq((fract(uTime*1.6)-t)/.10));
-      c+=(col*on*(3.4+1.6*exp(-vQ.y*vQ.y*22.))+vec3(1.,.10,.05)*was*6.+vec3(.5,1.,.8)*run*4.+vec3(1.,.8,.7)*uB.w*on*5.+col*.035)*cell*v;}
+      c+=(col*on*(1.75+.75*exp(-vQ.y*vQ.y*22.))+vec3(1.,.10,.05)*was*6.+vec3(.5,1.,.8)*run*4.+vec3(1.,.8,.7)*uB.w*on*5.+col*.035)*cell*v;}
     oCol=vec4(applyFog(c,vW),1.);}` });
