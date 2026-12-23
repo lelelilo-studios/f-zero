@@ -102,7 +102,7 @@ export function gaugeGeometry(id, entry) {
 }
 export const gaugeMaterial = n => material({ side: THREE.DoubleSide, uniforms: { uB: { value: new THREE.Vector4(1, 1, 0, 0) } }, vs: 'in vec3 aQ;out vec3 vQ,vN,vW;void main(){vQ=aQ;vN=mat3(modelMatrix)*normal;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
   fs: `in vec3 vQ,vN,vW;uniform vec4 uB;/* hull, hull a moment ago, charging, flash */void main(){vec3 N=normalize(vN),V=normalize(uCam-vW);if(dot(N,V)<0.)N=-N;float D=length(uCam-vW);
-    vec3 c=vec3(.016)*irradiance(N)+envSample(reflect(-V,N),.25)*(.035+.5*pow(1.-max(0.,dot(N,V)),5.));
+    vec3 c=vec3(.016)*irradiance(N)+envSample(reflect(-V,N),.25)*(.035+.5*pow(max(0.,1.-dot(N,V)),5.));
     if(vQ.z>.5){float t=abs(vQ.x),x=t*${f1(n)},w=fwidth(x),i=floor(x),f=x-i,fr=(i+.5)/${f1(n)};
       // each cell is a slanted lozenge behind glass; from afar the gaps between them close up
       float gap=.13,sl=vQ.y*.16,cell=smoothstep(gap*.5-w*.7,gap*.5+w*.7,f+sl)*smoothstep(1.-gap*.5+w*.7,1.-gap*.5-w*.7,f+sl);cell=mix(cell,.86,smoothstep(.25,.8,w));float v=smoothstep(.40,.30,abs(vQ.y));
