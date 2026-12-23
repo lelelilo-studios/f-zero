@@ -1,9 +1,10 @@
-// The craft: clearcoat paint, twill carbon, heat-tinted alloy, canopy with a pilot under it, animated airbrakes.
+// The craft: clearcoat paint, twill carbon, heat-tinted alloy, an open cockpit edged in leather, animated airbrakes.
 import { THREE, U, litMaterial, material } from './lib.js';
 import { decode, inflate } from '../meshpack.js';
 import { LAYER } from './pipeline.js';
 import { makeLiveries, digitAtlas, PALETTES, RIVAL_PALETTES, LV, LS, LZ, LX } from './livery.js';
 import { SHIPS, SCALE } from '../ships.js';
+import { PilotVisual, CockpitGlass } from './pilot.js';
 import { NP, DMG_V, DMG_F, DMG_S, WRECK_V, WRECK_M, WRECK_F, WRECK_0, WRECK_S, damageUniforms, fitParts, Damage } from './damage.js';
 export const ORIGIN_Y = -.56 * SCALE;                                          // hull floor relative to the simulated hover point
 const f1 = x => (+x).toFixed(4);
@@ -18,15 +19,15 @@ vec3 craftRefl(vec3 R,vec3 P,float r,vec3 c){vec3 q=P-uDP;float up=dot(R,uDN),h=
 `;
 /** wreck: the same paint on a hull in pieces, each with its own place and attitude (see wreck.js) */
 export function craftMaterial(spec, hinge, liv, digits, pal, num, cuts, wreck = false) {
-  const { numT: nt, numS: ns } = spec, C = new THREE.Vector3(...spec.canopy);
+  const { numT: nt, numS: ns } = spec;
   return litMaterial({
     defines: wreck ? { USE_C: 1, WRECK: 1 } : { USE_C: 1 }, side: THREE.DoubleSide,
-    uniforms: { ...(wreck ? { uFade: { value: 1 }, ...Object.fromEntries(['uCc', 'uCq', 'uCp'].map(k => [k, { value: Array.from({ length: NP }, () => new THREE.Vector4(0, k === 'uCp' ? -500 : 0, 0, k === 'uCq' ? 1 : 0)) }])) } : {}), uNz: { value: Array.from({ length: 4 }, (_, i) => new THREE.Vector4(...(spec.noz[i] || [0, 99, 0, 1]))) }, tLiv: { value: liv }, tDig: { value: digits }, uBase: { value: pal.base }, uA: { value: pal.a }, uB: { value: pal.b }, uNumC: { value: pal.num }, uPM: { value: pal.metal }, uDigit: { value: new THREE.Vector2(num >= 10 ? Math.floor(num / 10) : -1, num % 10) }, uFlap: { value: new THREE.Vector2() }, uThr: { value: 0 }, uHeat: { value: 0 }, uFlame: { value: new THREE.Color(...(pal.flame || [.30, .52, 1.])) }, uRot: { value: new THREE.Matrix3() }, uSkyV: { value: 1 }, uWarm: { value: 0 }, uFlash: { value: 0 }, ...damageUniforms(cuts), uCenter: { value: C }, uNear: { value: 0 }, uEye: { value: new THREE.Vector3() },
+    uniforms: { ...(wreck ? { uFade: { value: 1 }, ...Object.fromEntries(['uCc', 'uCq', 'uCp'].map(k => [k, { value: Array.from({ length: NP }, () => new THREE.Vector4(0, k === 'uCp' ? -500 : 0, 0, k === 'uCq' ? 1 : 0)) }])) } : {}), uNz: { value: Array.from({ length: 4 }, (_, i) => new THREE.Vector4(...(spec.noz[i] || [0, 99, 0, 1]))) }, tLiv: { value: liv }, tDig: { value: digits }, uBase: { value: pal.base }, uA: { value: pal.a }, uB: { value: pal.b }, uNumC: { value: pal.num }, uPM: { value: pal.metal }, uDigit: { value: new THREE.Vector2(num >= 10 ? Math.floor(num / 10) : -1, num % 10) }, uFlap: { value: new THREE.Vector2() }, uThr: { value: 0 }, uHeat: { value: 0 }, uFlame: { value: new THREE.Color(...(pal.flame || [.30, .52, 1.])) }, uRot: { value: new THREE.Matrix3() }, uSkyV: { value: 1 }, uWarm: { value: 0 }, uFlash: { value: 0 }, uSeat: { value: new THREE.Vector3(...spec.seat) }, ...damageUniforms(cuts), uNear: { value: 0 }, uEye: { value: new THREE.Vector3() },
       uDP: { value: new THREE.Vector3() }, uDN: { value: new THREE.Vector3(0, 1, 0) }, uDT: { value: new THREE.Vector3(0, 0, 1) }, uDR: { value: new THREE.Vector3(1, 0, 0) }, uDCol: { value: new THREE.Vector3(.1, .1, .1) }, uDW: { value: new THREE.Vector4(16, 0, 1, 1) }, uRing: { value: new THREE.Vector2() } },
     vdecl: 'uniform vec2 uFlap;out vec3 vP,vPN;flat out int vMat;' + DMG_V + (wreck ? WRECK_V : ''),
     vmain: `int part=int(color.g*255.+.5);vMat=int(color.r*255.+.5);vP=pos;vPN=nor;vPart=aPart;if(uHitC>0){dent(pos,nor);w=M*vec4(pos,1);}
       if(part>0){float a=-(part==1?uFlap.x:uFlap.y)*.95;vec2 q=pos.yz-vec2(${f1(hinge[0])},${f1(hinge[1])});float cs=cos(a),sn=sin(a);pos.yz=vec2(q.x*cs-q.y*sn,q.x*sn+q.y*cs)+vec2(${f1(hinge[0])},${f1(hinge[1])});nor.yz=vec2(nor.y*cs-nor.z*sn,nor.y*sn+nor.z*cs);w=M*vec4(pos,1);vN=normalize(mat3(M)*nor);}${wreck ? WRECK_M : ''}`,
-    decl: `in vec3 vP,vPN;flat in int vMat;uniform sampler2D tLiv,tDig;uniform vec3 uBase,uA,uB,uNumC,uFlame,uCenter;uniform float uPM,uThr,uHeat,uSkyV,uWarm,uFlash,uNear;uniform vec2 uDigit;uniform vec4 uNz[4];${wreck ? 'mat3 uRot;vec3 uEye;' + WRECK_F : 'uniform mat3 uRot;uniform vec3 uEye;'}
+    decl: `in vec3 vP,vPN;flat in int vMat;uniform sampler2D tLiv,tDig;uniform vec3 uBase,uA,uB,uNumC,uFlame;uniform vec3 uSeat;uniform float uPM,uThr,uHeat,uSkyV,uWarm,uFlash,uNear;uniform vec2 uDigit;uniform vec4 uNz[4];${wreck ? 'mat3 uRot;vec3 uEye;' + WRECK_F : 'uniform mat3 uRot;uniform vec3 uEye;'}
       ${DMG_F}
       float lm(vec3 c){return dot(c,vec3(.3,.6,.1));}
       float dig(vec2 q,vec2 ga,vec2 gb){ // q in 0..1 box; the mip level is worked out here, because the cell jumps between digits and at the box edge
@@ -58,10 +59,8 @@ export function craftMaterial(spec, hinge, liv, digits, pal, num, cuts, wreck = 
     }else if(vMat==2){s.metal=1.;s.albedo=vec3(.50,.49,.47)*(.75+.35*fine);s.rough=.30+.22*grime;
     }else if(vMat==4){ // heat-worked petals
       float e=0.;float z=p.z;float t=sat((z-2.95)/.95);s.metal=1.;s.albedo=heat(sat(t*1.05+grime*.35-.18))*(.72+.45*fine);s.rough=.34+.15*grime;vec3 inw=fl*(n.z<.2?1.:.35);float inside=gl_FrontFacing?0.:1.;s.emissive=uFlame*uHeat*(.10+.9*smoothstep(.9,.35,ao))*.55;
-    }else if(vMat==3){ // canopy: ray through the glass to a helmet
-      s.albedo=vec3(.006,.008,.010);s.rough=.05;s.spec=vec3(.055);s.coat=1.;s.coatRough=.02;vec3 rd=normalize(p-uEye);rd=normalize(rd-n*.22);vec3 oc=p-uCenter;float b=dot(oc,rd),c=dot(oc,oc)-.0225,h=b*b-c;
-      if(h>0.){vec3 hn=normalize(oc+rd*(-b-sqrt(h)));float vis=smoothstep(.0,-.25,hn.z-.12)*smoothstep(-.45,-.1,hn.y+.3);float rim=smoothstep(.06,.0,abs(hn.z-.0))*smoothstep(-.45,-.1,hn.y+.3);vec3 hc=mix(uA,vec3(.78,.76,.71),smoothstep(.40,.44,hn.y)*step(abs(hn.x),.42));hc=mix(hc,vec3(.78,.76,.71),step(abs(hn.y-.02),.10));hc=mix(hc,uB,step(abs(hn.x),.09)*step(.40,hn.y));hc*=.16+.84*sq(sat(hn.y*.62+.42));hc*=1.-.7*smoothstep(-.3,-.75,hn.y);hc=mix(hc,vec3(.015),max(rim*.8,vis));hc+=vec3(.5,.6,.7)*vis*pow(sat(hn.y*.8+.35),6.);s.albedo=hc*.34;}
-      else{vec3 o2=p-(uCenter+vec3(0.,-.34,.05));o2*=vec3(.62,1.,.9);vec3 r2=rd*vec3(.62,1.,.9);float a=dot(r2,r2);b=dot(o2,r2);c=dot(o2,o2)-.052;h=b*b-a*c;if(h>0.)s.albedo=vec3(.045,.04,.04);}
+    }else if(vMat==13){ // the leather roll round the cockpit: stitched into sections, polished where elbows rest
+      float a=atan(p.x,-(p.z-uSeat.z)),q=a*26./6.2832,e=abs(fract(q)-.5),f=fwidth(q);vec3 lc=mix(vec3(.23,.085,.030),vec3(.34,.14,.055),grime);float cr=vnoise(p.xz*55.+p.y*40.),gr=smoothstep(.44-f,.49,e);s.albedo=lc*(.72+.45*cr)*(1.-.75*gr);s.rough=.40+.2*cr;s.spec=vec3(.045);s.coat=.25;s.coatRough=.28;s.N=normalize(s.N+uRot*vec3((cr-.5)*.22,0.,(fine-.5)*.22));float st=smoothstep(.030+f,.014,abs(e-.405))*step(.35,fract(p.y*42.+length(p.xz)*3.));s.albedo=mix(s.albedo,vec3(.72,.62,.44),st*.8*smoothstep(.25,.05,f));
     }else if(vMat==5){s.albedo=vec3(.02);float fr=smoothstep(35.,120.,d);s.emissive=uFlame*(.6+uThr*6.)*mix(.85+.3*vnoise(p.xy*24.+uTime*30.),1.,fr);
     }else if(vMat==6){s.albedo=vec3(.012);s.rough=.8;
     }else if(vMat==7){s.albedo=vec3(.1);s.emissive=vec3(.10,.72,1.)*14.;
@@ -84,7 +83,7 @@ const depthMat = material({ vs: 'void main(){gl_Position=projectionMatrix*viewMa
 export async function loadShips(metaP, bufP, partsP) {
   const meta = await metaP, buf = await bufP, parts = await partsP, out = {}; const liv = await makeLiveries(SHIPS.map(s => s.id)), dig = digitAtlas();
   await Promise.all(SHIPS.map(async s => { const m = meta[s.id]; const lods = await Promise.all(m.lods.map(async L => { const d = decode(L, await inflate(buf, L.off, L.len)), g = new THREE.BufferGeometry(); const sc = L.hi.map((h, i) => h - L.lo[i]), P = new Float32Array(L.nv * 3); for (let i = 0; i < L.nv; i++) for (let a = 0; a < 3; a++) P[i * 3 + a] = L.lo[a] + d.pos[i * 4 + a] / 65535 * sc[a];
-    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(d.nor, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(d.col, 4, true)); g.setIndex(new THREE.BufferAttribute(d.idx, 1)); g.computeBoundingSphere(); return g; })); const e = out[s.id] = { lods, hinge: m.hinge, liv: liv[s.id], dig }; fitParts(e, parts[s.id]); }));
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(d.nor, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(d.col, 4, true)); g.setIndex(new THREE.BufferAttribute(d.idx, 1)); g.computeBoundingSphere(); return g; })); const e = out[s.id] = { ws: m.ws, lods, hinge: m.hinge, liv: liv[s.id], dig }; fitParts(e, parts[s.id]); }));
   return out;
 }
 const v3 = () => new THREE.Vector3(), damp = (r, dt) => 1 - Math.exp(-r * dt);
@@ -101,11 +100,11 @@ const auraMaterial = () => material({ transparent: true, depthWrite: false, blen
     if(abs(uE.w)>.01)c+=vec3(1.,.045,.02)*smoothstep(-.4,1.6,vL.x*sign(uE.w))*(.9+f*3.2)*abs(uE.w);
     c*=mix(1.,.30,smoothstep(-2.,-14.,vW.y));oCol=vec4(c*smoothstep(1.,3.,length(uCam-vW)),0.);}` });
 export class CraftVisual {
-  constructor(lib, spec, pal, num, seed = 0) {
+  constructor(lib, spec, pal, num, seed = 0, pilots = null, who = 0) {
     const L = lib[spec.id]; this.spec = spec; this.seed = seed; this.root = new THREE.Group(); this.root.name = 'craft'; this.root.matrixAutoUpdate = false; this.lib = L; this.pal = pal; this.num = num; this.mat = craftMaterial(spec, L.hinge, L.liv, L.dig, pal, num, L.cuts); this.dmg = new Damage(this, L); this.lods = L.lods.map(g => { const m = new THREE.Mesh(g, this.mat); m.visible = false; this.root.add(m); return m; });
     this.shadow = new THREE.Mesh(L.lods[1], this.mat); this.shadow.layers.set(LAYER.DYNAMIC); this.shadow.userData.depthMat = depthMat; this.root.add(this.shadow);
     this.aura = new THREE.Mesh(L.lods[1], auraMaterial()); this.aura.visible = false; this.aura.renderOrder = 43; this.root.add(this.aura);
-    this.roll = 0; this.rollV = 0; this.pitchV = 0; this.yawV = 0; this.yawVV = 0; this.hit0 = 0; this.pos = v3(); this.fwd = v3(); this.up = v3(); this.right = v3(); this.flap = [0, 0]; this.bob = 0; this.spin = 0; this.vis = { pos: this.pos, fwd: v3(), up: v3(), right: v3(), vel: v3(), s: 0, u: 0, h: 0, head: 0, steer: 0, slip: 0, grounded: true }; this.thr = 0; this.hidden = false; this.spinDir = 1;
+    if (pilots) { this.pilots = pilots; this.who = who; this.pilot = new PilotVisual(pilots, who, this.mat.uniforms, spec.seat, this.root, seed); this.glass = new CockpitGlass(L, spec.seat, spec.rim, this.mat.uniforms, this.root); } this.roll = 0; this.rollV = 0; this.pitchV = 0; this.yawV = 0; this.yawVV = 0; this.hit0 = 0; this.pos = v3(); this.fwd = v3(); this.up = v3(); this.right = v3(); this.flap = [0, 0]; this.bob = 0; this.spin = 0; this.vis = { pos: this.pos, fwd: v3(), up: v3(), right: v3(), vel: v3(), s: 0, u: 0, h: 0, head: 0, steer: 0, slip: 0, grounded: true }; this.thr = 0; this.hidden = false; this.spinDir = 1;
   }
   /** c: sim craft; a: interpolation 0..1 between previous and current sim state */
   update(c, pv, a, dt, t, cam) {
@@ -124,6 +123,9 @@ export class CraftVisual {
     const dist = cam.position.distanceTo(o), fovK = Math.tan(cam.fov * Math.PI / 360) / .75, ld = dist * fovK < 19 ? 0 : dist * fovK < 60 ? 1 : 2; const show = !this.hidden && !(c.dead > 0) && !(c.invuln > 0 && Math.sin(t * 40) > .4); this.lods.forEach((m, i) => m.visible = show && i === ld); this.shadow.visible = show;
     const u = this.mat.uniforms, k = damp(12, dt); this.flap[0] += (Math.max(c.abL, c.in.brake * .8) - this.flap[0]) * k; this.flap[1] += (Math.max(c.abR, c.in.brake * .8) - this.flap[1]) * k; u.uFlap.value.set(...this.flap); this.thr += (c.thrustVis - this.thr) * damp(14, dt); u.uThr.value = this.thr; u.uHeat.value += (Math.max(.25 * this.thr, this.thr - .55) - u.uHeat.value) * damp(1.4, dt); this.dmg.update(dt, c.hull / c.spec.hull);
     u.uEye.value.copy(cam.position).applyMatrix4(M.clone().invert());
+    if (this.pilot) { // what the seat does to a cushion: it leans out of a bend, sinks back under power, is squashed by a landing
+      const lon = dt > 0 ? Math.max(-1, Math.min(1, (c.speed - (this.sp1 ?? c.speed)) / dt / 55)) : this.lon || 0; this.sp1 = c.speed; this.lon = (this.lon || 0) + (lon - (this.lon || 0)) * damp(9, dt); const near = dist * fovK; const seal = c.wet || o.y > 420 || c.diving ? 1 : 0;
+      this.pilot.update(dt, { lat: load * .9 + V.slip * .5 + (c.spinT > 0 ? this.spinDir * 1.2 : 0) + (c.shuntT > 0 ? c.shuntDir : 0), lon: this.lon + (c.surgeT > 0 ? .55 : 0), speed: sp, vert: c.grounded ? c.landQ * 1.2 : -.5, steer: V.steer, wind: seal ? .06 : undefined, cheer: this.cheer, wet: this.drip > 0 && !seal ? 1 : 0 }, near < 13 ? 0 : near < 46 ? 1 : 2, show && near < 420, u.uRot.value); this.glass.update(dt, seal, show && near < 90); }
   }
   /** where the deck is, so the bodywork can reflect it */
   deck(f, u, sky, warm, lit, on, ring = 0) { const m = this.mat.uniforms; m.uRing.value.set(warm * 2, ring); m.uDP.value.set(...f.p); m.uDN.value.set(...f.u); m.uDT.value.set(...f.t); m.uDR.value.set(...f.r); m.uDW.value.set(f.hw, u, sky, on ? 1 : 0); m.uSkyV.value = sky; m.uWarm.value = warm; m.uDCol.value.set(.075 * sky + .06 * lit, .078 * sky + .05 * lit, .088 * sky + .032 * lit).addScalar(.004).add(v3().set(1, .8, .56).multiplyScalar(warm * .035)); }

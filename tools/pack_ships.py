@@ -24,5 +24,5 @@ for s in ('kestrel', 'mantis', 'ironwood', 'sable'):
         if t is None: V, N, F, C = v, n, f, np.stack([m/255., p/255., ao, cv], 1)
         else: V, N, F, C = lod(v, n, f, m, p, ao, cv, t)
         M, z = meshpack.encode(V.astype('f4'), N, F, C, fine=True); M.update(off=off, len=len(z)); z += b'\0'*(-len(z) % 4); blob.append(z); off += len(z); L.append(M); print(s, 'tris', len(F), 'kB', len(z)//1000)
-    fl = p > 0; hz = v[fl]; i = hz[:, 2].min(); out[s] = dict(lods=L, hinge=[round(float(hz[hz[:, 2] < i+.05][:, 1].mean()), 3), round(float(i+.02), 3)])
+    fl = p > 0; hz = v[fl]; i = hz[:, 2].min(); out[s] = dict(ws=[[[round(float(q[0]), 3), round(float(q[2]), 3), round(float(-q[1]), 3)] for q in r] for r in d['ws']], lods=L, hinge=[round(float(hz[hz[:, 2] < i+.05][:, 1].mean()), 3), round(float(i+.02), 3)])
 json.dump(out, open(ROOT+'/assets/ships.json', 'w'), separators=(',', ':')); meshpack.save(ROOT+'/assets/ships.mesh.json', b''.join(blob)); print('total', off/1e6, 'MB')

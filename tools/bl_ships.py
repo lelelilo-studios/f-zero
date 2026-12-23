@@ -4,7 +4,7 @@ import bpy, bmesh, sys, math, time, numpy as np; T0 = time.time()
 from mathutils import Vector, Matrix
 A = sys.argv[sys.argv.index('--')+1:]; SHIP, OUT = A[0], A[1]; PRE = A[2] if len(A) > 2 else None
 bpy.ops.wm.read_factory_settings(use_empty=True); COL = bpy.context.scene.collection
-MATS = ['paint', 'carbon', 'metal', 'glass', 'hot', 'glow', 'dark', 'lampL', 'lampR', 'hover']; ML = {m: i for i, m in enumerate(MATS)}
+MATS = ['paint', 'carbon', 'metal', 'glass', 'hot', 'glow', 'dark', 'lampL', 'lampR', 'hover', 'x10', 'x11', 'x12', 'pad']; ML = {m: i for i, m in enumerate(MATS)}
 mats = [bpy.data.materials.new(m) for m in MATS]
 objs = []
 def finish(name, bm, mat, sub=2, bevel=0, smooth=True, part=0, solid=0, mirror=False, auto=35):
@@ -100,9 +100,23 @@ def canopy(y0, y1, w, z0, h, tail=0.):
     # frame hoops
     for q in (.40, .66): i = q*m; a, b = int(i), min(m, int(i)+1); f = i-a; r = [R[a][j].lerp(R[b][j], f) for j in range(9)]; ce = Vector((0, r[0].y, r[0].z)); loft('hoop%d' % (q*100), [[ce+(p-ce)*1.012+Vector((0, .022, .003)) for p in r], [ce+(p-ce)*1.03+Vector((0, 0, .004)) for p in r], [ce+(p-ce)*1.012+Vector((0, -.022, .003)) for p in r]], mat='carbon', cap=(False, False), close=False, sub=1)
 
+def cockpit(tab, yc, k=1.):
+    """an open tub for a pilot who is a cushion: painted cowl faired into the hull, a leather roll round the edge, a frame for the windscreen"""
+    ys = np.array([r[0] for r in tab][::-1]); f = lambda y, c: float(np.interp(y, ys, [r[c] for r in tab][::-1])); n = 40; zr = f(yc, 3)+.15; A = [2*math.pi*(i+.5)/n for i in range(n)]
+    def at(a, w, lf, lr, pw=2.7): s, c = math.sin(a), math.cos(a); q = (abs(s)**pw+abs(c)**pw)**(-1/pw); return s*q*w, c*q*(lf if c > 0 else lr)
+    def ring(w, lf, lr, z, pw=2.7): return [Vector((x*k, yc+y, z(a, yc+y))) for a in A for x, y in [at(a, w, lf, lr, pw)]]
+    top = lambda a, y: zr+.075*max(0, math.cos(a))**2-.03*max(0, -math.cos(a)); si = lambda a: abs(math.sin(a))**1.6; deck = lambda a, y, u, d: f(y, 3)*(1-si(a))+f(y, 5)*si(a)+(u*(1-si(a))+d*si(a))
+    R = [ring(.44, .34, .34, lambda a, y: zr-.42), ring(.60, .50, .46, lambda a, y: zr-.40), ring(.655, .56, .52, lambda a, y: top(a, y)-.10), ring(.675, .58, .54, lambda a, y: top(a, y)-.012), ring(.735, .65, .60, lambda a, y: top(a, y)), ring(.80, .78, .72, lambda a, y: top(a, y)-.055, 2.5), ring(.845, 1.06, .98, lambda a, y: top(a, y)*(.35+.10*si(a))+deck(a, y, .03, .16)*(.65-.10*si(a)), 2.25), ring(.86, 1.42, 1.30, lambda a, y: deck(a, y, .006, .10), 2.1), ring(.80, 1.75, 1.62, lambda a, y: deck(a, y, -.10, -.03), 2.)]
+    loft('cowl', R, matfn=lambda i, j: 'dark' if i < 3 else 'carbon' if i < 4 else 'paint', cap=(True, False), rcrease=[(3, .8), (4, .5)], sub=2, mat='dark')
+    P = ring(.700, .610, .565, lambda a, y: top(a, y)+.026); T = [(P[(i+1) % n]-P[i-1]).normalized() for i in range(n)]; U = [t.cross(Vector((0, 0, 1))).normalized() for t in T]; loft('roll', [[p+u*math.cos(b)*.056+Vector((0, 0, 1))*math.sin(b)*.050 for b in L(0, 2*math.pi, 11)[:-1]] for p, u in zip(P+P[:1], U+U[:1])], mat='pad', cap=(False, False), sub=1)
+    for i in range(0, n, 2): x, y = at(A[i], .775, .725, .675, 2.5); box('stud%d' % i, (x*k, yc+y, top(A[i], 0)-.018), (.022, .022, .012), 'metal', bevel=.004)
+    s = [(b, at(b, .735, .70, .6)) for b in L(-1.12, 1.12, 23)]; fr = lambda h, bk: [Vector((x*k*(1-.10*h/.3), yc+y-bk*h, top(b, 0)+.012+h*math.cos(b*1.25)**.5)) for b, (x, y) in s]; info_ws.extend([[list(v) for v in fr(0, .45)], [list(v) for v in fr(.25, .45)]])
+    for nm, h, r in (('wst', .25, .012), ('wsb', .0, .014)): q = fr(h, .45); T = [(q[min(i+1, len(q)-1)]-q[max(i-1, 0)]).normalized() for i in range(len(q))]; loft(nm, [[p+(t.cross(Vector((0, 0, 1))).normalized()*math.cos(b)+Vector((0, 0, 1))*math.sin(b))*r for b in L(0, 2*math.pi, 7)[:-1]] for p, t in zip(q, T)], mat='metal', sub=1)
+    print('COCKPIT', SHIP, 'centre', yc, 'rim', round(zr, 3))
+info_ws = []
 def kestrel():
     tab = [(4.40, .16, .30, .285, .275, .245, .205, .26), (3.85, .27, .50, .385, .355, .27, .17, .42), (3.1, .34, .62, .52, .47, .33, .15, .50), (2.2, .41, .70, .70, .62, .40, .13, .54), (1.3, .49, .77, .88, .78, .46, .12, .58), (.3, .55, .83, 1.03, .90, .50, .12, .62), (-.7, .53, .82, 1.08, .93, .52, .12, .62), (-1.7, .46, .74, 1.01, .86, .53, .14, .56), (-2.6, .40, .62, .90, .78, .54, .19, .48), (-3.25, .36, .50, .82, .72, .55, .27, .40)]
-    hull('hull', tab, [4.40, 4.1, 3.7, 3.1, 2.3, 1.5, .7, -.2, -1.1, -2.0, -2.7, -3.25], ends=.8); zt = lambda y: float(np.interp(y, [r[0] for r in tab][::-1], [r[3] for r in tab][::-1])); canopy(1.85, -.80, .40, zt, .33)
+    hull('hull', tab, [4.40, 4.1, 3.7, 3.1, 2.3, 1.5, .7, -.2, -1.1, -2.0, -2.7, -3.25], ends=.8); zt = lambda y: float(np.interp(y, [r[0] for r in tab][::-1], [r[3] for r in tab][::-1])); cockpit(tab, .58)
     plate('floor', [(0, 3.15), (.30, 3.10), (.62, 2.55), (1.12, 1.95), (1.22, 1.70), (1.22, .75), (1.36, .55), (1.36, -1.6), (1.18, -1.75), (1.18, -2.65), (.95, -3.02), (.52, -3.02), (.48, -2.85), (0, -2.85)], .095, .028)
     pod('scoop', [(-.50, .19, .085, 1.33, 0), (-1.2, .20, .12, 1.24, 0), (-2.2, .15, .12, 1.09, 0), (-3.0, .055, .06, .93, 0)], [-3.0, -2.4, -1.8, -1.2, -.75, -.50], 0, mirror=False, lip=.026, depth=.45, sub=2, rake=1.2); box('spl', (0, -.62, 1.325), (.014, .16, .15), bevel=.003)
     pt = [(2.60, .20, .185, .455, -.12), (2.2, .27, .225, .47, -.10), (1.5, .34, .275, .49, -.05), (.4, .405, .335, .52, .01), (-.9, .42, .355, .55, .03), (-2.1, .37, .325, .57, .02), (-3.0, .30, .275, .565, 0), (-3.36, .265, .255, .56, 0)]
@@ -125,7 +139,7 @@ def plate_flap(x, y0, y1, w, z0, z1, mirror=True):
     for k in (-1, 1): box('flapr%d' % k, (x+k*w*.55, (y0+y1)/2, (z0+z1)/2+.018), (.025, (y0-y1)*.8, .02), 'carbon', bevel=.005, part=1, mirror=mirror)
 def mantis():
     tab = [(3.05, .13, .24, .36, .34, .31, .25, .18), (2.3, .32, .50, .62, .56, .40, .18, .40), (1.3, .50, .72, .90, .79, .46, .13, .54), (.3, .58, .80, 1.09, .95, .50, .12, .60), (-.7, .56, .80, 1.13, .96, .52, .12, .60), (-1.7, .46, .70, 1.02, .86, .54, .16, .52), (-2.5, .38, .54, .90, .78, .55, .24, .42)]
-    hull('hull', tab, [3.05, 2.7, 2.1, 1.4, .6, -.3, -1.2, -1.9, -2.5], ends=.8); zt = lambda y: float(np.interp(y, [r[0] for r in tab][::-1], [r[3] for r in tab][::-1])); canopy(2.05, -.55, .42, zt, .36)
+    hull('hull', tab, [3.05, 2.7, 2.1, 1.4, .6, -.3, -1.2, -1.9, -2.5], ends=.8); zt = lambda y: float(np.interp(y, [r[0] for r in tab][::-1], [r[3] for r in tab][::-1])); cockpit(tab, .70)
     pt = [(4.35, .10, .13, .30, -.38), (4.0, .16, .16, .33, -.34), (3.0, .26, .23, .41, -.21), (1.6, .36, .31, .49, -.04), (.2, .42, .36, .54, .03), (-1.3, .40, .36, .57, .02), (-2.4, .31, .30, .58, -.02), (-2.8, .28, .275, .58, -.02)]
     pod('pod', pt, [-2.8, -2.5, -1.8, -.8, .3, 1.4, 2.5, 3.4, 4.1, 4.35], 1.55, lean=-.16, sub=2, lip=.024, rake=2.6, depth=.6)
     plate('floor', [(0, 2.2), (.55, 2.1), (1.15, 1.35), (1.15, -1.9), (.9, -2.35), (0, -2.35)], .095, .028)
@@ -141,7 +155,7 @@ def mantis():
     pod('scoop', [(-.45, .17, .085, 1.39, 0), (-1.2, .18, .11, 1.27, 0), (-2.3, .05, .05, .97, 0)], [-2.3, -1.8, -1.2, -.7, -.45], 0, mirror=False, lip=.024, depth=.4, rake=1.2); box('spl', (0, -.57, 1.385), (.014, .16, .15), bevel=.003)
 def ironwood():
     tab = [(3.80, .40, .70, .44, .40, .32, .18, .60), (3.3, .54, .90, .60, .53, .36, .14, .74), (2.4, .64, 1.02, .82, .71, .44, .11, .82), (1.3, .72, 1.10, 1.02, .89, .52, .10, .86), (.2, .76, 1.12, 1.16, 1.01, .56, .10, .88), (-1.0, .74, 1.10, 1.21, 1.05, .60, .12, .86), (-2.1, .68, 1.02, 1.16, 1.00, .62, .16, .78), (-3.1, .60, .90, 1.06, .94, .62, .24, .68)]
-    hull('hull', tab, [3.80, 3.5, 3.0, 2.3, 1.4, .4, -.6, -1.6, -2.5, -3.1], crease_ch=.95, ends=.9); zt = lambda y: float(np.interp(y, [r[0] for r in tab][::-1], [r[3] for r in tab][::-1])); canopy(1.25, -.95, .43, zt, .31)
+    hull('hull', tab, [3.80, 3.5, 3.0, 2.3, 1.4, .4, -.6, -1.6, -2.5, -3.1], crease_ch=.95, ends=.9); zt = lambda y: float(np.interp(y, [r[0] for r in tab][::-1], [r[3] for r in tab][::-1])); cockpit(tab, .30)
     pt = [(2.25, .38, .30, .56, 0), (1.9, .45, .35, .57, 0), (.9, .53, .42, .60, .03), (-.6, .55, .45, .62, .03), (-2.1, .49, .42, .63, .01), (-3.2, .40, .36, .62, 0), (-3.5, .37, .34, .62, 0)]
     pod('pod', pt, [-3.5, -3.2, -2.5, -1.5, -.4, .7, 1.5, 2.0, 2.25], 1.86, lean=-.05, sub=2, lip=.05, rake=1.0, cr=.78)
     plate('floor', [(0, 3.3), (.7, 3.25), (1.3, 2.4), (1.5, 1.7), (1.5, -2.9), (1.2, -3.15), (0, -3.15)], .085, .03)
@@ -159,7 +173,7 @@ def ironwood():
     pod('scoop', [(-.75, .30, .10, 1.42, 0), (-1.2, .29, .11, 1.36, 0), (-1.75, .20, .06, 1.22, 0)], [-1.75, -1.45, -1.1, -.75], 0, mirror=False, lip=.026, depth=.4, rake=1.0); box('spl', (0, -.88, 1.42), (.016, .18, .17), bevel=.003)
 def sable():
     tab = [(4.85, .05, .10, .32, .312, .29, .26, .07), (4.1, .16, .32, .42, .385, .31, .20, .24), (3.2, .25, .52, .54, .48, .35, .16, .38), (2.2, .34, .74, .68, .59, .40, .13, .56), (1.2, .43, .98, .84, .73, .45, .11, .74), (.2, .50, 1.26, .98, .83, .49, .10, .92), (-.8, .50, 1.50, 1.04, .87, .51, .10, 1.06), (-1.8, .45, 1.62, 1.00, .83, .52, .14, 1.10), (-2.7, .38, 1.50, .90, .77, .53, .22, 1.02)]
-    hull('hull', tab, [4.85, 4.45, 3.9, 3.2, 2.4, 1.6, .7, -.2, -1.1, -2.0, -2.7], crease_ch=1.0, ends=.9); zt = lambda y: float(np.interp(y, [r[0] for r in tab][::-1], [r[3] for r in tab][::-1])); canopy(2.00, -.85, .36, zt, .30)
+    hull('hull', tab, [4.85, 4.45, 3.9, 3.2, 2.4, 1.6, .7, -.2, -1.1, -2.0, -2.7], crease_ch=1.0, ends=.9); zt = lambda y: float(np.interp(y, [r[0] for r in tab][::-1], [r[3] for r in tab][::-1])); cockpit(tab, .66)
     pt = [(1.05, .24, .16, .74, 0), (.7, .28, .195, .75, 0), (-.3, .34, .24, .755, 0), (-1.6, .35, .26, .74, 0), (-2.9, .30, .25, .66, 0), (-3.3, .275, .235, .64, 0)]
     pod('pod', pt, [-3.3, -3.0, -2.2, -1.3, -.4, .4, .8, 1.05], .98, lean=-.24, sub=2, lip=.030, rake=2.0, depth=.7)
     wing('delta', [((1.20, .72, .50), (1.36, -2.62, .53)), ((1.78, -.40, .505), (1.78, -2.74, .535)), ((2.42, -1.75, .53), (2.42, -2.98, .55))], .052, 'paint'); wing('tip', [((2.44, -1.45, .36), (2.44, -3.02, .37)), ((2.47, -1.80, .66), (2.47, -3.14, .69)), ((2.54, -2.30, 1.04), (2.54, -3.28, 1.09))], .026, 'carbon')
@@ -200,9 +214,9 @@ for i, (v, n) in enumerate(zip(V, N)):
         if c < 0: h = h-2*c*n; c = -c
         tot += c; q = tree.ray_cast(p, Vector(h), 2.2); hit += c*(1-min(1, q[3]/2.2)**.7) if q[0] else 0
     ao[i] = 1-hit/tot
-np.savez(OUT, v=V[:, [0, 2, 1]]*[1, 1, -1], n=N[:, [0, 2, 1]]*[1, 1, -1], f=F, m=M, p=Pt, ao=ao); print('SHIP', SHIP, 'verts', len(V), 'tris', len(F), 'dims', (V.max(0)-V.min(0)).round(2), 'ao', ao.mean().round(2), 't', round(time.time()-T0, 1), flush=True)
+np.savez(OUT, v=V[:, [0, 2, 1]]*[1, 1, -1], n=N[:, [0, 2, 1]]*[1, 1, -1], f=F, m=M, p=Pt, ao=ao, ws=np.array(info_ws)); print('SHIP', SHIP, 'verts', len(V), 'tris', len(F), 'dims', (V.max(0)-V.min(0)).round(2), 'ao', ao.mean().round(2), 't', round(time.time()-T0, 1), flush=True)
 if PRE:
-    sc = bpy.context.scene; cfg = dict(paint=((.80, .78, .74), 0, .28, .8), carbon=((.018, .018, .02), 0, .35, .6), metal=((.55, .54, .52), 1, .3, 0), glass=((.01, .012, .016), 0, .04, 1), hot=((.36, .30, .27), 1, .38, 0), glow=((1, .5, .2), 0, .5, 0), dark=((.012, .012, .013), 0, .7, 0), lampL=((.1, .7, 1), 0, .5, 0), lampR=((1, .4, .1), 0, .5, 0), hover=((.4, .9, 1), 0, .5, 0))
+    sc = bpy.context.scene; cfg = dict(pad=((.30, .12, .05), 0, .45, 0), x10=((0, 0, 0), 0, .5, 0), x11=((0, 0, 0), 0, .5, 0), x12=((0, 0, 0), 0, .5, 0), paint=((.80, .78, .74), 0, .28, .8), carbon=((.018, .018, .02), 0, .35, .6), metal=((.55, .54, .52), 1, .3, 0), glass=((.01, .012, .016), 0, .04, 1), hot=((.36, .30, .27), 1, .38, 0), glow=((1, .5, .2), 0, .5, 0), dark=((.012, .012, .013), 0, .7, 0), lampL=((.1, .7, 1), 0, .5, 0), lampR=((1, .4, .1), 0, .5, 0), hover=((.4, .9, 1), 0, .5, 0))
     for m in mats: m.use_nodes = True; b = m.node_tree.nodes['Principled BSDF']; c, me, ro, co = cfg[m.name]; b.inputs['Base Color'].default_value = (*c, 1); b.inputs['Metallic'].default_value = me; b.inputs['Roughness'].default_value = ro; b.inputs['Coat Weight'].default_value = co; g = m.name in ('glow', 'lampL', 'lampR', 'hover'); b.inputs['Emission Color'].default_value = (*c, 1); b.inputs['Emission Strength'].default_value = 6 if g else 0
     w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; nt = w.node_tree; t = nt.nodes.new('ShaderNodeTexEnvironment'); t.image = bpy.data.images.load('/opt/blender-5.3.0/5.3/datafiles/studiolights/world/sunset.exr'); nt.links.new(t.outputs[0], nt.nodes['Background'].inputs[0]); nt.nodes['Background'].inputs[1].default_value = .9
     s = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN')); s.data.energy = 3; s.data.angle = .02; s.rotation_euler = (math.radians(58), 0, math.radians(-35)); COL.objects.link(s); gm = bpy.data.meshes.new('g'); gm.from_pydata([(-40, -40, -1.1), (40, -40, -1.1), (40, 40, -1.1), (-40, 40, -1.1)], [], [(0, 1, 2, 3)]); go = bpy.data.objects.new('g', gm); g = bpy.data.materials.new('gr'); g.use_nodes = True; g.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (.08, .08, .085, 1); gm.materials.append(g); COL.objects.link(go)

@@ -1,5 +1,6 @@
 // OVERTIDE race simulation. Fixed 120 Hz, deterministic, no rendering imports.
-import { SHIPS, RIVALS, SCALE } from './ships.js';
+import { SHIPS, SCALE } from './ships.js';
+import { PILOTS, pilotFor } from './pilots.js';
 export const DT = 1 / 120, KMH = 5.6, PAD = [7, 4.4];             // KMH: display scale
 const HOVER = .74, HALF_W = 2.35 * SCALE, LEN = 8.4 * SCALE, GRAV = 40, W = 17;   // W: suspension frequency, rad/s
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x, lerp = (a, b, t) => a + (b - a) * t;
@@ -251,16 +252,17 @@ Pilot.prototype.fight = function (dt, race, v) {
 };
 
 export class Race {
-  constructor(track, { ship = 0, laps = 3, field = 12, level = 1, seed = 7, assist = .55, solo = false } = {}) {
+  constructor(track, { ship = 0, pilot, laps = 3, field = 12, level = 1, seed = 7, assist = .55, solo = false } = {}) {
     this.track = track; this.laps = laps; this.level = level; this.time = -3.6; this.state = 'grid'; this.assist = assist; this.line = Race.line && Race.line.t === track ? Race.line.l : racingLine(track); Race.line = { t: track, l: this.line };
     const r = rng(seed); this.craft = []; this.pilots = []; this.grid = true; const n = solo ? 1 : field;
     const slot = solo ? 0 : n - 1 - (level === 0 ? 3 : 0), skillLo = [.05, .20, .55][level], skillHi = [.78, .94, 1][level], G = PACE[level];
+    const me = pilot ?? pilotFor(SHIPS[ship].id), cast = PILOTS.map((_, i) => i).filter(i => i !== me); // everyone who is not at your controls races against you
     let k = 0; for (let g = 0; g < n; g++) {
       const pl = g === slot, spec = SHIPS[pl ? ship : (g * 3 + 1 + (seed % 4)) % 4], c = new Craft(track, spec, g), s = track.wrap(track.start - 16 - g * 11), u = [-7.5, 2.5, -2.5, 7.5][g % 4];      // four files, so a good launch has clear road ahead of it
      
       c.reset(s, u); c.prog = track.delta(s, track.start); c.gridSlot = g; this.craft.push(c);
-      if (pl) { c.isPlayer = true; c.name = 'You'; this.player = c; }
-      else { c.name = RIVALS[k++ % RIVALS.length]; const sk = lerp(skillHi, skillLo, (g / Math.max(1, n - 1)) * .85 + r() * .15), p = new Pilot(c, this.line, sk, seed * 131 + g * 17); this.pilots.push(p); }
+      if (pl) { c.isPlayer = true; c.name = 'You'; c.pilot = me; this.player = c; }
+      else { c.pilot = cast[k++ % cast.length]; c.name = PILOTS[c.pilot].name; const sk = lerp(skillHi, skillLo, (g / Math.max(1, n - 1)) * .85 + r() * .15), p = new Pilot(c, this.line, sk, seed * 131 + g * 17); this.pilots.push(p); }
     }
     [...this.pilots].sort((a, b) => b.skill - a.skill).forEach((p, i, A) => { p.base = lerp(G.lead, G.tail, A.length > 1 ? i / (A.length - 1) : 0); p.spot = G.spot - i * G.step; });
     this.livery(); this.order = [...this.craft]; this.launch = 0; this.rank();
