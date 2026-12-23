@@ -16,11 +16,11 @@ export class Clouds {
   constructor(gl, track) {
     this.gl = gl; this.track = track; const [a, , top, , b] = track.sky; this.on = true;
     // ---- where the two legs are at each height, and how far along the road
-    const leg = (s0, s1, dir) => { const out = []; let s = s0; for (let i = 0; i < LEGS; i++) { const y = Y0 + (i + .5) / LEGS * YH; while (s < s1 && (track.frame(s).p[1] - y) * dir < 0) s += 2; const f = track.frame(s).p; out.push([f[0], f[2], s]); } return out; };
+    const leg = (s0, s1, dir) => { const out = []; let s = s0; for (let j = 0; j < LEGS; j++) { const i = dir > 0 ? j : LEGS - 1 - j, y = Y0 + (i + .5) / LEGS * YH; while (s < s1 && (track.frame(s).p[1] - y) * dir < 0) s += 2; const f = track.frame(s).p; out[i] = [f[0], f[2], s]; } return out; };
     this.legs = [leg(a, top, 1), leg(top, b, -1)]; const mid = i => this.legs[i][LEGS >> 1], C = this.C = new THREE.Vector3((mid(0)[0] + mid(1)[0]) / 2, Y0 + YH / 2, (mid(0)[1] + mid(1)[1]) / 2);
     const h = v => THREE.DataUtils.toHalfFloat(v), tex = d => { const t = new THREE.DataTexture(d, LEGS, 1, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
     const L = new Uint16Array(LEGS * 4); for (let i = 0; i < LEGS; i++) L.set([h(this.legs[0][i][0] - C.x), h(this.legs[0][i][1] - C.z), h(this.legs[1][i][0] - C.x), h(this.legs[1][i][1] - C.z)], i * 4);
-    this.open = new Uint16Array(LEGS * 4); this.age = [0, 1].map(() => new Float32Array(LEGS).fill(99)); this.uni = { ...U, tN3: S(null), tVol: S(null), tLeg: S(tex(L)), tOpen: S(tex(this.open)), uC: S(C), uInv: S(new THREE.Matrix4()), uSteps: S(48), uPx: S(new THREE.Vector2()), uGl: S(Array.from({ length: 4 }, V4)), uGlC: S(Array.from({ length: 4 }, () => new THREE.Vector3())), uWhite: S(0), uFar: S(0) };
+    this.open = new Uint16Array(LEGS * 4); this.age = [0, 1].map(() => new Float32Array(LEGS).fill(99)); this.uni = { ...U, tN3: S(null), tVol: S(null), tLeg: S(tex(L)), tOpen: S(tex(this.open)), uC: S(C), uInv: S(new THREE.Matrix4()), uSteps: S(48), uPx: S(new THREE.Vector2()), uGl: S(Array.from({ length: 4 }, V4)), uGlC: S(Array.from({ length: 4 }, () => new THREE.Vector3())), uWhite: S(0), uFar: S(0), uIn: S(0) };
     this.bake(); this.box = new THREE.Box3(new THREE.Vector3(C.x - HALF, Y0, C.z - HALF), new THREE.Vector3(C.x + HALF, Y0 + YH, C.z + HALF)); this.fr = new THREE.Frustum(); this.initMarch();
   }
   bake() {
@@ -45,7 +45,7 @@ export class Clouds {
   }
   initMarch() {
     const u = this.uni; this.mMarch = raw(GLSL_COMMON + `
-      uniform sampler3D tN3,tVol;uniform sampler2D tLeg,tOpen;uniform vec3 uC,uGlC[4];uniform vec4 uGl[4];uniform mat4 uInv;uniform int uSteps;uniform vec2 uPx;uniform float uWhite,uFar;uniform vec4 uClD;
+      uniform sampler3D tN3,tVol;uniform sampler2D tLeg,tOpen;uniform vec3 uC,uGlC[4];uniform vec4 uGl[4];uniform mat4 uInv;uniform int uSteps;uniform vec2 uPx;uniform float uWhite,uFar,uIn;uniform vec4 uClD;
       const vec3 B=${`vec3(${2 * HALF}.,${YH}.,${2 * HALF}.)`};
       float hg(float m,float g){return (1.-g*g)/(12.566*pow(1.+g*g-2.*g*m,1.5));}
       /* the craft have pushed the cloud away from the road: look up what was there before, and how clear it is now */
@@ -56,7 +56,7 @@ export class Clouds {
       void main(){vec4 a4=uInv*vec4(vUv*2.-1.,1,1);vec3 d=normalize(a4.xyz/a4.w-uCam),iv=1./(d+vec3(1e-6)),lo=uC-B*.5,ta=(lo-uCam)*iv,tb=(lo+B-uCam)*iv,mn=min(ta,tb),mx=max(ta,tb);float t0=max(max(mn.x,mn.y),max(mn.z,0.)),t1=min(mx.x,min(mx.y,mx.z));
         const float BY[16]=float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);ivec2 pp=ivec2(gl_FragCoord.xy)&3;float j=(BY[pp.y*4+pp.x]+.5)/16.;
         vec4 A=vec4(0,0,0,1);o0=o1=o2=o3=A;if(t1<=t0)return;
-        float mu=dot(d,uSunDir),ph=hg(mu,.62)*.62+hg(mu,-.18)*.38,t=t0+j*(t0>1.?16.:3.),mt=0.,mw=0.;vec3 cool=vec3(.90,1.,1.13),top=irradiance(vec3(0,1,0))*.34*cool,bot=mix(irradiance(vec3(0,-1,0)),vec3(.55),.5)*.34*cool,sunC=mix(uSunE,dot(uSunE,vec3(.3,.6,.1))*vec3(1.14,.985,.84),.62);
+        float mu=dot(d,uSunDir),ph=hg(mu,.62)*.62+hg(mu,-.18)*.38,t=t0+j*(t0>1.?16.:3.),mt=0.,mw=0.;vec3 cool=vec3(.92,1.,1.12),top=irradiance(vec3(0,1,0))*.46*cool,bot=mix(irradiance(vec3(0,-1,0)),vec3(.60),.65)*.46*cool,sunC=mix(uSunE,dot(uSunE,vec3(.3,.6,.1))*vec3(1.07,.995,.91),.72);
         for(int i=0;i<uSteps;i++){if(t>t1||A.a<.012)break;vec3 p=uCam+d*t,u=(p-lo)/B;vec3 nn=t<700.?texture(tN3,(p-vec3(0.,uTime*2.2,0.))/74.).gba:vec3(.42);float cl=1.,wl=0.,lm=0.;vec3 q=t<900.?part(p,nn,cl,wl,lm):p;vec3 uq=(q-lo)/B;vec4 v=texture(tVol,uq);float f=v.r*${RANGE}.-${BIAS}.,st=clamp(t*.030+2.2,2.6,uFar);
           if(f<-18.&&uWhite<.001){st=max(st,-f*.62);t+=st;continue;}
           vec3 dt=texture(tN3,(q-vec3(0.,uTime*1.6,0.))/61.).gba;f+=(dt.x-.42)*34.+(dt.y-.42)*13.;if(t<260.)f+=(texture(tN3,q/15.5+vec3(0.,-uTime*.09,0.)).g-.42)*7.5*smoothstep(260.,60.,t);
@@ -64,7 +64,7 @@ export class Clouds {
             // the sun as it comes through the cloud, a finer shading from the shape of the billow itself, and bounced light from sky and sea
             float g=texture(tVol,uq+uSunDir*17./B).r*${RANGE}.-${BIAS}.+(texture(tN3,(q+uSunDir*9.-vec3(0.,uTime*1.6,0.))/61.).g-.42)*34.,rel=mix(sat(.62-(g-f)*.021),sat(.55+lm),wl*.85),pw=1.-.55*exp(-max(f,0.)*.07)*(1.-sat(mu));
             vec3 c=sunC*(v.g*.150+pow(v.g,3.)*ph*1.25)*(.34+.86*rel)*pw;c+=mix(bot,top,sat(.30+.75*v.b+u.y*.2))*(.42+.74*v.b)*(.66+.52*rel);
-            c*=mix(1.,.38+1.25*rel,wl*.9);if(t<420.)for(int k=0;k<4;k++){vec3 z=uGl[k].xyz-p;c+=uGlC[k]*(uGl[k].w*.62/(dot(z,z)+22.))*(.5+rel);}
+            c*=mix(1.,.38+1.25*rel,wl*.9)*(1.+.75*u.y*u.y*uIn);if(t<420.)for(int k=0;k<4;k++){vec3 z=uGl[k].xyz-p;c+=uGlC[k]*(uGl[k].w*.62/(dot(z,z)+22.))*(.5+rel);}
             A.rgb+=c*(A.a*al);mt+=t*A.a*al;mw+=A.a*al;A.a*=1.-al;}
           if(t<uClD.y)o0=A;if(t<uClD.z)o1=A;if(t<uClD.w)o2=A;t+=st;}
         if(t<uClD.y)o0=A;if(t<uClD.z)o1=A;if(t<uClD.w)o2=A;o3=A;
@@ -87,7 +87,7 @@ export class Clouds {
   render(cam, key, w, h, scale, steps) {
     if (key === 'main') U.uSunK.value = 1 - .8 * this.fog(cam.position.y);
     const D = U.uClD.value, R = U.uClR.value, p = cam.getWorldPosition(new THREE.Vector3()); this.fr.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); if (!this.on || p.y < -1.5 && key === 'main' || !this.fr.intersectsBox(this.box)) { R.z = 0; return false; }
-    const W = Math.max(64, Math.round(w * scale)), Hh = Math.max(36, Math.round(h * scale)), q = this.target(key, W, Hh), near = Math.max(0, this.box.distanceToPoint(p) - 1), u = this.mMarch.uniforms; D.set(near, near + 46, near + 130, near + 420); U.uClF.value = near + 1500; u.uSteps.value = steps; u.uWhite.value = key === 'main' ? .9 * Math.exp(-(((p.y - SWAP) / 40) ** 2)) : 0; if (u.uWhite.value < .002) u.uWhite.value = 0; u.uFar.value = near > 60 ? 21 : 26; u.uPx.value.set(1 / W, 1 / Hh); u.uInv.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).invert();
+    const W = Math.max(64, Math.round(w * scale)), Hh = Math.max(36, Math.round(h * scale)), q = this.target(key, W, Hh), near = Math.max(0, this.box.distanceToPoint(p) - 1), u = this.mMarch.uniforms; D.set(near, near + 46, near + 130, near + 420); U.uClF.value = near + 1500; u.uSteps.value = steps; u.uWhite.value = key === 'main' ? .9 * Math.exp(-(((p.y - SWAP) / 40) ** 2)) : 0; if (u.uWhite.value < .002) u.uWhite.value = 0; u.uFar.value = near > 60 ? 21 : 26; u.uIn.value = key === 'main' ? this.fog(p.y) * Math.exp(-near / 60) : 0; u.uPx.value.set(1 / W, 1 / Hh); u.uInv.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).invert();
     const old = U.uClT.value; U.uClT.value = null; draw(this.gl, this.mMarch, q.m); const v = this.mPack.uniforms;['a', 'b', 'c', 'd'].forEach((k, i) => v[k].value = q.m.textures[i]); draw(this.gl, this.mPack, q.p); U.uClT.value = q.p.texture; R.set(1 / w, 1 / h, 1); U.uClE.value.set(1 / W, 1 / Hh); return true;
   }
 }
