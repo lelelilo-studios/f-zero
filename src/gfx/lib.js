@@ -17,14 +17,14 @@ export const U = {
   uSunW: { value: new THREE.Vector3(0, 1, 0) }, uDive: { value: 0 },          // sun direction once refracted into the sea; 1 while the camera is in or near the undersea tube
   uHoleP: { value: [new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0)] }, uHoleA: { value: [new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 1, 0)] },     // where the tube pierces the surface: point + radius, axis
   uClT: { value: null }, uClD: { value: new THREE.Vector4() }, uClR: { value: new THREE.Vector3() }, uClE: { value: new THREE.Vector2() }, uClF: { value: 1 },     // the big cloud: see clouds.js
-  uOrb: { value: new THREE.Vector4() },      // above the cloud: altitude in km, how far into space 0..1, planet on: see orbit.js
+  uGoal: { value: new THREE.Vector3(0, 0, 0) }, uOrb: { value: new THREE.Vector4() },      // above the cloud: altitude in km, how far into space 0..1, planet on: see orbit.js
   uSunK: { value: 1 },                       // what the big cloud lets through to things inside it
   uClipY: { value: -1e4 }, uCam: { value: new THREE.Vector3() }, uRefl: { value: 0 }, uShadowOn: { value: 1 }, uRH: { value: 1080 },
 };
 
 export const GLSL_COMMON = /* glsl */`
 #define PI 3.14159265
-uniform float uTime; uniform vec3 uSunDir, uSunE, uSH[9]; uniform sampler2D uEnv, uHorizon, tNz; uniform vec2 uEnc; uniform vec4 uFog; uniform vec3 uCam,uSunW,uLampC;uniform vec4 uLamp,uOrb;uniform float uDive,uSunK; uniform float uRefl, uClipY, uShadowOn, uMaxL, uRH;
+uniform float uTime; uniform vec3 uSunDir, uSunE, uSH[9]; uniform sampler2D uEnv, uHorizon, tNz; uniform vec2 uEnc; uniform vec4 uFog; uniform vec3 uCam,uSunW,uLampC;uniform vec4 uLamp,uOrb;uniform vec3 uGoal;uniform float uDive,uSunK; uniform float uRefl, uClipY, uShadowOn, uMaxL, uRH;
 #define PX(D) ((D)*2./(projectionMatrix[1][1]*uRH)) /* vertex shaders only: how wide one drawn pixel is at distance D. Threads thinner than that break into dots, so they are drawn wider and fainter */
 float sat(float x){return clamp(x,0.,1.);} vec3 sat(vec3 x){return clamp(x,0.,1.);} float sq(float x){return x*x;}
 float hash12(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}

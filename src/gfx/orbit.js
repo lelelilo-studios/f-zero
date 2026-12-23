@@ -6,8 +6,9 @@ export const SWAP = 800;                        // the height, in road metres, a
 const K = Math.log(340 / 9.5) / 1018, ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 export const OU = { tOrbit: { value: null } };
 let base = null;
-/** y: height of the eye. Sets altitude (km), how much of space there is, which world is on, and the strength of the sun without air in front of it */
-export function setAltitude(y) {
+/** y: height of the eye; dx, dz: from the eye to where the road meets the sea again. Sets altitude (km), how much of space there is, which world is on, and the strength of the sun without air in front of it */
+export function setAltitude(y, dx = 0, dz = 0) {
+  const f = 1 / Math.max(200, y); U.uGoal.value.set(dx * f, dz * f, 0);
   base ??= U.uSunE.value.clone(); const on = y > SWAP, sp = ss(880, 1420, y); U.uOrb.value.set(on ? 9.5 * Math.exp((y - SWAP) * K) : 0, sp, on ? 1 : 0, 0); U.uSunE.value.copy(base).lerp(WHITE, on ? .25 + .75 * sp : 0); return on;
 }
 const WHITE = new THREE.Vector3(6.1, 5.85, 5.5);
@@ -25,11 +26,12 @@ vec3 stars(vec3 d){vec3 a=abs(d);float f=a.x>a.y&&a.x>a.z?0.:a.y>a.z?1.:2.;vec2 
 vec3 orbit(vec3 d,out vec3 a){float Hk=uOrb.x,y=d.y,b=(RP+Hk)*y,cc=Hk*(2.*RP+Hk),disc=b*b-cc,m=dot(d,uSunDir),hor=length(d.xz),top=exp(-Hk/8.);vec3 c=vec3(0),n;float am;a=vec3(1);
   bool hit=y<0.&&disc>0.;if(hit){float t=cc/(-b+sqrt(disc));vec2 q=d.xz*t;n=normalize(vec3(q.x,RP+Hk+y*t,q.y));float mu=dot(n,uSunDir)*.9+.17,px=t*length(fwidth(d));vec3 E=dawn(mu);E=E0*mix(E,vec3(dot(E,vec3(.3,.6,.1)))*vec3(1.02,1.,.97),.72*smoothstep(.04,.26,mu));
     // clouds: one real deck laid over itself at three sizes, lit across its own slopes, throwing its shadow on the sea
-    vec2 w=q+vec2(410.,-260.)+vec2(uTime*.9,0.),sd=normalize(uSunDir.xz);float fine=smoothstep(.085,.018,px),mid=smoothstep(.42,.11,px),D=deck(w,fine,mid),st=mix(mix(2.2,.45,mid),.09,fine);
-    float D1=deck(w+sd*st,fine,mid),D2=deck(w+sd*st*5.,fine,mid),cl=mix(smoothstep(.07,.78,D),smoothstep(.10,.80,D),mid),rel=clamp(1.+(D-D1)*mix(.75,1.5,mid)+(D-D2)*mix(.40,.9,mid),.30,1.45),low=1.-smoothstep(.05,.6,mu),sh=1.-.5*smoothstep(.25,.8,deck(w+sd*mix(3.,9.,low),0.,mid));
+    /* all of it is pinned to the place where the road comes down again, so the ground slides by underneath as the craft goes over the top */vec2 g0=q-uGoal.xy*Hk,w=g0+vec2(410.,-260.)+vec2(uTime*.9,0.),sd=normalize(uSunDir.xz);float fine=smoothstep(.085,.018,px),mid=smoothstep(.42,.11,px),D=deck(w,fine,mid),st=mix(mix(2.2,.45,mid),.09,fine);
+    float gr=length(g0*vec2(1.,1.25)+(vec2(vnoise(g0*.05+3.),vnoise(g0*.05+9.))-.5)*22.),gw=smoothstep(64.,18.,gr);float D1=deck(w+sd*st,fine,mid),D2=deck(w+sd*st*5.,fine,mid),cl=mix(smoothstep(.07,.78,D),smoothstep(.10,.80,D),mid),rel=clamp(1.+(D-D1)*mix(.75,1.5,mid)+(D-D2)*mix(.40,.9,mid),.30,1.45),low=1.-smoothstep(.05,.6,mu),sh=1.-.5*smoothstep(.25,.8,deck(w+sd*mix(3.,9.,low),0.,mid));
+    cl*=mix(1.,.9*smoothstep(.42,.85,cl),gw);
     // sea: near-black, a skin of sun where the glitter lies, and the pale shelves of a few archipelagos
-    vec3 V=-d,Hh=normalize(V+uSunDir);float nh=sat(dot(n,Hh)),nv=max(dot(n,V),.03),rgh=.10+.10*vnoise(w*.013);vec3 sea=vec3(.0055,.021,.058)*(max(mu,0.)+.12)*E;float isl=vnoise(w*.0061+31.)*.58+vnoise(w*.021+7.)*.24+vnoise(w*.063)*.09+vnoise(w*.19)*.055+vnoise(w*.55)*.035,shoal=smoothstep(.70,.80,isl),land=smoothstep(.775,.79,isl+(vnoise(w*.31)-.5)*.03);
-    sea=mix(sea,vec3(.012,.115,.125)*(max(mu,0.)*.9+.05)*E,shoal*.85);sea=mix(sea,vec3(.060,.062,.030)*(.7+.6*vnoise(w*.23))*(max(mu,0.)+.06)*E,land);
+    vec3 V=-d,Hh=normalize(V+uSunDir);float nh=sat(dot(n,Hh)),nv=max(dot(n,V),.03),rgh=.10+.10*vnoise(w*.013);vec3 sea=vec3(.0055,.021,.058)*(max(mu,0.)+.12)*E;float isl=vnoise(w*.0061+31.)*.58+vnoise(w*.021+7.)*.24+vnoise(w*.063)*.09+vnoise(w*.19)*.055+vnoise(w*.55)*.035,shoal=smoothstep(.70,.80,isl),land=smoothstep(.775,.79,isl+(vnoise(w*.31)-.5)*.03);/* the strait one falls back into: a wide lagoon full of steep green islands under a gap in the weather */float gk=0.,gl=0.,gs=1.;if(gw>.001){vec2 z=g0+(vec2(vnoise(g0*.21+1.),vnoise(g0*.21+13.))-.5)*4.6;float o=vnoise(z*.105+40.)*.50+vnoise(z*.27+7.)*.26+vnoise(z*.71+2.)*.13,f=vnoise(z*1.9)*.07+vnoise(z*4.7)*.04,h0=o+f*smoothstep(.9,.2,px),o1=vnoise((z+sd*.5)*.105+40.)*.50+vnoise((z+sd*.5)*.27+7.)*.26+vnoise((z+sd*.5)*.71+2.)*.13+(vnoise((z+sd*.12)*1.9)*.07+vnoise((z+sd*.12)*4.7)*.04)*smoothstep(.9,.2,px);gk=smoothstep(.44,.555,h0-.07*(1.-gw));gl=smoothstep(.565-.0,.578,h0-.08*(1.-gw));gs=clamp(1.+(h0-o1)*9.,.25,1.9);}
+    sea=mix(sea,vec3(.012,.115,.125)*(max(mu,0.)*.9+.05)*E,shoal*.85);sea=mix(sea,vec3(.060,.062,.030)*(.7+.6*vnoise(w*.23))*(max(mu,0.)+.06)*E,land);if(gw>.001){float sm=max(mu,0.)*.9+.05;sea=mix(sea,mix(vec3(.010,.085,.125),vec3(.036,.215,.225),gk*gk)*sm*E,gw*(.45+.55*gk));sea=mix(sea,mix(vec3(.33,.29,.20),mix(vec3(.030,.066,.022),vec3(.10,.095,.05),smoothstep(.55,.8,vnoise(g0*2.3))),smoothstep(.0,.8,gl))*gs*sm*E,gl*smoothstep(.02,.2,gw));land=max(land,gl*gw);}
     float Fr=.02+.98*pow(1.-sat(dot(V,Hh)),5.);sea+=E*(1.-land)*(D_GGX(nh,rgh)*.5+D_GGX(nh,.30)*.28)*Fr*sat(mu*4.)/max(nv*4.,.4);sea*=sh;
     vec3 sky=vec3(.10,.17,.30)*smoothstep(-.12,.25,mu)*1.5,lit=E*(.016+.30*pow(max(mu,0.),.8))*rel,cloud=(lit*mix(vec3(1.),vec3(.96,1.,1.05),mid)+sky*(.8+.5*mid))*mix(.42+.60*smoothstep(.15,1.,D),.34+.42*smoothstep(.12,.95,D),mid);
     c=mix(sea+sky*.03,cloud,cl*(mix(.72,.50,mid)+mix(.26,.48,mid)*smoothstep(.3,.9,D)));
