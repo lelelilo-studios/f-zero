@@ -5,8 +5,8 @@ export const LAYER = { MAIN: 0, STATIC: 1, DYNAMIC: 2, REFLECT: 3, NEARCAST: 4 }
 export const QUALITY = {
   low:    { lite: true, cloud: [.22, 34], scale: .72, msaa: 0, near: 1024, refl: .25, mb: 6,  bloom: 5, foliage: .45, shadowS: [4096, 1024], aniso: 4 },
   medium: { cloud: [.25, 46], scale: .9,  msaa: 2, near: 1536, refl: .33, mb: 10,  bloom: 6, foliage: .75, shadowS: [8192, 2048], aniso: 8 },
-  high:   { cloud: [.34, 60], scale: 1,   msaa: 4, near: 2048, refl: .5,  mb: 16, bloom: 6, foliage: 1,   shadowS: [8192, 2048], aniso: 12 },
-  ultra:  { cloud: [.4, 76], scale: 1.25, msaa: 4, near: 3072, refl: .6, mb: 16, bloom: 6, foliage: 1.2, shadowS: [8192, 3072], aniso: 16 },
+  high:   { wreck: 1, cloud: [.34, 60], scale: 1,   msaa: 4, near: 2048, refl: .5,  mb: 16, bloom: 6, foliage: 1,   shadowS: [8192, 2048], aniso: 12 },
+  ultra:  { wreck: 1, cloud: [.4, 76], scale: 1.25, msaa: 4, near: 3072, refl: .6, mb: 16, bloom: 6, foliage: 1.2, shadowS: [8192, 3072], aniso: 16 },
 };
 const depthDefault = material({ vs: `void main(){mat4 M=modelMatrix;
 #ifdef USE_INSTANCING

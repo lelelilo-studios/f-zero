@@ -160,7 +160,7 @@ export class Craft {
     if (this.hull > 0) { this.foe = by; this.foeT = 1.1; return true; } this.hull = 0; for (let i = 0; i < 3; i++) this.koV[i] = this.vel[i]; this.koSide = Math.sign(push) || 1; this.emit('ko', by?.name); if (by) { by.kos++; by.hull = Math.min(by.spec.hull, by.hull + by.spec.hull * .35); by.emit('kod', this); }
     if (this.isPlayer) this.wreck(2.0, .62); else { this.out = true; this.wreck(1e9, 0); } return true;
   }
-  damage(x) { if (this.finished || this.invuln > 0 || this.dead > 0) return; this.hull -= x * (this.isPlayer ? 1 : .55); if (this.hull <= 0) { this.hull = 0; this.emit('wreck'); this.wreck(2.0, .62); } }
+  damage(x) { if (this.finished || this.invuln > 0 || this.dead > 0) return; this.hull -= x * (this.isPlayer ? 1 : .55); if (this.hull <= 0) { this.hull = 0; for (let i = 0; i < 3; i++) this.koV[i] = this.vel[i]; this.koSide = -(this.scrape > .3 ? this.scrapeSide : this.hitSide || 1); this.emit('wreck'); this.wreck(2.0, .62); } }
   wreck(t, frac) { this.dead = t; this.hullNext = Math.max(this.hull, this.spec.hull * frac); this.vel.fill(0); }
   respawn() {
     const g = this.track.gap; let s = this.lastSafe; if (s > g[0] - 260 && s < g[1] + 30) s = g[1] + 45;

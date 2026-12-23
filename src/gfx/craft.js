@@ -4,6 +4,7 @@ import { decode, inflate } from '../meshpack.js';
 import { LAYER } from './pipeline.js';
 import { makeLiveries, digitAtlas, PALETTES, RIVAL_PALETTES, LV, LS, LZ, LX } from './livery.js';
 import { SHIPS, SCALE } from '../ships.js';
+import { NP, DMG_V, DMG_F, DMG_S, WRECK_V, WRECK_M, WRECK_F, WRECK_0, WRECK_S, damageUniforms, fitParts, Damage, gaugeGeometry, gaugeMaterial } from './damage.js';
 export const ORIGIN_Y = -.56 * SCALE;                                          // hull floor relative to the simulated hover point
 const f1 = x => (+x).toFixed(4);
 const HOOK = `uniform vec3 uDP,uDN,uDT,uDR,uDCol;uniform vec4 uDW;uniform vec2 uRing; // deck point, normal, tangent, right, colour; half width, lateral, sky, rail on
@@ -15,16 +16,18 @@ vec3 craftRefl(vec3 R,vec3 P,float r,vec3 c){vec3 q=P-uDP;float up=dot(R,uDN),h=
   return c;}
 #define REFLECT_HOOK(R,P,r,c) craftRefl(R,P,r,c)
 `;
-function craftMaterial(spec, hinge, liv, digits, pal, num) {
+/** wreck: the same paint on a hull in pieces, each with its own place and attitude (see wreck.js) */
+export function craftMaterial(spec, hinge, liv, digits, pal, num, cuts, wreck = false) {
   const { numT: nt, numS: ns } = spec, C = new THREE.Vector3(...spec.canopy);
   return litMaterial({
-    defines: { USE_C: 1 }, side: THREE.DoubleSide,
-    uniforms: { uNz: { value: Array.from({ length: 4 }, (_, i) => new THREE.Vector4(...(spec.noz[i] || [0, 99, 0, 1]))) }, tLiv: { value: liv }, tDig: { value: digits }, uBase: { value: pal.base }, uA: { value: pal.a }, uB: { value: pal.b }, uNumC: { value: pal.num }, uPM: { value: pal.metal }, uDigit: { value: new THREE.Vector2(num >= 10 ? Math.floor(num / 10) : -1, num % 10) }, uFlap: { value: new THREE.Vector2() }, uThr: { value: 0 }, uHeat: { value: 0 }, uFlame: { value: new THREE.Color(...(pal.flame || [.30, .52, 1.])) }, uDmg: { value: 0 }, uRot: { value: new THREE.Matrix3() }, uSkyV: { value: 1 }, uWarm: { value: 0 }, uFlash: { value: 0 }, uCenter: { value: C }, uNear: { value: 0 }, uEye: { value: new THREE.Vector3() },
+    defines: wreck ? { USE_C: 1, WRECK: 1 } : { USE_C: 1 }, side: THREE.DoubleSide,
+    uniforms: { ...(wreck ? { uFade: { value: 1 }, ...Object.fromEntries(['uCc', 'uCq', 'uCp'].map(k => [k, { value: Array.from({ length: NP }, () => new THREE.Vector4(0, k === 'uCp' ? -500 : 0, 0, k === 'uCq' ? 1 : 0)) }])) } : {}), uNz: { value: Array.from({ length: 4 }, (_, i) => new THREE.Vector4(...(spec.noz[i] || [0, 99, 0, 1]))) }, tLiv: { value: liv }, tDig: { value: digits }, uBase: { value: pal.base }, uA: { value: pal.a }, uB: { value: pal.b }, uNumC: { value: pal.num }, uPM: { value: pal.metal }, uDigit: { value: new THREE.Vector2(num >= 10 ? Math.floor(num / 10) : -1, num % 10) }, uFlap: { value: new THREE.Vector2() }, uThr: { value: 0 }, uHeat: { value: 0 }, uFlame: { value: new THREE.Color(...(pal.flame || [.30, .52, 1.])) }, uRot: { value: new THREE.Matrix3() }, uSkyV: { value: 1 }, uWarm: { value: 0 }, uFlash: { value: 0 }, ...damageUniforms(cuts), uCenter: { value: C }, uNear: { value: 0 }, uEye: { value: new THREE.Vector3() },
       uDP: { value: new THREE.Vector3() }, uDN: { value: new THREE.Vector3(0, 1, 0) }, uDT: { value: new THREE.Vector3(0, 0, 1) }, uDR: { value: new THREE.Vector3(1, 0, 0) }, uDCol: { value: new THREE.Vector3(.1, .1, .1) }, uDW: { value: new THREE.Vector4(16, 0, 1, 1) }, uRing: { value: new THREE.Vector2() } },
-    vdecl: 'uniform vec2 uFlap;out vec3 vP,vPN;flat out int vMat;',
-    vmain: `int part=int(color.g*255.+.5);vMat=int(color.r*255.+.5);vP=pos;vPN=nor;
-      if(part>0){float a=-(part==1?uFlap.x:uFlap.y)*.95;vec2 q=pos.yz-vec2(${f1(hinge[0])},${f1(hinge[1])});float cs=cos(a),sn=sin(a);pos.yz=vec2(q.x*cs-q.y*sn,q.x*sn+q.y*cs)+vec2(${f1(hinge[0])},${f1(hinge[1])});nor.yz=vec2(nor.y*cs-nor.z*sn,nor.y*sn+nor.z*cs);w=M*vec4(pos,1);vN=normalize(mat3(M)*nor);}`,
-    decl: `in vec3 vP,vPN;flat in int vMat;uniform sampler2D tLiv,tDig;uniform vec3 uBase,uA,uB,uNumC,uFlame,uCenter,uEye;uniform float uPM,uThr,uHeat,uDmg,uSkyV,uWarm,uFlash,uNear;uniform vec2 uDigit;uniform mat3 uRot;uniform vec4 uNz[4];
+    vdecl: 'uniform vec2 uFlap;out vec3 vP,vPN;flat out int vMat;' + DMG_V + (wreck ? WRECK_V : ''),
+    vmain: `int part=int(color.g*255.+.5);vMat=int(color.r*255.+.5);vP=pos;vPN=nor;vPart=aPart;if(uHitC>0){dent(pos,nor);w=M*vec4(pos,1);}
+      if(part>0){float a=-(part==1?uFlap.x:uFlap.y)*.95;vec2 q=pos.yz-vec2(${f1(hinge[0])},${f1(hinge[1])});float cs=cos(a),sn=sin(a);pos.yz=vec2(q.x*cs-q.y*sn,q.x*sn+q.y*cs)+vec2(${f1(hinge[0])},${f1(hinge[1])});nor.yz=vec2(nor.y*cs-nor.z*sn,nor.y*sn+nor.z*cs);w=M*vec4(pos,1);vN=normalize(mat3(M)*nor);}${wreck ? WRECK_M : ''}`,
+    decl: `in vec3 vP,vPN;flat in int vMat;uniform sampler2D tLiv,tDig;uniform vec3 uBase,uA,uB,uNumC,uFlame,uCenter;uniform float uPM,uThr,uHeat,uSkyV,uWarm,uFlash,uNear;uniform vec2 uDigit;uniform vec4 uNz[4];${wreck ? 'mat3 uRot;vec3 uEye;' + WRECK_F : 'uniform mat3 uRot;uniform vec3 uEye;'}
+      ${DMG_F}
       float lm(vec3 c){return dot(c,vec3(.3,.6,.1));}
       float dig(vec2 q,vec2 ga,vec2 gb){ // q in 0..1 box; the mip level is worked out here, because the cell jumps between digits and at the box edge
         float in1=step(0.,q.x)*step(q.x,1.)*step(0.,q.y)*step(q.y,1.),two=step(0.,uDigit.x),k=step(.5,q.x),x=mix((q.x-.25)*2.,q.x*2.-k,two),d=mix(uDigit.y,mix(uDigit.x,uDigit.y,k),two);in1*=step(0.,x)*step(x,1.);
@@ -32,7 +35,7 @@ function craftMaterial(spec, hinge, liv, digits, pal, num) {
         return in1*textureLod(tDig,vec2((d+mix(.035,.965,clamp(x,0.,1.)))/10.,mix(.03,.97,clamp(q.y,0.,1.))),max(0.,l-.3)).r;}
       vec3 heat(float t){return mix(mix(mix(vec3(.50,.48,.45),vec3(.52,.38,.20),smoothstep(.0,.35,t)),vec3(.34,.20,.34),smoothstep(.35,.62,t)),vec3(.16,.24,.38),smoothstep(.62,1.,t));}`,
     hook: HOOK,
-    surf: `vec3 p=vP,n=normalize(vPN);float ao=vC.b,cv=vC.a,d=length(uCam-vW);if(uNear>0.&&d<6.*uNear){float ig=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));if(ig>smoothstep(2.2*uNear,5.6*uNear,d)*1.02)discard;}s.ao=ao;s.sky=uSkyV;s.mask=1.;float grime=fbm(p.xz*2.3+p.y*3.),fine=vnoise(p.xz*31.+p.y*17.);if(uRing.x>.002){float rx=abs(fract((uRing.y+dot(vW-uDP,uDT))/24.+.5)-.5)*24.;s.extra=vec3(1.,.80,.56)*uRing.x*.62*(.10+.90*sq(sat(dot(s.N,uDN)*.5+.5)))*(.22+1.2/(1.+rx*rx*.07))*ao;}else s.extra=vec3(0);
+    surf: `${wreck ? WRECK_0 : ''}vec3 p=vP,n=normalize(vPN);float ao=vC.b,cv=vC.a,d=length(uCam-vW);if(uNear>0.&&d<6.*uNear){float ig=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));if(ig>smoothstep(2.2*uNear,5.6*uNear,d)*1.02)discard;}s.ao=ao;s.sky=uSkyV;s.mask=1.;float grime=fbm(p.xz*2.3+p.y*3.),fine=vnoise(p.xz*31.+p.y*17.);if(uRing.x>.002){float rx=abs(fract((uRing.y+dot(vW-uDP,uDT))/24.+.5)-.5)*24.;s.extra=vec3(1.,.80,.56)*uRing.x*.62*(.10+.90*sq(sat(dot(s.N,uDN)*.5+.5)))*(.22+1.2/(1.+rx*rx*.07))*ao;}else s.extra=vec3(0);
     vec3 fl=uFlame*uThr;s.extra+=fl*2.2*smoothstep(2.3,3.9,p.z)*step(vPN.z,.999)*sat(n.z*.6+.35);
     if(vMat==0){ // paint
       vec3 an=abs(n);bool top=an.y>an.x*.72;float sd=n.x<0.?1.:0.;vec2 uv=top?vec2((p.x+${f1(LX)}),p.z+${f1(LZ)}):vec2(${f1(LX * 2)}+sd*1.8+clamp(p.y,.01,1.79),p.z+${f1(LZ)});uv*=${f1(LS / LV)};
@@ -48,7 +51,6 @@ function craftMaterial(spec, hinge, liv, digits, pal, num) {
       // soot aft, dust in the recesses, chipped leading edges
       float soot=smoothstep(2.4,3.7,p.z+grime*.8)*.55;c*=1.-soot*.6;s.coatRough+=soot*.25;c=mix(c,c*vec3(.55,.52,.48),smoothstep(.75,.25,ao)*.55);
       float chip=smoothstep(.52,.60,cv*.50+vnoise(p.xz*74.+p.y*41.)*.26+grime*.12+smoothstep(1.,-4.2,p.z)*.16)*exp(-d*.03);c=mix(c,vec3(.36,.355,.34),chip*.75);s.coat*=1.-chip;s.metal=mix(s.metal,.8,chip*.6);
-      float dm=smoothstep(1.02-uDmg*.62,1.10-uDmg*.62,fbm(p.zy*3.1+p.x*2.)+cv*.25);c=mix(c,vec3(.035,.033,.03),dm*.85);s.coat*=1.-dm;s.rough=mix(s.rough,.75,dm);
       s.albedo=c;s.rough=max(s.rough,.05);
     }else if(vMat==1){ // 2x2 twill
       vec3 an=abs(n);vec2 q=(an.y>an.x&&an.y>an.z?p.xz:an.x>an.z?p.yz:p.xy)/.026;vec2 i=floor(q),f=fract(q)-.5;float wv=mod(i.x+i.y,4.)<2.?1.:0.;vec2 fq=fwidth(q);float fade=smoothstep(.55,.12,max(fq.x,fq.y));float ph=wv>.5?f.y:f.x;float sh=mix(.5,.5+.5*cos(ph*3.1),fade);
@@ -66,15 +68,17 @@ function craftMaterial(spec, hinge, liv, digits, pal, num) {
     }else if(vMat==8){s.albedo=vec3(.1);s.emissive=vec3(1.,.40,.08)*14.;
     }else{s.albedo=vec3(.03);s.emissive=vec3(.18,.80,1.)*(1.6+uThr*3.);}
     // burner glow: hot in the middle, coloured at the lip; from a distance it also swallows the flame-holder struts, which would otherwise shimmer as black specks
-    if(p.z>2.5){float fz=smoothstep(8.,20.,d);for(int i=0;i<4;i++){float rr=length(p.xy-uNz[i].xy)/uNz[i].w;if(rr<1.&&p.z>uNz[i].z-1.5&&(vMat==5||!gl_FrontFacing||rr<.80)){float g=exp(-rr*rr*5.5);vec3 hot=mix(uFlame*1.1,vec3(1.,.90,.76),g*.9)*(.25+uThr*(.9+7.5*g));if(vMat==5)s.emissive=mix(s.emissive*g,hot,max(.7,fz));else if(rr<.80){s.emissive=mix(s.emissive,hot,fz);s.albedo*=1.-fz;s.coat*=1.-fz;}}}}
+    if(${wreck ? 'false' : 'p.z>2.5'}){float fz=smoothstep(8.,20.,d);for(int i=0;i<4;i++){float rr=length(p.xy-uNz[i].xy)/uNz[i].w;if(rr<1.&&p.z>uNz[i].z-1.5&&(vMat==5||!gl_FrontFacing||rr<.80)){float g=exp(-rr*rr*5.5);vec3 hot=mix(uFlame*1.1,vec3(1.,.90,.76),g*.9)*(.25+uThr*(.9+7.5*g));if(vMat==5)s.emissive=mix(s.emissive*g,hot,max(.7,fz));else if(rr<.80){s.emissive=mix(s.emissive,hot,fz);s.albedo*=1.-fz;s.coat*=1.-fz;}}}}
+    ${DMG_S}
+    ${wreck ? WRECK_S : ''}
     s.emissive+=uFlash*vec3(1.);`,
   });
 }
 const depthMat = material({ vs: 'void main(){gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(position,1);}', fs: 'void main(){oCol=vec4(1);}', side: THREE.DoubleSide, colorWrite: false });
-export async function loadShips(metaP, bufP) {
-  const meta = await metaP, buf = await bufP, out = {}; const liv = await makeLiveries(SHIPS.map(s => s.id)), dig = digitAtlas();
+export async function loadShips(metaP, bufP, partsP) {
+  const meta = await metaP, buf = await bufP, parts = await partsP, out = {}; const liv = await makeLiveries(SHIPS.map(s => s.id)), dig = digitAtlas();
   await Promise.all(SHIPS.map(async s => { const m = meta[s.id]; const lods = await Promise.all(m.lods.map(async L => { const d = decode(L, await inflate(buf, L.off, L.len)), g = new THREE.BufferGeometry(); const sc = L.hi.map((h, i) => h - L.lo[i]), P = new Float32Array(L.nv * 3); for (let i = 0; i < L.nv; i++) for (let a = 0; a < 3; a++) P[i * 3 + a] = L.lo[a] + d.pos[i * 4 + a] / 65535 * sc[a];
-    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(d.nor, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(d.col, 4, true)); g.setIndex(new THREE.BufferAttribute(d.idx, 1)); g.computeBoundingSphere(); return g; })); out[s.id] = { lods, hinge: m.hinge, liv: liv[s.id], dig }; }));
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(d.nor, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(d.col, 4, true)); g.setIndex(new THREE.BufferAttribute(d.idx, 1)); g.computeBoundingSphere(); return g; })); const e = out[s.id] = { lods, hinge: m.hinge, liv: liv[s.id], dig }; fitParts(e, parts[s.id]); e.gauge = gaugeGeometry(s.id, e); }));
   return out;
 }
 const v3 = () => new THREE.Vector3(), damp = (r, dt) => 1 - Math.exp(-r * dt);
@@ -89,10 +93,11 @@ const auraMaterial = () => material({ transparent: true, depthWrite: false, blen
     c*=mix(1.,.30,smoothstep(-2.,-14.,vW.y));oCol=vec4(c*smoothstep(1.,3.,length(uCam-vW)),0.);}` });
 export class CraftVisual {
   constructor(lib, spec, pal, num, seed = 0) {
-    const L = lib[spec.id]; this.spec = spec; this.seed = seed; this.root = new THREE.Group(); this.root.name = 'craft'; this.root.matrixAutoUpdate = false; this.mat = craftMaterial(spec, L.hinge, L.liv, L.dig, pal, num); this.lods = L.lods.map(g => { const m = new THREE.Mesh(g, this.mat); m.visible = false; this.root.add(m); return m; });
+    const L = lib[spec.id]; this.spec = spec; this.seed = seed; this.root = new THREE.Group(); this.root.name = 'craft'; this.root.matrixAutoUpdate = false; this.lib = L; this.pal = pal; this.num = num; this.mat = craftMaterial(spec, L.hinge, L.liv, L.dig, pal, num, L.cuts); this.dmg = new Damage(this, L); this.lods = L.lods.map(g => { const m = new THREE.Mesh(g, this.mat); m.visible = false; this.root.add(m); return m; });
     this.shadow = new THREE.Mesh(L.lods[1], this.mat); this.shadow.layers.set(LAYER.DYNAMIC); this.shadow.userData.depthMat = depthMat; this.root.add(this.shadow);
     this.aura = new THREE.Mesh(L.lods[1], auraMaterial()); this.aura.visible = false; this.aura.renderOrder = 43; this.root.add(this.aura);
-    this.roll = 0; this.rollV = 0; this.pitchV = 0; this.yawV = 0; this.yawVV = 0; this.hit0 = 0; this.pos = v3(); this.fwd = v3(); this.up = v3(); this.right = v3(); this.flap = [0, 0]; this.bob = 0; this.spin = 0; this.vis = { pos: this.pos, fwd: v3(), up: v3(), right: v3(), vel: v3(), s: 0, u: 0, h: 0, head: 0, steer: 0, slip: 0, grounded: true }; this.thr = 0; this.hidden = false; this.spinDir = 1; this.fall = null;
+    this.gauge = new THREE.Mesh(L.gauge, gaugeMaterial(L.gauge.userData.n)); this.root.add(this.gauge); this.gf = 0;
+    this.roll = 0; this.rollV = 0; this.pitchV = 0; this.yawV = 0; this.yawVV = 0; this.hit0 = 0; this.pos = v3(); this.fwd = v3(); this.up = v3(); this.right = v3(); this.flap = [0, 0]; this.bob = 0; this.spin = 0; this.vis = { pos: this.pos, fwd: v3(), up: v3(), right: v3(), vel: v3(), s: 0, u: 0, h: 0, head: 0, steer: 0, slip: 0, grounded: true }; this.thr = 0; this.hidden = false; this.spinDir = 1;
   }
   /** c: sim craft; a: interpolation 0..1 between previous and current sim state */
   update(c, pv, a, dt, t, cam) {
@@ -107,13 +112,11 @@ export class CraftVisual {
     const acc = (c.surgeT > 0 ? .035 : 0) - c.in.brake * .04 * Math.min(1, sp * 2); this.pitchV += ((c.grounded ? acc : c.pitch * .9) - c.landQ * .05 - this.pitchV) * damp(8, dt);
     const s = this.seed, bob = ((Math.sin(t * 2.1 + s) * .035 + Math.sin(t * 3.7 + s * 2.) * .018) * (1.15 - Math.min(1, sp)) + Math.sin(t * 41 + s) * .004 * sp) * SCALE;
     const yaw = this.yawV + (c.spinT > 0 ? this.spinDir * 12.56637 * (1 - (1 - c.spinA) ** 2.2) : 0), f = this.fwd.copy(V.fwd).multiplyScalar(Math.cos(yaw)).addScaledVector(V.right, Math.sin(yaw)), r0 = v3().crossVectors(f, V.up), u0 = V.up; f.multiplyScalar(Math.cos(this.pitchV)).addScaledVector(u0, Math.sin(this.pitchV)); const u1 = v3().crossVectors(r0, f), cr = Math.cos(this.roll), sr = Math.sin(this.roll);
-    this.up.copy(u1).multiplyScalar(cr).addScaledVector(r0, sr); this.right.crossVectors(f, this.up); const o = this.pos.clone().addScaledVector(V.up, ORIGIN_Y + bob + Math.abs(sr) * .62); const back = v3().copy(f).negate(), M = this.root.matrix.makeBasis(this.right, this.up, back); this.mat.uniforms.uRot.value.setFromMatrix4(M); M.scale(v3().setScalar(SCALE)).setPosition(o); if (this.fall) this.tumble(dt, M, o); this.root.matrixWorldNeedsUpdate = true; this.origin = o;
-    const dist = cam.position.distanceTo(o), fovK = Math.tan(cam.fov * Math.PI / 360) / .75, ld = dist * fovK < 19 ? 0 : dist * fovK < 60 ? 1 : 2; const show = !this.hidden && (!(c.dead > 0) || !!this.fall) && !(c.invuln > 0 && Math.sin(t * 40) > .4); this.lods.forEach((m, i) => m.visible = show && i === ld); this.shadow.visible = show;
-    const u = this.mat.uniforms, k = damp(12, dt); this.flap[0] += (Math.max(c.abL, c.in.brake * .8) - this.flap[0]) * k; this.flap[1] += (Math.max(c.abR, c.in.brake * .8) - this.flap[1]) * k; u.uFlap.value.set(...this.flap); this.thr += (c.thrustVis - this.thr) * damp(14, dt); u.uThr.value = this.thr; u.uHeat.value += (Math.max(.25 * this.thr, this.thr - .55) - u.uHeat.value) * damp(1.4, dt); u.uDmg.value = 1 - c.hull / c.spec.hull;
+    this.up.copy(u1).multiplyScalar(cr).addScaledVector(r0, sr); this.right.crossVectors(f, this.up); const o = this.pos.clone().addScaledVector(V.up, ORIGIN_Y + bob + Math.abs(sr) * .62); const back = v3().copy(f).negate(), M = this.root.matrix.makeBasis(this.right, this.up, back); this.mat.uniforms.uRot.value.setFromMatrix4(M); M.scale(v3().setScalar(SCALE)).setPosition(o); this.root.matrixWorldNeedsUpdate = true; this.origin = o;
+    const dist = cam.position.distanceTo(o), fovK = Math.tan(cam.fov * Math.PI / 360) / .75, ld = dist * fovK < 19 ? 0 : dist * fovK < 60 ? 1 : 2; const show = !this.hidden && !(c.dead > 0) && !(c.invuln > 0 && Math.sin(t * 40) > .4); this.lods.forEach((m, i) => m.visible = show && i === ld); this.shadow.visible = show; this.gauge.visible = show && dist * fovK < 150;
+    const u = this.mat.uniforms, k = damp(12, dt); this.flap[0] += (Math.max(c.abL, c.in.brake * .8) - this.flap[0]) * k; this.flap[1] += (Math.max(c.abR, c.in.brake * .8) - this.flap[1]) * k; u.uFlap.value.set(...this.flap); this.thr += (c.thrustVis - this.thr) * damp(14, dt); u.uThr.value = this.thr; u.uHeat.value += (Math.max(.25 * this.thr, this.thr - .55) - u.uHeat.value) * damp(1.4, dt); { const h = c.hull / c.spec.hull; if (h < this.dmg.hull - .012) this.gf = 1; this.dmg.update(dt, h); this.gf *= Math.exp(-dt * 6); this.gauge.material.uniforms.uB.value.set(h, this.dmg.lag, c.charging > .3 && h < 1 ? 1 : 0, this.gf); }
     u.uEye.value.copy(cam.position).applyMatrix4(M.clone().invert());
   }
-  /** knocked out: the hull is thrown clear and rolls over in the air until it goes up */
-  tumble(dt, M, o) { const F = this.fall; F.t += dt; F.v.y -= 15 * dt; F.p.addScaledVector(F.v, dt); F.a += F.w * dt; o.copy(F.p); M.makeRotationAxis(F.k, F.a).multiply(new THREE.Matrix4().makeBasis(F.x, F.y, F.z)); this.mat.uniforms.uRot.value.setFromMatrix4(M); M.scale(v3().setScalar(SCALE)).setPosition(o); }
   /** where the deck is, so the bodywork can reflect it */
   deck(f, u, sky, warm, lit, on, ring = 0) { const m = this.mat.uniforms; m.uRing.value.set(warm * 2, ring); m.uDP.value.set(...f.p); m.uDN.value.set(...f.u); m.uDT.value.set(...f.t); m.uDR.value.set(...f.r); m.uDW.value.set(f.hw, u, sky, on ? 1 : 0); m.uSkyV.value = sky; m.uWarm.value = warm; m.uDCol.value.set(.075 * sky + .06 * lit, .078 * sky + .05 * lit, .088 * sky + .032 * lit).addScalar(.004).add(v3().set(1, .8, .56).multiplyScalar(warm * .035)); }
 }

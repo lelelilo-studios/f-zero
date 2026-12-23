@@ -6,14 +6,16 @@ import { TU } from './gfx/trackmesh.js';
 import { SU } from './gfx/undersea.js';
 import { WU, driveWall } from './gfx/wavewall.js';
 import { LAYER } from './gfx/pipeline.js';
+import { Wreck } from './gfx/wreck.js';
 import { DT } from './sim.js';
 import { SCALE } from './ships.js';
 const rgb = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
 const LEAD = .07; // seconds
 export class Stage {
-  constructor(W) { this.W = W; this.pipe = W.pipe; this.fx = new FX(W.pipe.scene, { motes: W.pipe.q.motes ?? 200 }); this.fleet = []; this.acc = 0; this.time = 0; this.prev = []; this.f = W.track.newFrame(); this.flash = 0; this.quake = 0; this.rush = { k: 0, c: [1, .06, .42] }; this.moteAcc = 0; this.onEvent = () => { }; }
+  constructor(W) { this.W = W; this.pipe = W.pipe; this.fx = new FX(W.pipe.scene, { motes: W.pipe.q.motes ?? 200 }); this.fleet = []; this.acc = 0; this.time = 0; this.prev = []; this.f = W.track.newFrame(); this.flash = 0; this.quake = 0; this.rush = { k: 0, c: [1, .06, .42] }; this.moteAcc = 0; this.onEvent = () => { }; this.wrecks = []; this.grave = null; }
   setRace(race) {
-    for (const f of this.fleet) { this.pipe.scene.remove(f.root); this.pipe.removeCaster(f.shadow); f.mat.dispose(); f.aura.material.dispose(); } this.race = race; let k = 0; const own = race.player?.spec.id;
+    this.clearWrecks();
+    for (const f of this.fleet) { this.pipe.scene.remove(f.root); this.pipe.removeCaster(f.shadow); f.mat.dispose(); f.aura.material.dispose(); f.gauge.material.dispose(); } this.race = race; let k = 0; const own = race.player?.spec.id;
     this.fleet = race.craft.map((c, i) => { const p = paletteFor(c.spec, c.isPlayer, c.isPlayer ? 0 : k++); c.num = p.num; const v = new CraftVisual(this.W.ships, c.spec, p.pal, p.num, i * 1.7); v.cols = [p.pal.base, p.pal.a, p.pal.b].filter(Boolean).map(rgb); this.pipe.scene.add(v.root); this.pipe.addCaster(v.shadow, v.shadow.userData.depthMat); return v; }); this.prev = race.craft.map(c => this.snap(c)); this.acc = 0; this.wetT = 9; this.fx.reset(); this.pipe.clouds?.reset(); TU.uPadT.value.fill(-1e3); TU.uOn.value.set(0, 0, 0, 0); this.rush.k = 0;
   }
   snap(c, o = { pos: [0, 0, 0], fwd: [0, 0, 0], up: [0, 0, 0], vel: [0, 0, 0] }) { for (const k of ['s', 'u', 'h', 'head', 'steer', 'slip']) o[k] = c[k]; for (const k of ['pos', 'fwd', 'up', 'vel']) for (let i = 0; i < 3; i++) o[k][i] = c[k][i]; return o; }
@@ -36,12 +38,12 @@ export class Stage {
       // under water: the skin of air round the hull, and the bubbles it leaves hanging in the wake
       if (c.wet && !c.dead && !f.hidden && c.pos[1] < -.8) { const o = f.origin || f.pos; f.run = ((f.run || 0) + (7 + c.speed * .07) * dt) % 4096; f.subK = Math.min(1, (f.subK || 0) + dt * 3.5); const kk = Math.max(0, Math.min(1, (c.speed - 45) / 130)) * f.subK; if (kk > .02 && k < 8) wet.push({ pos: o, right: V.right, up: V.up, half: c.spec.half * SCALE, k: kk, run: f.run });
         if (k < 6 && dt > 0) { f.bub = (f.bub || 0) + dt * (c === P ? 430 : 120) * (.25 + kk); while (f.bub > 1) { f.bub--; const e = Math.random() < .5 ? -1 : 1, a = Math.random() ** .7, w = c.spec.half * SCALE, l = Math.random(), p = o.clone().addScaledVector(V.right, e * (w * (.55 + .75 * a))).addScaledVector(V.fwd, 1.2 - 5.5 * l).addScaledVector(V.up, -.35 + 1.15 * Math.random() * (1.2 - a)), out = 1.2 + 4.5 * Math.random(), q = .90 + .085 * Math.random(); fx.emit(fx.bu, p.x, p.y, p.z, ...c.vel.map((x, i) => x * q + V.right.getComponent(i) * e * out + V.up.getComponent(i) * (.4 + 2.2 * Math.random())), .45 + .75 * Math.random(), .014 + .060 * Math.random() ** 3, -2.2, .55, -1, .55 + .45 * Math.random(), 1.25, 0); } } } else f.subK = 0;
-      const ds = 170; if (c.ev.length) { for (const e of c.ev) { this.event(e, c, f); this.onEvent(e, c, f); } c.ev.length = 0; }
+      const ds = 170; if (c.ev.length) { for (const e of c.ev) { this.event(e, c, f); this.onEvent(e, c, f); } c.ev.length = 0; } f.seen = c.hull / c.spec.hull;
       if (c.scrape > .3 && c.speed > 20 && !c.dead) { const s = c.scrapeSide, p = f.pos.clone().addScaledVector(f.vis.right, s * 2.3 * SCALE).addScaledVector(f.vis.fwd, (-1 + Math.random() * 3) * SCALE); const n = f.vis.right.clone().multiplyScalar(-s); fx.sparks(p, n, null, c.vel, Math.min(14, Math.ceil(dt * 420 * Math.min(1, c.speed / 120))), .8); }
-      if (c.hull < c.spec.hull * .3 && !c.dead && Math.random() < dt * 30) fx.puff(f.pos.clone().addScaledVector(f.vis.fwd, -1.4).addScaledVector(f.up, .2), c.vel.map(x => x * .55), 1, .6, .35, .9, 2, .6);
+if (c.scrape > .3 && !c.dead && dt > 0 && f.dmg) { const e = c.scrapeSide; f.dmg.hit(f.dmg.at(e, 1.1 + Math.max(-1.6, Math.min(1.6, -V.head * e * 26))), [-e, 0, 0], dt * .42 * Math.min(1, c.speed / 90), 1.9, .50); }
+      if (k < 8) this.smoulder(c, f, dt);
       // spray torn off damp deck near the water
       if (k < 4 && c.grounded && c.speed > 90 && c.pos[1] < 27 && c.pos[1] > 1 && !tr.closed(c.s) && Math.random() < dt * 90) { fx.lit = sun; fx.puff(f.pos.clone().addScaledVector(f.vis.fwd, -3.5).addScaledVector(f.vis.up, -.65).addScaledVector(f.vis.right, (Math.random() - .5) * 2.2), c.vel.map(x => x * .62), 1, .30, .05, 0, 3, .5); }
-      if (f.fall) { const F = f.fall; if (k < 8 && dt > 0) { fx.fire(F.p, F.v.toArray().map(x => x * .5), 1, 1.2, .38, .4, 1); fx.puff(F.p, F.v.toArray().map(x => x * .4), 1, .9, .6, .9, 2, 1.0); } if (F.t > F.end) { this.blow(F.p, F.v.toArray().map(x => x * .84), f, 1); this.onBlow?.(cam.position.distanceTo(F.p)); f.fall = null; } }
       // charge lifts off the coils and climbs round the hull
       if (k < 5 && c.charging > .3 && !c.dead) { f.mAcc = (f.mAcc || 0) + dt * 95; while (f.mAcc > 1) { f.mAcc--; const a = Math.random() * 6.28, w = c.spec.half * SCALE * (1 + .5 * Math.random()); fx.motes(f.pos.clone().addScaledVector(V.right, Math.cos(a) * w).addScaledVector(V.fwd, (Math.random() - .3) * 5).addScaledVector(V.up, -.55), c.vel.map(x => x * .985), 1, [2.5, 26, 13], 1.6, .42, .017, 0, V.up); } }
     });
@@ -56,7 +58,7 @@ export class Stage {
     // rags of cloud torn loose around the road ahead: they stand still, and one flies through them
     if (P && dt > 0 && P.s > tr.sky[0] && P.s < tr.sky[4]) { const cl = this.pipe.clouds, d = cl.fog(P.pos[1] + P.vel[1] * .4); this.ragT = (this.ragT || 0) + dt * 70 * d * Math.min(1, P.speed / 120); while (this.ragT > 1) { this.ragT--; const e = Math.random() < .5 ? -1 : 1, s = P.s + 60 + 110 * Math.random(), f = tr.surface(tr.wrap(s), 0, this.f), o = e * (f.hw + 3 + 11 * Math.random()), h = -3 + 17 * Math.random() ** 1.4; fx.lit = .15; fx.puff(new THREE.Vector3(...f.p.map((x, i) => x + f.r[i] * o + f.u[i] * h)), f.r.map((x, i) => x * e * (3 + 9 * Math.random()) + f.t[i] * 6), 1, 2.4 + 2.6 * Math.random(), .42 * d, 0, 2, 1.0); } }
     { const F = this.lamp, a = F ? this.time - F.t : 9; if (F && a >= 0 && a < F.life) U.uLamp.value.set(F.p.x + F.v[0] * a, F.p.y + F.v[1] * a, F.p.z + F.v[2] * a, F.I * (1 - a / F.life) ** 2 * (.8 + .2 * Math.sin(this.time * 71))); else U.uLamp.value.w = 0; }
-    fx.update(dt, this.time, fleet, R.craft, cam); TU.uPace.value = Math.min(1, fx.camVel.length() / 150); const cs = P ? P.s : 0, [sv] = this.light(cs); this.pipe.sunVis = sv; fx.uMote.value = 1 - this.W.inside(cs) * .7;
+    this.ruin(dt, cam); fx.update(dt, this.time, fleet, R.craft, cam); TU.uPace.value = Math.min(1, fx.camVel.length() / 150); const cs = P ? P.s : 0, [sv] = this.light(cs); this.pipe.sunVis = sv; fx.uMote.value = 1 - this.W.inside(cs) * .7;
   }
   /** a craft goes through the surface: q 0 on the way in, 1 on the way out */
   splash(c, f, q) {
@@ -71,14 +73,54 @@ export class Stage {
     for (let i = 0, n = me ? 34 : 12; i < n; i++) { const e = i & 1 ? 1 : -1; fx.puff(p.clone().addScaledVector(V.right, e * (1.1 + Math.random() * 1.6)), c.vel.map((x, j) => x * (.90 + .085 * Math.random()) + V.right.getComponent(j) * e * (1 + 4 * Math.random())), 1, q ? .16 : .24, q ? .5 : .8, 0, 1.2, q ? .5 : .8); }
     if (me) { fx.sea.bow(k * (q ? .72 : 1), c.spec.half * SCALE, LEAD); this.quake = Math.max(this.quake, .55 * k); } f.drip = q ? 1.5 : .8;
   }
-  /** a craft goes up: fire, a wave through the air, bodywork and smoke */
-  blow(p, v, f, k = 1) {
-    const fx = this.fx, up = f.vis.up; fx.burst(p, v, 12 * k, .16, [1, .70, .40], 1.5); fx.fire(p, v, 7, 5.2 * k, 1.5, .55, 5); fx.fire(p, v, 9, 3.0 * k, 1.05, .8, 13); fx.ring(p, up, v, 16 * k, .34, [1, .50, .18], 1.4, 0, 1); this.flashAt(p, v, 800 * k, .5, [1, .50, .19]); fx.debris(p, v, 26, [...(f.cols || []), [.5, .5, .52], [.06, .06, .07]], 17); fx.sparks(p, up, null, v, 150, 2.4); fx.puff(p, v.map(x => x * .7), 26, 2.6, .8, .85, 12, 1.7); this.shakeAt(p, 1.5);
+  /** a blow leaves its mark where it fell, and may cost the craft a piece */
+  wound(t, v, c, f) {
+    const D = f.dmg, h = c.hull / c.spec.hull, lost = Math.max(0, (f.seen ?? 1) - h), V = f.vis, half = c.spec.half; let o = v?.c, side = 0, x = 0, z = 0;
+    if (t === 'bump') { let b = 9; for (const q of this.race.craft) if (q !== c && !q.dead) { const d = Math.hypot(q.pos[0] - c.pos[0], q.pos[1] - c.pos[1], q.pos[2] - c.pos[2]); if (d < b) { b = d; o = q; } } }
+    if (o && t !== 'wall') { const d = new THREE.Vector3(o.pos[0] - c.pos[0], o.pos[1] - c.pos[1], o.pos[2] - c.pos[2]).divideScalar(SCALE); x = d.dot(V.right); z = -d.dot(V.fwd); if (Math.abs(x) / half > Math.abs(z) / 4.2 * .8) side = Math.sign(x) || 1; } else { side = t === 'ko' || t === 'wreck' ? -c.koSide : c.hitSide || 1; z = Math.max(-2.6, Math.min(2.4, -V.head * side * 40)) * 2 + (Math.random() - .5) * 1.4; }
+    const p = [...(side ? D.at(side, Math.max(-2.4, Math.min(2.7, z * .45 + 1.15))) : D.tip(z > 0 ? 1 : -1, x * .55))], n = side ? [-side * .8, -.55, 0] : [0, -.1, z > 0 ? -1 : 1]; if (side) p[0] -= side * .06;
+    const str = t === 'slam' ? .16 : Math.min(1, .10 + lost * 5.2 + (t === 'ko' || t === 'wreck' ? .6 : 0)); if (lost < .004 && t !== 'slam' && t !== 'ko') return; D.hit(p, n, str, t === 'wall' ? .8 : .15, .60 + str * .40);
+    if (t === 'ko' || t === 'wreck' || str < .15) return; const id = D.shed(p, h); if (id < 0) return; const w = this.wreck(c, f, [id]), b = w.b[id]; if (!b) return; const dir = b.r.clone().applyQuaternion(w.q).normalize(); w.v.set(...c.vel); w.w.set(0, 0, 0); w.release(b, dir.multiplyScalar(5 + 4 * Math.random()).addScaledVector(V.up, 5 + 4 * Math.random()), 5); this.fx.sparks(b.p, V.up, null, c.vel, 26, 1.1); this.fx.debris(b.p, c.vel, 4, [f.cols[0], [.5, .5, .52], [.06, .06, .07]], 7);
+  }
+  /** smoke, sparks and in the end flames, out of the worst of the wounds */
+  smoulder(c, f, dt) {
+    const h = c.hull / c.spec.hull, w = f.dmg?.worst; if (!w || c.dead || dt <= 0 || h > .62 || w.a < .3) return; const fx = this.fx, p = new THREE.Vector3(...w.p).applyMatrix4(f.root.matrix), k = Math.min(1, (.62 - h) / .5) * w.a; if (c.wet) { if (Math.random() < dt * 60 * k) fx.emit(fx.bu, p.x, p.y, p.z, ...c.vel.map(x => x * .9 + (Math.random() - .5) * 4), .8, .05, -2, .5, -1, .8, 1.2, 0); return; }
+    if (Math.random() < dt * 46 * k) { fx.lit = .5; fx.puff(p, c.vel.map(x => x * .95), 1, .20 + .22 * k, .42 + .35 * k, .60 + .35 * k, 1.4, .55, .75); } if (h < .34 && Math.random() < dt * 9) fx.sparks(p, f.vis.up, null, c.vel, 5 + 9 * Math.random(), .55); if (h < .24 && Math.random() < dt * 34) fx.fire(p, c.vel.map(x => x * .86), 1, .42, .26, .40, 1);
+  }
+  wreck(c, f, only = null) { const small = this.wrecks.filter(w => w.only); if (only && small.length > 5) small[0].dead = true; const me = c === this.race.player, w = new Wreck(this.pipe.scene, this.pipe, f, c.spec, only, me && this.pipe.q.wreck ? 0 : 1); w.c = c; w.s = c.s; w.me = me; this.wrecks.push(w); return w; }
+  clearWrecks() { for (const w of this.wrecks || []) w.dispose(); this.wrecks = []; this.grave = null; }
+  /** a craft is finished: what was struck goes first, the body rolls on, and when the tanks go the rest lets go of itself */
+  breakUp(c, f, fuse = .46) {
+    const w = this.wreck(c, f), V = f.vis, sd = c.koSide || 1, q = sd > 0 ? 0 : 1, wet = c.wet, sp = Math.hypot(...c.koV); f.hidden = false; const v = new THREE.Vector3(...c.koV).multiplyScalar(.97).addScaledVector(V.right, sd * 6).addScaledVector(V.up, 5.5), spin = V.fwd.clone().multiplyScalar(-sd * 6.5).addScaledVector(V.up, -sd * 1.8).addScaledVector(V.right, -1.4);
+    w.launch(v, spin, { [12 + q]: 0, [16 + q]: .02, [18 + q]: .05, [4 + q]: .10, [14 + q]: .16, [22 + q]: .16, 1: .22, [8 + q]: .28, 20: .30 }); w.fuse = fuse; w.wet = wet; if (w.me) this.grave = w; const p = f.origin?.clone() || f.pos.clone(); this.fx.debris(p, c.koV, 12, [...(f.cols || []), [.5, .5, .52], [.06, .06, .07]], 9); this.flashAt(p, c.koV, 260, .22, [1, .62, .30]); this.shakeAt(p, .9);
+  }
+  /** every wreck on the road, one frame on */
+  ruin(dt, cam) {
+    if (!(dt > 0) || !this.wrecks.length) return; const tr = this.W.track, fx = this.fx, fr = this.gf ||= tr.newFrame(), out = this.gp ||= {}, nv = this.gn ||= { n: new THREE.Vector3(), wall: null, r: new THREE.Vector3(), h: 0, over: 0 };
+    for (const w of this.wrecks) {
+      const y = w.p.y, space = Math.max(0, Math.min(1, (y - 700) / 300)), wet = y < -1 && tr.under(w.s);
+      const env = { g: 17 * (1 - .92 * space), air: 1 - space, wet, ground: (p, b) => { tr.project(p.x, p.y, p.z, b.s ?? w.s, out); b.s = out.s; if (tr.inGap(out.s)) return null; const hw = tr.frameHW(out.s); if (Math.abs(out.u) > hw + 1.2 && !tr.closed(out.s)) return null; tr.surface(out.s, Math.max(-hw, Math.min(hw, out.u)), fr); nv.n.set(...fr.u); nv.h = (p.x - fr.p[0]) * fr.u[0] + (p.y - fr.p[1]) * fr.u[1] + (p.z - fr.p[2]) * fr.u[2]; if (nv.h > 30) return null; const over = Math.abs(out.u) - (hw - .9); nv.wall = over > 0 && nv.h < 1.5 && !tr.closed(out.s) ? nv.r.set(...fr.r).multiplyScalar(Math.sign(out.u)) : null; nv.over = over; return nv; },
+        clank: (b, vn) => { const d = cam.position.distanceTo(b.p); if (d < 160) { fx.sparks(b.p, nv.n, null, b.v.toArray(), Math.min(26, Math.round(vn * 1.6 * (.4 + b.m)) + 3), .55 + b.m * .5); if (b.m > .3) { fx.lit = .5; fx.puff(b.p.clone().addScaledVector(nv.n, -.2), b.v.toArray().map(x => x * .5), 2, .55, .34, .25, 3, .6); } this.onClank?.(d, Math.min(1, vn / 14) * (.35 + b.m)); } },
+        scrape: (p, n, v, k) => { b0 += dt / N * 170 * k; while (b0 > 1) { b0--; fx.sparks(p, n, null, v.toArray(), 1, .5 + .5 * k); } } }; let b0 = w.acc || 0; const N = Math.max(1, Math.ceil(dt * 120)); for (let i = 0; i < N; i++) w.step(dt / N, env); w.acc = b0; w.s = w.core?.s ?? w.b.find(Boolean)?.s ?? w.s;
+      if (w.fuse !== undefined && w.t >= w.fuse) { w.fuse = undefined; const at = w.p.clone(); w.blast(at.clone().addScaledVector(w.v, -.012), wet ? 7 : 11); this.blow(at, w.v.toArray(), w.f, 1, wet); this.onBlow?.(cam.position.distanceTo(at)); w.pops = wet ? [] : [.16 + .1 * Math.random(), .42 + .2 * Math.random()]; w.t1 = w.t; }
+      if (w.pops?.length && w.t - w.t1 > w.pops[0]) { w.pops.shift(); const b = w.b[6 + (Math.random() < .5 ? 0 : 1)] || w.b[2]; if (b) { fx.fire(b.p, b.v.toArray().map(x => x * .9), 4, 1.7, .7, .9, 5); fx.burst(b.p, b.v.toArray(), 5, .12, [1, .7, .4], 1.6, nv.n.clone()); fx.sparks(b.p, nv.n, null, b.v.toArray(), 40, 1.6); this.flashAt(b.p, b.v.toArray(), 260, .25, [1, .5, .2]); w.blast(b.p, 4); this.shakeAt(b.p, .5); } }
+      // what burns, burns as it goes; what is only hot, smokes
+      for (const b of w.b) if (b && b.free && b.p.distanceToSquared(cam.position) < 36000) { const v = b.v.toArray(), sp = b.v.length(); if (wet) { if (Math.random() < dt * 40 * (.3 + b.m)) fx.emit(fx.bu, b.p.x, b.p.y, b.p.z, ...v.map(x => x * .8 + (Math.random() - .5) * 3), .7 + .6 * Math.random(), .03 + .08 * Math.random() ** 2, -3, .6, -1, .8, 1.2, 0); continue; }
+        const f = b.fire * Math.min(1, b.heat * 1.25); if (f > .12 && Math.random() < dt * (12 + sp * .22) * f) fx.fire(b.p, v.map(x => x * .72), 1, .55 + .75 * b.m, .42, .62, 1.2); if (Math.random() < dt * (3 + 17 * b.fire * Math.min(1, b.heat + .22)) * (w.only ? .5 : 1)) { fx.lit = .45; fx.puff(b.p, v.map(x => x * .93), 1, .38 + .55 * b.m, .45 + .30 * Math.min(1, b.heat), .92, 1.6, .7 + .7 * b.m, .7); } }
+      w.write(); if (w.big && w.t > 4 && w.p.distanceTo(cam.position) > 420) w.dead = true;
+    }
+    this.wrecks = this.wrecks.filter(w => { if (w.dead) { w.dispose(); if (this.grave === w) this.grave = null; } return !w.dead; });
+  }
+  /** the tanks go: a flash, fire that rolls up into its own smoke, a wave through the air */
+  blow(p, v, f, k = 1, wet = false) {
+    const fx = this.fx, up = f.vis.up; this.shakeAt(p, 1.5); if (wet) { fx.burst(p, v, 7 * k, .14, [1, .8, .6], 1.2); this.flashAt(p, v, 500, .3, [1, .7, .45]); fx.ring(p, up, v, 14 * k, .4, [.5, .9, 1], 1.1, 0, 1); for (let i = 0; i < 160; i++) { const a = Math.random() * 6.28, b = Math.random() * 2 - 1, r = Math.sqrt(1 - b * b), s = 2 + 13 * Math.random(); fx.emit(fx.bu, p.x, p.y, p.z, v[0] * .9 + Math.cos(a) * r * s, v[1] * .9 + b * s, v[2] * .9 + Math.sin(a) * r * s, .8 + 1.2 * Math.random(), .04 + .22 * Math.random() ** 2, -4, 1.4, -1, .9, 1.3, 0); } fx.lit = 1; fx.puff(p, v.map(x => x * .85), 9, 2.2, .4, -1, 6, 1.2); return; }
+    fx.burst(p, v, 12 * k, .14, [1, .72, .42], 1.7, up); fx.fire(p, v, 8, 4.6 * k, 1.35, .62, 6); fx.fire(p, v, 12, 2.6 * k, 1.0, .85, 15); fx.ring(p, up, v, 16 * k, .34, [1, .50, .18], 1.2, 0, 1); this.flashAt(p, v, 800 * k, .5, [1, .50, .19]); fx.debris(p, v, 30, [...(f.cols || []), [.5, .5, .52], [.06, .06, .07]], 17); fx.sparks(p, up, null, v, 120, 2.4); fx.lit = .5; fx.puff(p, v.map(x => x * .96), 22, 1.9, .75, .92, 9, 1.5, .55);
   }
   /** light thrown on everything around, riding along at v and dying over life */
   flashAt(p, v, I, life, col) { const F = this.lamp; if (F && this.time - F.t < F.life && F.I * (1 - (this.time - F.t) / F.life) > I) return; this.lamp = { p: p.clone(), v: [...v], I, life, t: this.time }; U.uLampC.value.set(...col); }
   shakeAt(p, k) { const d = this.pipe.cam.position.distanceTo(p); this.quake = Math.max(this.quake, k / (1 + (d / 26) ** 2)); }
   event([t, v], c, f) {
+    if (t === 'wall' || t === 'bump' || t === 'slam' || t === 'slammed' || t === 'ko' || t === 'wreck') this.wound(t, v, c, f);
     const fx = this.fx, p = f.pos.clone(), V = f.vis, E = f.sE ||= { ch: 0, ram: 0, hit: 0, pad: 0, warn: 0 }, half = o => (f.origin || p).clone().add(new THREE.Vector3(o.pos[0] - c.pos[0], o.pos[1] - c.pos[1], o.pos[2] - c.pos[2]).multiplyScalar(.5)).addScaledVector(V.up, .15);
     if (t === 'pad') { TU.uPadT.value[v] = this.time; E.pad = 1; const w = c.vel.map(x => x * .80); fx.ring(p, V.fwd, w, 6.2, .46, [1, .08, .45], 5); fx.ring(p, V.fwd, c.vel.map(x => x * .9), 3.6, .34, [1, .5, .7], 3.4, .05); for (const x of [-.8, 0, .8]) fx.motes(p.clone().addScaledVector(V.right, x * c.spec.half * SCALE).addScaledVector(V.fwd, .5), c.vel.map(x => x * .93), c.isPlayer ? 14 : 6, [30, 3, 14], 4.5, .26, .022, 6, V.up); if (c.isPlayer) fx.burst(p.clone().addScaledVector(V.fwd, -3.0), c.vel, 2.4, .20, [1, .16, .5], 1.6, V.up); }
     else if (t === 'full') { fx.ring(p, V.up, c.vel, 5.5, .5, [.1, 1, .55], 3); fx.motes(p, c.vel, 30, [4, 30, 16], 5, .6, .02, 0, V.up); }
@@ -86,9 +128,9 @@ export class Stage {
     else if (t === 'spin') { f.spinDir = v; fx.motes(p, c.vel, 36, c.isPlayer ? [8, 24, 34] : [34, 9, 4], 11, .34, .024); }
     else if (t === 'slam') { const o = v.c, q = half(o), w = c.vel.map((x, i) => (x + o.vel[i]) / 2); fx.burst(q, w, 4.4, .24, [1, .74, .42], 4.4, V.up); fx.ring(q, v.spin ? V.up : V.right, w, 4.6, .30, v.counter ? [.4, .85, 1] : [1, .6, .22], 2.6, 0, 1); this.flashAt(q, w, 190, .20, v.counter ? [.4, .8, 1] : [1, .62, .30]); fx.sparks(q, V.right.clone().multiplyScalar(v.side).addScaledVector(V.up, .5), null, c.vel, 80, 1.5); fx.debris(q, c.vel, 5, [[.55, .55, .57], [.08, .08, .09]], 9); this.shakeAt(q, .55); }
     else if (t === 'slammed') { E.hit = 1; const o = v.c; E.hs = o && (o.pos[0] - c.pos[0]) * V.right.x + (o.pos[1] - c.pos[1]) * V.right.y + (o.pos[2] - c.pos[2]) * V.right.z < 0 ? -1 : 1; }
-    else if (t === 'ko') { const w = new THREE.Vector3(...c.koV), sd = c.koSide; f.fall = { t: 0, end: c.isPlayer ? .42 : .58, p: f.origin?.clone() || p.clone(), v: w.addScaledVector(V.right, sd * 9 - w.dot(V.right)).addScaledVector(V.up, 14).addScaledVector(V.fwd, 2), a: 0, w: -sd * 13, k: V.fwd.clone().addScaledVector(V.right, .35 * sd).normalize(), x: V.right.clone(), y: V.up.clone(), z: V.fwd.clone().negate() }; fx.burst(p, c.koV, 7, .3, [1, .6, .3], 5); fx.sparks(p, V.up, null, c.koV, 90, 1.8); }
+    else if (t === 'ko') { fx.burst(p, c.koV, 6, .16, [1, .6, .3], 2.6, V.up); fx.sparks(p, V.up, null, c.koV, 60, 1.8); this.breakUp(c, f, .46); }
     else if (t === 'wall') { const s = c.hitSide || 1; fx.sparks(p.clone().addScaledVector(V.right, s * 1.5), V.right.clone().multiplyScalar(-s), null, c.vel, Math.min(90, 14 + v * 3), 1.1); if (v > 12) fx.puff(p.addScaledVector(V.right, s * 1.3), c.vel.map(x => x * .6), 4, .8, .4, .6); }
     else if (t === 'bump' && v > 3) fx.sparks(p.addScaledVector(V.right, (c.hitSide || 0) * 1.35), V.up, null, c.vel, Math.min(40, 6 + v * 2), .8); else if (t === 'land') { for (const s of [-1, 1]) fx.sparks(p.clone().addScaledVector(V.up, -.58).addScaledVector(V.right, s * .9), V.up, null, c.vel, Math.round(12 + v * 36), .7); fx.puff(p.addScaledVector(V.up, -.58), c.vel.map(x => x * .5), 7, 1.1, .3 * v, 0, 7); }
-    else if (t === 'wreck') this.blow(p, V.fwd.clone().multiplyScalar(50).toArray(), f, .8);
+    else if (t === 'wreck') this.breakUp(c, f, .34); else if (t === 'respawn') { f.dmg.heal(); }
   }
 }
