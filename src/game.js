@@ -19,7 +19,7 @@ export class Game {
     Object.assign(this, { W, ui, audio, pipe: W.pipe, track: W.track }); this.set = opt.settings || loadSettings(); this.rec = store.get('records2', { lap: null, cum: null, race: {} });
     this.input = new Input(); this.stage = new Stage(W); this.chase = new ChaseCam(W.track); this.cine = new CineCam(W.track); this.state = 'boot'; this.t = 0; this.edges = { surge: false, shunt: 0, attack: false, spin: false }; this.slow = 0; this.slowK = 1; this.km = (W.track.length * KMH / 3600).toFixed(1);      // lap length on the speedometer's scale
     this.shot = 0; this.shotT = 0; this.veil = 1; this.veilTo = 0; this.ev = []; this.auto = opt.auto || 'high'; this.ft = []; this.hold = 0;
-    ui.setMap(W.track); ui.act = a => this[a]?.(); ui.sound = s => audio.ui(s); ui.onback = () => this.back(); this.stage.onEvent = (e, c, f) => this.event(e, c, f); this.stage.onBlow = d => audio.ctx && d < 220 && this.state !== 'title' && audio.blast(1.2 / (1 + (d / 45) ** 2)); this.applySettings(); this.bindTouch();
+    ui.setMap(W.track); ui.act = a => this[a]?.(); ui.sound = s => audio.ui(s); ui.onback = () => this.back(); this.stage.onEvent = (e, c, f) => this.event(e, c, f); this.stage.onClank = (d, k) => audio.ctx && this.state !== 'title' && audio.clank(k / (1 + (d / 22) ** 2), Math.min(1, k)); this.stage.onBlow = d => audio.ctx && d < 220 && this.state !== 'title' && audio.blast(1.2 / (1 + (d / 45) ** 2)); this.applySettings(); this.bindTouch();
     addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'race') this.pause(); }); addEventListener('resize', () => this.resize()); this.resize();
   }
   save() { store.set('settings', this.set); }
@@ -115,7 +115,7 @@ export class Game {
     stage.nearFade = this.state === 'race' && !r.auto && !this.doneT ? (this.chase.mode === 1 ? .32 : 1) : 0; stage.update(frozen ? 0 : dt, cam); pipe.lens.ca = st === 'race' ? 1 + Math.max(0, P.speed / 168 - 1) * 2.2 + P.hit * 4 : .6;
     if (this.state === 'race' && !P.finished && !r.auto) this.raceHud(dt, P, cam); const hurt = st === 'race' ? Math.max(P.hit * .8, P.hull < P.spec.hull * .22 && !P.dead ? .28 + .16 * Math.sin(this.t * 9) : 0, P.dead > 0 ? .5 : 0) : 0; ui.hurt(hurt); if (!(this.state === 'race' && !P.finished && !r.auto)) ui.calm();
     this.W.structs.lights.value.set(r.time < 0 ? Math.max(0, Math.floor((r.time + 3.0) / .6) + 1) : 5, r.time >= 0 && r.time < 4 ? 1 : 0); if (r.time > 6) this.W.structs.lights.value.set(0, 0);
-    if (this.ghostV && this.race.auto) this.ghostV.mesh.visible = false; pipe.render(Math.max(dt, 1e-3), stage.time, f.pos, this.at ?? vis.s); this.audio.update(dt, { state: this.state, race: r, P, cam, fleet: stage.fleet, inside: this.W.inside(P.s), frozen, under: P.wet ? 1 : 0 });
+    if (this.ghostV && this.race.auto) this.ghostV.mesh.visible = false; pipe.render(Math.max(dt, 1e-3), stage.time, f.pos, this.at ?? vis.s); this.audio.update(dt, { state: this.state, race: r, P, cam, fleet: stage.fleet, inside: this.W.inside(P.s), frozen, under: P.wet ? 1 : 0, space: this.state === 'race' || this.state === 'pause' ? Math.max(0, Math.min(1, (P.pos[1] - 850) / 450)) : 0 });
   }
   raceHud(dt, P, cam) {
     if (this.mode === 'trial') this.showGhost(cam);
