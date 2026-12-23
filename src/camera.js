@@ -44,7 +44,7 @@ export class DiveCam {
   /** a: seconds since the nose touched (below zero before it) */
   update(cam, vis, a, quake = 1) {
     const s = (x, y, v) => { const t = Math.max(0, Math.min(1, (v - x) / (y - x))); return t * t * (3 - 2 * t); }, up = s(-.004, .13, a), e = this.e, q = Math.max(0, a) < .2 && a > 0 ? Math.exp(-a * 16) * quake : 0, n = (k, o) => Math.sin(a * k + o) * q;
-    cam.position.copy(e).addScaledVector(this.f, 17 + up * 9).addScaledVector(this.r, -15 - up * 5).setY(3.4 + up * .8 + n(320, 0) * .22); cam.up.set(this.r.x * -.05, 1, this.r.z * -.05).normalize();
+    cam.position.copy(e).addScaledVector(this.f, 17 + up * 3).addScaledVector(this.r, -15 - up * 1).setY(3.4 + up * .8 + n(320, 0) * .22); cam.up.set(this.r.x * -.05, 1, this.r.z * -.05).normalize();
     this.l.copy(vis.pos).lerp(e, s(-.03, .012, a)); this.l.y += 1 + up * 9.5; this.l.x += n(410, 1) * .5; this.l.y += n(370, 2) * .5; cam.lookAt(this.l); cam.fov = 36 + 34 * s(-.045, .15, a);
   }
 }

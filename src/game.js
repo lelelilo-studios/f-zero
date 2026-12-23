@@ -58,8 +58,8 @@ export class Game {
   diving(r) {
     const P = r.player, st = this.stage, on = this.dive;
     if (!on) { const left = this.state === 'race' && this.set.dive !== 0 && P.speed > 110 && !(P.dead > 0) && !P.finished && !r.auto ? -this.track.delta(P.s, this.track.sea[0]) : -1; if (left <= 0 || left > P.speed * .075 || this.lookBack) return 1; this.dive = { hit: st.hitAt, t: this.t }; this.slow = 0; this.pipe.first = true; return .24; }
-    if (this.state !== 'race' || P.dead > 0 || this.t - on.t > 2.4 || st.hitAt !== on.hit && st.time - st.hitAt > .185) { this.dive = null; this.pipe.first = true; st.wetT = 0; this.slow = 0; this.slowmo(.5, .4); return .4; }
-    return st.hitAt === on.hit ? .24 : .20;
+    if (this.state !== 'race' || P.dead > 0 || this.t - on.t > 2.4 || st.hitAt !== on.hit && st.time - st.hitAt > .170) { this.dive = null; this.pipe.first = true; st.wetT = 0; this.slow = 0; this.slowmo(.5, .4); return .4; }
+    if (st.hitAt === on.hit) return .24; if (!on.lens && st.time - st.hitAt > .120) { on.lens = 1; st.wetT = 0; } return .20;
   }
   /** time drops to k and climbs back over d seconds */
   slowmo(d, k) { if (d >= this.slow) { this.slow = this.slow0 = d; this.slowK = k; } }
