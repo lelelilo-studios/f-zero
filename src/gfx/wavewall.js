@@ -1,8 +1,8 @@
-// Where a grandstand would be there is a wall of the sea instead: a breaking wave a third of a kilometre long, skinned with ten thousand loose plates of
+// Where a grandstand would be there is a wall of the sea instead: a breaking wave a third of a kilometre long, skinned with twenty thousand loose plates of
 // mother-of-pearl, each hung from its top edge and free to swing. The wind writes on it all day. Craft going by tear a wake through it, and a gannet, drawn
 // only by plates turned to show their gilded backs, flies along beside whoever comes past.
 import { THREE, litMaterial } from './lib.js';
-const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), ROWS = 30, W = 1.12, HP = Math.PI / 2;
+const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), ROWS = 42, W = .84, HP = Math.PI / 2;
 export const WU = { uWake: { value: Array.from({ length: 6 }, () => new THREE.Vector4(-1e4, 0, 0, 0)) }, uBird: { value: new THREE.Vector4(300, 13, 0, 1) }, uGust: { value: .5 }, uEyeP: { value: new THREE.Vector4(0, 0, 0, 0) }, uEyeF: { value: new THREE.Vector3(1, 0, 0) } };
 /** the wave in section: across the road and up, b from 0 at its foot to 1 at the lip */
 export const face = b => { const a = b * 1.72; return [27.2 + 20.5 * Math.sin(a), .9 + 21.6 * (1 - Math.cos(a)) / (1 - Math.cos(1.72))]; };
@@ -16,23 +16,23 @@ export function buildWaveWall({ F, K, col, M, LC, s0, s1, bay }) {
   const mat = litMaterial({ uniforms: WU, side: THREE.DoubleSide, vdecl: `in vec4 iP,iA,iD;uniform vec4 uWake[6],uBird;uniform vec4 uEyeP;uniform vec3 uEyeF;uniform float uGust;out vec4 vK;
     float seg(vec2 p,vec2 a,vec2 b,float ra,float rb){vec2 q=p-a,d=b-a;float h=clamp(dot(q,d)/dot(d,d),0.,1.);return length(q-d*h)-mix(ra,rb,h);}
     /* a gannet from the side and a little above: spear of a head, long cigar body, wedge tail, two crooked wings on one beat */
-    float bird(vec2 p,float t){float w=sin(t),b=seg(p,vec2(-4.2,.0),vec2(3.6,.25),.55,1.05);b=min(b,seg(p,vec2(3.6,.25),vec2(6.2,.10),.95,.62));b=min(b,seg(p,vec2(6.2,.10),vec2(8.6,-.25),.55,.06));b=min(b,seg(p,vec2(-4.2,0.),vec2(-7.6,.15),.62,.12));
-      vec2 e=vec2(-.6,4.2*w+1.2),h=vec2(-5.6,4.2*w+1.2+5.6*sin(t-.75));b=min(b,seg(p,vec2(1.2,.6),e+vec2(1.6,0.),1.5,1.15));b=min(b,seg(p,e+vec2(1.6,0.),h,1.15,.16));vec2 e2=vec2(3.0,3.0*w+1.6),h2=vec2(1.6,3.0*w+1.6+5.2*sin(t-.75));b=min(b,seg(p,vec2(2.,.4),e2+vec2(1.4,0.),1.1,.85));return min(b,seg(p,e2+vec2(1.4,0.),h2,.85,.12));}`,
+    float bird(vec2 p,float t,out float tip){float w=sin(t),b=seg(p,vec2(-4.2,.0),vec2(3.6,.25),.55,1.05);b=min(b,seg(p,vec2(3.6,.25),vec2(6.2,.10),.95,.62));b=min(b,seg(p,vec2(6.2,.10),vec2(8.6,-.25),.55,.06));b=min(b,seg(p,vec2(-4.2,0.),vec2(-7.6,.15),.62,.12));
+      float bd=b;vec2 e=vec2(-.6,4.2*w+1.2),h=vec2(-5.6,4.2*w+1.2+5.6*sin(t-.75));b=min(b,seg(p,vec2(1.2,.6),e+vec2(1.6,0.),1.5,1.15));b=min(b,seg(p,e+vec2(1.6,0.),h,1.15,.16));vec2 e2=vec2(3.0,3.0*w+1.6),h2=vec2(1.6,3.0*w+1.6+5.2*sin(t-.75));b=min(b,seg(p,vec2(2.,.4),e2+vec2(1.4,0.),1.1,.85));/* the outer third of each wing is dark bronze */tip=max(smoothstep(3.0,2.4,length(p-h)),smoothstep(2.7,2.1,length(p-h2)))*step(.25,bd);return min(b,seg(p,e2+vec2(1.4,0.),h2,.85,.12));}`,
     vmain: `float s=iA.w,b=iD.w,r=iP.w,t=uTime;vec3 A=iA.xyz,Dn=iD.xyz,Nn=normalize(cross(Dn,A));
       // wind: long swells that travel along the wall, cat's-paws on top of them, and a flutter of each plate's own
       float sw=vnoise(vec2(s*.030-t*.55,b*.10+t*.13)),cp=vnoise(vec2(s*.12-t*2.1,b*.24)),th=.10+uGust*(1.15*smoothstep(.30,.85,sw)+.55*cp*cp)+.10*sin(t*(5.+3.*r)+r*40.)*(.25+sw);
       for(int i=0;i<6;i++){float d=s-uWake[i].x,k=uWake[i].y;if(k<.02)continue;float a=-d;th+=k*(1.15*exp(-sq((a-2.)/9.))+step(0.,a)*exp(-a/42.)*(.42+.40*sin(a*.42-t*3.+r)));}
       th=min(th,1.35);
       // the gannet. For whoever is racing past it is drawn the way it looks from the seat, so it keeps its shape at any angle; otherwise it wanders along the wall
-      vec2 bp;if(uEyeP.w>0.){vec3 rl=iP.xyz+Dn*.4-uEyeP.xyz;float az=max(dot(rl,uEyeF),1.);bp=vec2((.64-dot(rl,vec3(-uEyeF.z,0.,uEyeF.x))/az)/(.0275*uEyeP.w),(rl.y/az-.165)/(.0225*uEyeP.w));if(az<=1.)bp=vec2(99.);}else bp=vec2((s-uBird.x)*uBird.w,b-uBird.y)/(1.3*max(-uEyeP.w,.01));
-      float q=smoothstep(.40,-.40,bird(bp,uBird.z)+(r-.5)*.30);
+      vec2 bp;if(uEyeP.w>0.){vec3 rl=iP.xyz+Dn*.4-uEyeP.xyz;float az=max(dot(rl,uEyeF),1.);bp=vec2((.64-dot(rl,vec3(-uEyeF.z,0.,uEyeF.x))/az)/(.0345*uEyeP.w),(rl.y/az-.172)/(.0280*uEyeP.w));if(az<=1.)bp=vec2(99.);}else bp=vec2((s-uBird.x)*uBird.w,b-uBird.y)/(1.3*max(-uEyeP.w,.01));
+      float tip,q=smoothstep(.30,-.30,bird(bp,uBird.z,tip)+(r-.5)*.18);
       vec3 dr=Dn*cos(th*(1.-q))+Nn*sin(th*(1.-q));const float HH=${(H * 1.07).toFixed(3)};vec3 md=iP.xyz+dr*HH*.5,nr=cross(A,dr)*-1.;float fl=q*3.14159;vec3 d2=dr*cos(fl)+nr*sin(fl);/* a plate that turns spins about its own middle, so the gilded side lies where the pearl was */
-      w=vec4(md+A*position.x*${(W * .985).toFixed(3)}+d2*(position.y-.5)*HH,1.);vN=normalize(cross(A,d2)*-1.);vK=vec4(r,q,dot(Nn,vN),s+b*1.7);`,
+      w=vec4(md+A*position.x*${(W * .985).toFixed(3)}+d2*(position.y-.5)*HH,1.);vN=normalize(cross(A,d2)*-1.);vK=vec4(r,q+4.*step(.5,tip),dot(Nn,vN),s+b*1.7);`,
     decl: 'in vec4 vK;', surf: `float back=gl_FrontFacing?0.:1.;vec3 V=normalize(uCam-vW);float nv=sat(abs(dot(s.N,V))),r=vK.x;vec2 e=abs(vUv-.5);float ed=smoothstep(.47,.50,max(e.x,e.y));
       // thin layers of shell: the colour slides with the angle it is seen from
       vec3 pearl=mix(vec3(.62,.66,.70),.50+.42*cos(6.2832*(nv*1.15+r*.10+vUv.y*.06+vK.w*.021-uTime*.05+vec3(0.,.33,.62))),.55),gold=vec3(.96,.60,.22)*(.85+.25*r);
       s.N=normalize(s.N+(vec3(hash12(vec2(r,1.)),hash12(vec2(r,2.)),hash12(vec2(r,3.)))-.5)*.07+cross(s.N,vec3(0,1,0))*(vUv.x-.5)*.10);
-      bool gilt=back>.5;s.albedo=gilt?gold:pearl;s.metal=gilt?.95:.72;s.rough=gilt?.24:.17;s.albedo*=1.-.42*ed*(1.-smoothstep(.10,.45,max(fwidth(vUv.x),fwidth(vUv.y))));s.ao=.80+.2*sat(vK.z);if(gilt){s.emissive=gold*.50;s.mask=.0;}` });
+      bool gilt=back>.5;s.albedo=gilt?gold:pearl;s.metal=gilt?.95:.72;s.rough=gilt?.24:.17;s.albedo*=1.-.42*ed*(1.-smoothstep(.10,.45,max(fwidth(vUv.x),fwidth(vUv.y))));s.ao=.80+.2*sat(vK.z);if(gilt){bool dark=vK.y>3.5;float sh=.45+.75*fract(r*7.3);gold=mix(vec3(.98,.52,.13),vec3(1.,.74,.36),fract(r*3.7))*sh;s.albedo=dark?vec3(.16,.055,.025):gold;s.emissive=dark?vec3(.10,.028,.010):gold*.30;s.rough=.30;s.mask=.0;}` });
   const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.name = 'wavewall'; m.matrixAutoUpdate = false; return m;
 }
 const near = [], wake = { x: 300, z: 0, d: 1 };
