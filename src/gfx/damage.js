@@ -56,12 +56,13 @@ export const WRECK_M = `{int k=int(aCk.x+.5);vCk=aCk.xy;if(vMat<9||vMat>12){floa
 export const WRECK_F = `flat in vec2 vCk;uniform vec4 uCc[${NP}],uCq[${NP}],uCp[${NP}];uniform float uFade;vec3 qrot(vec4 q,vec3 v){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}`;
 export const WRECK_0 = `int ck=int(vCk.x+.5);vec4 cq=uCq[ck];uRot=mat3(qrot(cq,vec3(1,0,0)),qrot(cq,vec3(0,1,0)),qrot(cq,vec3(0,0,1)));uEye=qrot(vec4(-cq.xyz,cq.w),uCam-uCp[ck].xyz)/${SCALE}+uCc[ck].xyz;if(uFade<.999&&hash12(gl_FragCoord.xy)>uFade)discard;`;
 export const WRECK_S = `{float hot=uCp[ck].w,ch=uCc[ck].w,sd=9.;if(vCk.y>.5){sd=ripAt(p,vPart.z,uCuts[int(vPart.w+.5)]);if((sd<0.)!=(vCk.y<1.5))discard;}float e=abs(sd),n1=n3(p*vec3(6.,6.,4.)),fine=n3(p*27.);
-      if(vMat==10){float h=smoothstep(.40,.44,abs(fract((p.x+p.z)*5.5)-.5));s.albedo=mix(vec3(.30,.32,.17),vec3(.52,.50,.47),smoothstep(.35,.6,n1))*(1.-.5*h)*(.6+.5*fine);s.metal=.75;s.rough=.45;s.coat=0.;s.ao=1.;s.emissive=vec3(1.,.20,.03)*hot*hot*.5*smoothstep(.45,.8,n1);}
+      if(vMat==10){float h=smoothstep(.40,.44,abs(fract((p.x+p.z)*5.5)-.5));s.albedo=mix(vec3(.30,.32,.17),vec3(.52,.50,.47),smoothstep(.35,.6,n1))*(1.-.5*h)*(.35+.5*fine)*mix(.12,1.,smoothstep(.30,.62,n1+.25*(fine-.5)));s.metal=.55;s.rough=.62;s.coat=0.;s.ao=1.;s.emissive=vec3(1.,.20,.03)*hot*hot*.5*smoothstep(.45,.8,n1);}
       else if(vMat==11){float t=vC.a;s.albedo=t<.3?vec3(.015):t<.55?vec3(.75,.20,.02):t<.75?vec3(.60,.33,.17):vec3(.55,.52,.05);s.metal=t>.55&&t<.75?1.:0.;s.rough=.5;s.coat=0.;s.ao=1.;s.emissive=vec3(0);}
       else if(vMat==12){float a=atan(n.y,n.x);s.albedo=heat(sat(.25+.5*n1+.3*sin(p.z*9.)))*(.45+.6*fine);s.metal=1.;s.rough=.36;s.coat=0.;s.ao=.75+.25*sin(p.z*40.);s.emissive=vec3(1.,.24,.035)*hot*hot*1.6*smoothstep(.40,.75,n1+.15*sin(p.z*17.));}
       else{
         // the inside of the skin, then the torn lip: bent bare metal, glowing while it is fresh
         if(!gl_FrontFacing&&(vMat==0||vMat==1)){float h;s.albedo=ribs(p,h);if(vMat==1)s.albedo=vec3(.03)+.05*h;s.metal=.65*float(vMat==0);s.rough=.5;s.coat=0.;s.ao=.65+.35*h;s.emissive=vec3(0);}
+        if(vMat==2){float so=smoothstep(.34,.72,n1*.75+fine*.35);s.albedo*=mix(.10,.62,so);s.rough=mix(.75,.46,so);s.metal=mix(.25,1.,so);}
         if(vMat==3){float cr;vec3 id=crush(p*vec3(6.,6.,5.),cr);float l=smoothstep(.05,.0,cr)*step(.30,n1);s.albedo=mix(s.albedo,vec3(.75,.80,.82),l*.8);s.rough=mix(s.rough,.5,l);s.N=normalize(s.N+uRot*id*.10);}
         float b=smoothstep(.30,.02,e+(n1-.5)*.34)*(.35+.65*ch);s.albedo=mix(s.albedo,vec3(.030,.028,.026),b*.92);s.coat*=1.-b;s.rough=mix(s.rough,.8,b);
         float l=smoothstep(.050+.05*n1,.018+.03*n1,e);if(vMat==1)l*=.25;s.albedo=mix(s.albedo,vec3(.62,.60,.56)*(.5+.6*fine),l);s.metal=mix(s.metal,1.,l);s.rough=mix(s.rough,.38,l);

@@ -101,7 +101,7 @@ vec3 shade(Surf s,vec3 P){
   float so=sat(pow(nv+s.ao,exp2(-16.*r-1.))-1.+s.ao);c+=env*envBRDF(F0,r,nv)*so;
   if(s.coat>0.){float cr=sqrt(sqrt(min(1.,sq(sq(s.coatRough))+kn*kn+kn*.12))),ca=cr*cr;vec3 Nc=s.Ng;float cnv=max(dot(Nc,V),1e-3),Fc=(.04+.96*pow(1.-cnv,5.))*s.coat;vec3 Rc=reflect(-V,Nc);vec3 ce=mix(envSample(Rc,cr)*s.sky*wt,cg,ck*.85);ce=REFLECT_HOOK(Rc,P,cr,ce);
     c=c*(1.-Fc)+ce*Fc*mix(.35,1.,s.ao);float cnh=sat(dot(Nc,H)),cnl=sat(dot(Nc,L));c+=E*cnl*s.coat*(.04+.96*pow(1.-vh,5.))*D_GGX(cnh,max(ca,.004))*V_Sm(cnv,cnl,max(ca,.004));}
-  if(uLamp.w>.01){vec3 q=uLamp.xyz-P;float q2=dot(q,q);if(q2<9000.){float iq=inversesqrt(q2);c+=(dif+F0*.35)*uLampC*uLamp.w*(sat(dot(N,q)*iq)*.85+.15)/(q2+7.)*sq(1.-q2/9000.);}}
+  if(uLamp.w>.01){vec3 q=uLamp.xyz-P;float q2=dot(q,q);if(q2<9000.){float iq=inversesqrt(q2);c+=(dif+F0*.35)*uLampC*uLamp.w*(sat(dot(N,q)*iq)*.85+.15)/(q2+30.)*sq(1.-q2/9000.);}}
   c+=dif*s.extra+s.emissive;return c;}
 `;
 const HEAD_V = /* glsl */`precision highp float;precision highp int;precision highp sampler2DShadow;`;
