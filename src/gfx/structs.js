@@ -6,7 +6,7 @@ import { LAYER } from './pipeline.js';
 import { buildLagoon, LOCAL_SURF } from './lagoon.js';
 import { buildLadder } from './ladder.js';
 import { buildWaveWall } from './wavewall.js';
-export const M = { CONC: 0, WHITE: 1, STEEL: 2, GLASS: 3, SCREEN: 4, LAMP: 5, FABRIC: 6, SEAT: 7, ORANGE: 8, START: 9, METAL: 10, PRINT: 11, TIMBER: 12, CITY: 13 };
+export const M = { CONC: 0, WHITE: 1, STEEL: 2, GLASS: 3, SCREEN: 4, LAMP: 5, FABRIC: 6, DEEP: 7, ORANGE: 8, START: 9, METAL: 10, PRINT: 11, TIMBER: 12, CITY: 13 };
 export const LC = { WARM: 0, CYAN: 1, AMBER: 2, RED: 3, WHITE: 4, TEAL: 5, GREEN: 6 };
 const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), A3 = a => v(a[0], a[1], a[2]), lerp = (a, b, t) => a + (b - a) * t, UP = v(0, 1, 0);
 
@@ -172,7 +172,7 @@ export async function buildStructures(world, tex) {
       vec2 q=vUv/vec2(.94,.94),fw=fwidth(q),f=abs(fract(q)-.5);float ln=1.-smoothstep(.04,.04+max(fw.x,fw.y)*1.2,.5-max(f.x,f.y)),bus=1.-smoothstep(.02,.02+fw.y,abs(f.y-.2)),lod=smoothstep(.3,.9,max(fw.x,fw.y));ln=mix(ln,.16,lod);bus=mix(bus,.1,lod);s.albedo=mix(vec3(.008,.014,.042)*(.7+.6*hash12(floor(q))),vec3(.62,.40,.14),ln*.8);s.albedo=mix(s.albedo,vec3(.35),bus*.25);s.spec=vec3(.06);s.rough=.16;s.coat=.8;s.coatRough=.05;
     }else if(m==6){vec3 b=vM.y==0?vec3(.84,.775,.72):vM.y==1?vec3(.46,.12,.045):vec3(.56,.34,.12);b*=.86+.2*big;if(vM.y>0){float bt=abs(fract(vUv.y)-.5);b*=1.-.25*smoothstep(.40,.5,bt);b*=.85+.3*vnoise(P.xy*2.1+P.z);}s.albedo=b;s.rough=.8;s.trans=vM.y==0?.55:.8;
       s.extra=b*0.;vec3 V=normalize(uCam-P);float th=sat(dot(-N,uSunDir));s.emissive=b*(uSunE*vec3(.92,1.,1.5)*th*(vM.y==0?.055:.10)*sunShadow(P-N*.4,-N)+irradiance(-N)*(vM.y==0?.38:.2));
-    }else if(m==7){float row=fract(vUv.y*float(1));vec3 b=vM.y==0?vec3(.035,.055,.085):vec3(.075,.036,.028);s.albedo=mix(b,vec3(.20),step(.6,N.y)*.45);s.rough=.7;s.sky=.55;
+    }else if(m==7){s.albedo=vec3(.022,.105,.150);s.rough=.45;s.sky=.8;
     }else if(m==8){s.albedo=vec3(.72,.19,.04)*(.85+.25*big);s.rough=.4;s.coat=.4;
     }else if(m==9){float on=step(float(vM.y)+.5,uLights.x);vec3 c=uLights.y>.5?vec3(.05,1.,.35):vec3(1.,.04,.02);s.albedo=vec3(.02);s.coat=1.;s.emissive=c*max(on,uLights.y)*22.;
     }else if(m==10){s.albedo=vec3(.55);s.metal=1.;s.rough=.35;
