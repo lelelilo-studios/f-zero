@@ -18,18 +18,18 @@ export class Blast {
       fs: deck + `uniform highp sampler3D tN3;uniform vec4 uA[${NB}],uB[${NB}],uC[${NB}],uW[${NB}];flat in int vB;flat in vec3 vF;flat in vec2 vZ;in vec3 vW;
         void main(){vec4 A=uA[vB],B=uB[vB],C=uC[vB],W=uW[vB];float R=C.y,Rs=R*C.z,a=C.x,age=A.w;vec3 rd=normalize(vW-uCam),d=A.xyz-uCam;float c=max(dot(rd,vF),.05),t0=vZ.x/c,t1=vZ.y/c,b=dot(rd,d),h=b*b-dot(d,d)+Rs*Rs;if(h<=0.)discard;h=sqrt(h);t0=max(t0,b-h);t1=min(t1,b+h);if(t1<=t0)discard;
           float st=(t1-t0)/${M}.,j=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233))+fract(uTime*3.7)*61.)*43758.5453)*.15+.425;/* grain, not a weave */vec2 d0=deck(uCam+rd*t0).xy,d1=deck(uCam+rd*t1).xy;vec4 o=vec4(0,0,0,1);
-          vec3 sky=irradiance(vec3(0,1,0))*.55+irradiance(vec3(0,-1,0))*.12;float T=1.30*exp(-a*27.)+.70-2.5*a,open=1.-smoothstep(.45,1.,a);
+          vec3 sky=irradiance(vec3(0,1,0))*.55+irradiance(vec3(0,-1,0))*.12;float T=2.1*exp(-a*30.)+.92-3.0*a,open=1.-smoothstep(.45,1.,a);
           for(int i=0;i<${M};i++){float f=(float(i)+j)/${M}.,t=mix(t0,t1,f);vec3 q=(uCam+rd*t-A.xyz)/R;float w=dot(q,B.xyz);q-=B.xyz*w*(1.-1./C.z);/* the leading side is pressed flat by the air, the trailing side streams out */q*=1.+.22*sat(w);float r=length(q);if(r>1.25)continue;
             vec3 rise=W.xyz*age*.16;vec4 n=textureLod(tN3,q*.36+B.w-rise,0.),m=textureLod(tN3,q*.92+B.w*1.7+(n.rgb-.45)*.22-rise*1.9,0.),k=textureLod(tN3,q*2.3+B.w*2.3+(m.rgb-.45)*.16-rise*3.,0.);
             float den=1.-r+(n.g-.47)*1.30+(m.g-.46)*.62+(k.g-.45)*.24-.16-.55*smoothstep(.35,1.,a);if(den<=0.)continue;
             vec2 dq=mix(d0,d1,f);float al=smoothstep(0.,.26,den)*smoothstep(-.1,W.w>.5&&W.w<1.5?2.6:1.1,max(dq.x,dq.y));if(al<.003)continue;
             // hot where it is young and deep in the folds, black where a billow has turned outward and cooled
             float ht=T+(.47-m.g)*3.4+(.46-k.g)*1.9+(.45-n.g)*.8+(den-.35)*.35-r*.20;vec3 e=vec3(1.,.20,.028)*smoothstep(.12,.70,ht)*1.15+vec3(1.,.44,.10)*sq(smoothstep(.55,1.25,ht))*2.7+vec3(1.,.76,.46)*sq(smoothstep(1.20,2.1,ht))*9.;
-            vec4 ns=textureLod(tN3,(q+uSunDir*.16)*.92+B.w*1.7+(n.rgb-.45)*.22-rise*1.9,0.);float sh=exp(-max(0.,den*1.5+(ns.g-m.g)*2.6));vec3 al2=mix(vec3(.014,.012,.011),vec3(.115,.108,.104),smoothstep(.25,.95,a)),sm=al2*(sky*(.45+.75*k.g)+uSunE*.42*sh)+vec3(1.,.30,.07)*.13*smoothstep(-.25,.6,ht)*max(0.,1.-a*1.5);
+            vec4 ns=textureLod(tN3,(q+uSunDir*.16)*.92+B.w*1.7+(n.rgb-.45)*.22-rise*1.9,0.);float sh=exp(-max(0.,den*1.5+(ns.g-m.g)*2.6));vec3 al2=mix(vec3(.040,.035,.032),vec3(.150,.142,.137),smoothstep(.12,.70,a)),sm=al2*(sky*(.45+.75*k.g)+uSunE*.42*sh)+vec3(1.,.30,.07)*.13*smoothstep(-.25,.6,ht)*max(0.,1.-a*1.5);
             if(W.w>.5&&W.w<1.5){/* a cave blown into the water: foam lit from inside for an instant, then by the sea */float fo=smoothstep(.30,.72,k.g*.55+m.g*.62);sm=mix(vec3(.012,.085,.105),vec3(.17,.32,.34),fo)*(.35+.75*sh)+vec3(.30,.75,.85)*exp(-age*9.)*.8*fo*fo;e=vec3(1.,.58,.26)*exp(-age*13.)*smoothstep(.9,.2,r)*(.25+fo)*7.;}
             else if(W.w>1.5){sm*=.25*(1.-a);e*=1.3;}
             float s=1.-exp(-al*st*mix(3.8,.95,smoothstep(.15,.85,a))*open*(1.+1.4*smoothstep(.2,.9,ht)));o.rgb+=(sm+e*(1.-smoothstep(.40,.72,a)))*s*o.a;o.a*=1.-s;}
-          float al=1.-o.a;if(al<.004)discard;float nf=smoothstep(.6,6.,t0);/* flying through it, one is not left blind */nf=mix(.45,1.,nf);oCol=vec4(applyFog(o.rgb/al,vW)*al*nf,al*nf);}` })), 41, 'fireball');
+          float al=1.-o.a;if(al<.004)discard;float nf=smoothstep(1.5,15.,t0);/* flying through it, one is not left blind */nf=mix(.06,1.,nf);oCol=vec4(applyFog(o.rgb/al,vW)*al*nf,al*nf);}` })), 41, 'fireball');
     // ---- burning lumps thrown clear, each with the smoke it has left on the way
     { const [g, at] = strip(NS, K, { iU: 4, iV: 4 }); this.sa = at; this.st = Array.from({ length: NS }, () => -99); for (let i = 0; i < NS; i++) at.iV.array[i * 4] = -1;
       this.arcs = add(new THREE.Mesh(g, material({ ...OVER, uniforms: u, side: THREE.DoubleSide, vs: `in vec4 iU,iV;flat out float vWt;uniform vec4 uA[${NB}],uB[${NB}],uC[${NB}],uW[${NB}];out vec4 vQ;out vec3 vP;flat out float vS;

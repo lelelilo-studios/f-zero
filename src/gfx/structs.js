@@ -61,6 +61,8 @@ export async function buildStructures(world, tex) {
   // ---- corner boards on the outside of every real bend
   { let k = K(), last = -99; for (let s = 0; s < L; s += 6) { const kk = track.frame(s).k; if (Math.abs(kk) < .0024 || s > SK.a && s < SK.b || s - last < 42 || tun(s) || gap(s) || cork(s) || tube(s) || s > LQ[0] - 30 && s < LQ[1] + 30) continue; last = s; const e = Math.sign(kk), g = F(s, e * track.frame(s).hw), hx = v().copy(g.r).multiplyScalar(e * .80).addScaledVector(g.t, .60).multiplyScalar(e).normalize(), hy = g.u, c = g.at(e * 3.4, 3.7), n = v().crossVectors(hx, hy).normalize();
       k.box(c, v().copy(hx).multiplyScalar(5.5), v().copy(hy).multiplyScalar(2.3), v().copy(n).multiplyScalar(.34), col(M.STEEL)); const f = n.dot(g.t) < 0 ? 1 : -1; const P = v().copy(c).addScaledVector(n, f * .19); k.panel(P, v().copy(hx).multiplyScalar(2.62 * f), v().copy(hy).multiplyScalar(1.02), col(M.SCREEN, 0, 1, (e > 0 ? 0 : 1) / 255), [0, 0, 5.24, 0, 5.24, 2.04, 0, 2.04]);
+      // the back is what one sees of them on the way out: an enamelled sheet in a pressed frame, with ribs, and an orange foot
+      { const B = (x, y, d, w, h, t, m) => k.box(v().copy(c).addScaledVector(hx, x).addScaledVector(hy, y).addScaledVector(n, -f * d), v().copy(hx).multiplyScalar(w), v().copy(hy).multiplyScalar(h), v().copy(n).multiplyScalar(t), col(m)); B(0, .14, .19, 5.24, 1.76, .05, M.WHITE); B(0, -.90, .19, 5.24, .30, .05, M.ORANGE); for (const x of [-2.62, -1.31, 0, 1.31, 2.62]) B(x, 0, .25, .12, 2.24, .15, M.METAL); for (const y of [1.10, -.70, -1.10]) B(0, y, .24, 5.4, .11, .12, M.METAL); }
       for (const q of [-1.6, 1.6]) { const a = v().copy(c).addScaledVector(hx, q).addScaledVector(hy, -1.1).addScaledVector(n, -f * .22); k.beam(a, v().copy(g.at(e * 1.3, .9)).addScaledVector(hx, q * .4), .22, .30, col(M.STEEL)); } } }
   // ---- arches
   const arch = (k, s, { h = 12.5, banner = 0, big = false }) => {
@@ -160,7 +162,7 @@ export async function buildStructures(world, tex) {
         vec3 b=textureGrad(tBanner,vec2(u,(float(vM.y)+v)/8.),dFdx(vec2(vUv.x/W,vUv.y/H/8.)),dFdy(vec2(vUv.x/W,vUv.y/H/8.))).rgb,bg=textureLod(tBanner,vec2(.004,(float(vM.y)+.08)/8.),0.).rgb;const vec3 lw=vec3(.3,.6,.1);
         if(dot(bg,lw)>.35)b=bg*mix(.005,.95,smoothstep(.12,.62,(dot(bg,lw)-dot(b,lw))/dot(bg,lw)));e=b*1.9;}
       vec2 dq=abs(fract(px)-.5);e*=mix(1.,1.55*smoothstep(.5,.30,max(dq.x,dq.y)),near);s.albedo=vec3(.015);s.rough=.35;s.emissive=e;
-    }else if(m==5){vec3 c=lampC(vM.y);s.albedo=vec3(.2);s.emissive=c*(1.+15.*par)*mix(1.,.45,uOrb.w)*mix(1.,.07,smoothstep(35.,300.,length(uCam-P)));
+    }else if(m==5){vec3 c=lampC(vM.y);s.albedo=vec3(.2);s.emissive=c*(1.+15.*par)*mix(1.,.45,uOrb.w)*mix(1.,.07,smoothstep(35.,300.,length(uCam-P)));{float vt=veilT(length(uCam-P));s.emissive*=vt*sqrt(vt);}
     }else if(m==16){ // solar cells
       vec2 q=vUv/vec2(.94,.94),fw=fwidth(q),f=abs(fract(q)-.5);float ln=1.-smoothstep(.04,.04+max(fw.x,fw.y)*1.2,.5-max(f.x,f.y)),bus=1.-smoothstep(.02,.02+fw.y,abs(f.y-.2)),lod=smoothstep(.3,.9,max(fw.x,fw.y));ln=mix(ln,.16,lod);bus=mix(bus,.1,lod);s.albedo=mix(vec3(.008,.014,.042)*(.7+.6*hash12(floor(q))),vec3(.62,.40,.14),ln*.8);s.albedo=mix(s.albedo,vec3(.35),bus*.25);s.spec=vec3(.06);s.rough=.16;s.coat=.8;s.coatRough=.05;
     }else if(m==6){vec3 b=vM.y==0?vec3(.84,.775,.72):vM.y==1?vec3(.46,.12,.045):vec3(.56,.34,.12);b*=.86+.2*big;if(vM.y>0){float bt=abs(fract(vUv.y)-.5);b*=1.-.25*smoothstep(.40,.5,bt);b*=.85+.3*vnoise(P.xy*2.1+P.z);}s.albedo=b;s.rough=.8;s.trans=vM.y==0?.55:.8;

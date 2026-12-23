@@ -34,6 +34,10 @@ There is no build step. It needs a browser with WebGL2 and a real graphics card.
 - **Tuck in.** Drafting is faster and mends the hull.
 - **Mind the one behind.** The field races as a pack around you. The arrow at the bottom of the screen shows who is closing in, on which side and by how much. Win easily and the results screen offers a harder field.
 
+## The pilots
+
+Twelve pillows race, each cut from its own cloth: felt, chunky knit, velvet, corduroy, burlap, an old sail. Choose yours in the garage; they change nothing in the handling. They lean into corners, glance at whoever draws alongside, cheer, wince, and leave a ruined ship under a parachute (or in a glass bubble, under water and in space). Their voices have a level of their own in Settings.
+
 ## How it is put together
 
 | Path | What it does |
@@ -41,10 +45,14 @@ There is no build step. It needs a browser with WebGL2 and a real graphics card.
 | `src/sim.js` | The race itself: fixed 120 Hz steps, deterministic, no rendering. Runs in Node. |
 | `src/track.js` | Track space: distance along, distance across, height |
 | `src/game.js`, `src/ui.js`, `src/stage.js` | States, menus and HUD, and the link between simulation and picture |
-| `src/audio.js` | Engines, wind, impacts and rivals synthesised live; two recorded music loops |
+| `src/audio.js` | The mix: drive, wind, water and rivals as loops that follow the race, blows and signals from one sound bank, the score in two stems, the pilots' voices |
+| `src/pilots.js`, `src/gfx/pilot.js` | The twelve pillows who race: who they are, their cloth, how they lean, look round, cheer and bail out |
+| `src/sew.js` | Icons, keycaps, faces and the stitched line of the lap for menus and loading screen |
 | `src/gfx/` | Renderer: ocean, sea floor and sandbanks, waterfalls, sky, the big cloud, fair-weather cloud, the air and the planet from any height, rock, plants, villages and boats, track, craft, damage and wrecks, effects, post |
 | `tools/` | Everything that made the assets, plus test drivers |
 
 `tools/keybot.mjs` flies with on/off keys, reaction delay and a wobbly line to judge difficulty. `tools/play.cjs` drives the real page with real key events. `tools/clear.cjs` tests every solid object against the space the craft fly through and fails if anything stands in the road. `tools/build_city.py` draws the city plan (streets, roofs, hills) the town is raised from. `?dev` in the address loads a harness for stills.
+
+`tools/bl_pilots.py` sews the pilots in Blender and photographs their portraits, `tools/build_cloth.py` weaves the cloth. `tools/make_sfx.py` builds every sound effect and `tools/make_music.py` the score, both from nothing; `tools/audiocheck.cjs` renders the sound of any stretch of the race to a file.
 
 See [CREDITS.md](CREDITS.md) for third-party material.
