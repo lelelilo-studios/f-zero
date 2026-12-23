@@ -118,8 +118,8 @@ if (c.scrape > .3 && !c.dead && dt > 0 && f.dmg) { const e = c.scrapeSide; f.dmg
   }
   /** the seat goes first: the pilot is thrown clear in a burst of its own stuffing */
   bail(w, at, wet, space, c = w.c) {
-    const f = w.f; if (!f.pilot) return; const V = f.vis, up = V.up.clone(), o = at.clone().addScaledVector(up, 1.4), v = w.v.clone().multiplyScalar(space ? .985 : 1.0).addScaledVector(up, space ? 5 : wet ? 6 : 13).addScaledVector(V.right, -(c.koSide || 1) * (3 + 2 * Math.random())), mode = wet ? 'water' : space ? 'space' : null;
-    const b = new Bail(this.pipe.scene, f.pilots, f.who, f.mat.uniforms, o, new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V.right, up, V.fwd.clone().negate())), v, this.time, mode); b.s = w.s; b.me = w.me; b.of = w; b.sd = -(c.koSide || 1); this.bails.push(b); if (this.bails.length > 4) this.bails.shift().dispose(); if (!wet) this.down.burst(this.time, o, v, w.me ? 70 : 40, 13); this.onBail?.(b);
+    const f = w.f; if (!f.pilot) return; const V = f.vis, up = V.up.clone(), o = at.clone().addScaledVector(up, 1.4), v = w.v.clone().multiplyScalar(space ? .985 : w.me || wet ? 1.0 : 1.13).addScaledVector(up, space ? 5 : wet ? 6 : w.me ? 13 : 17).addScaledVector(V.right, -(c.koSide || 1) * (3 + 2 * Math.random())), mode = wet ? 'water' : space ? 'space' : null;
+    const b = new Bail(this.pipe.scene, f.pilots, f.who, f.mat.uniforms, o, new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V.right, up, V.fwd.clone().negate())), v, this.time, mode); b.s = w.s; b.me = w.me; b.of = w; b.view = this.pipe; b.sd = -(c.koSide || 1); this.bails.push(b); if (this.bails.length > 4) this.bails.shift().dispose(); if (!wet) this.down.burst(this.time, o, v, w.me ? 70 : 40, 13); this.onBail?.(b);
   }
   /** what the pilots make of it all: a look over the shoulder at whoever is behind, a glance at whoever is alongside, joy, fright */
   minds(dt) {

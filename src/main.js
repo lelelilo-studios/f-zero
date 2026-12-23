@@ -4,7 +4,7 @@ if (Q.has('dev')) await import('./dev.js');
 else {
   const { UI } = await import('./ui.js'), ui = new UI(document.getElementById('ui')); try {
     const [{ loadWorld }, { Game, loadSettings }, { Audio }] = await Promise.all([import('./world.js'), import('./game.js'), import('./audio.js')]); const settings = loadSettings(), auto = Q.get('q') || guess(), tier = settings.quality === 'auto' ? auto : settings.quality;
-    const audio = new Audio(); const W = await loadWorld(document.getElementById('c'), tier, p => ui.boot(p * .8)); const game = window.__game = new Game(W, ui, audio, { settings, auto });
+    const audio = new Audio(); audio.warm(); audio.load('title'); const W = await loadWorld(document.getElementById('c'), tier, p => ui.boot(p * .8)); const game = window.__game = new Game(W, ui, audio, { settings, auto });
     // draw a few very different views behind the loading screen so the driver compiles everything now, not mid-race
     game.title(); const c = game.race.player, tr = W.track; let i = 0; for (const s of Q.has('nopace') ? [200] : [200, 1500, 2800, 4300, 6380, 7500, 8350, 10250, 12100, 18000, 21200, 24720]) { await new Promise(r => requestAnimationFrame(r)); c.reset(s, 0); game.settle(); game.state = 'race'; if (!i) game.stage.rehearse(); game.frame(1 / 60); if (!i) game.stage.clearWrecks(); ui.boot(.8 + ++i / 60); } game.state = 'boot'; game.title(); ui.boot(1); ui.bootDone();
     let last = performance.now(); const ev = even(), loop = n => { const d = n - last; last = n; if (!window.__manual) { game.frame(Math.min(.05, Math.max(.001, ev(d) / 1000))); if (!Q.has('nopace') && d < 200) game.pace(d); } requestAnimationFrame(loop); }; requestAnimationFrame(loop); window.__ready = true;
