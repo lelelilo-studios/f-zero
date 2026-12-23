@@ -101,7 +101,7 @@ export class Pipeline {
       // looking through moving water: the picture swims a little, more towards the edges
       if(uWet.z>.01){float w=uWet.z*(.35+3.*r2);U+=vec2(sin(vUv.y*21.+uT*2.3)+.7*sin(vUv.y*43.-uT*3.7+vUv.x*9.),cos(vUv.x*17.+uT*1.9)+.7*cos(vUv.x*35.+vUv.y*13.-uT*3.1))*.00125*w;ca*=1.+1.6*uWet.z;}
       // water on the lens: for an instant a running sheet, then a few beads that shrink away; nothing streams at the eye
-      if(uWet.x>.002){float k=uWet.x,t=uWet.y;vec2 as=vec2(uPx.y/uPx.x,1.),p=q*as;float sh=exp(-t*17.),l=length(p);vec2 w=vec2(p.x*4.5,p.y*2.2+t*5.);float n1=vn(w+vec2(vn(w*1.7)*.9,0.)),n2=vn(w*vec2(2.1,1.6)+vec2(7.,t*3.));U+=vec2(n1-.5,(n2-.5)*.6)*.085*sh;mist=exp(-t*24.)*k*(.05+.34*smoothstep(.42,.85,n1*.6+n2*.4));
+      if(uWet.x>.002){float k=uWet.x,t=uWet.y;vec2 as=vec2(uPx.y/uPx.x,1.),p=q*as;float sh=exp(-t*17.),l=length(p);vec2 w=vec2(p.x*4.5,p.y*2.2+t*5.);float n1=vn(w+vec2(vn(w*1.7)*.9,0.)),n2=vn(w*vec2(2.1,1.6)+vec2(7.,t*3.));U+=vec2(n1-.5,(n2-.5)*.6)*.085*sh;mist=exp(-t*24.)*k*.07*smoothstep(.40,.85,n1*.6+n2*.4);
         for(int L=0;L<2;L++){float g=L==0?7.:13.;vec2 z=(p+vec2(0.,t*.035))*g+float(L)*31.,id=floor(z),f=z-id;float r1=h(id+3.7),r2=h(id+17.1),r3=h(id+41.9);vec2 cn=vec2(.28+.44*r1,.28+.44*r2),d=(f-cn)*vec2(1.,.82);float rr=(.05+.20*r3*r3*r3)*smoothstep(0.,.5,k*1.2-r1*.75)*smoothstep(.10,.34,l)*step(.35,r2);if(rr>.01){float m=smoothstep(rr,rr*.55,length(d));U-=d/g/as*m*1.5;mist+=m*(smoothstep(-.2*rr,rr,d.y)*.05);}}}
       vec3 c;c.r=textureLod(tC,U+ca,0.).r;c.g=textureLod(tC,U,0.).g;c.b=textureLod(tC,U-ca,0.).b;vec3 b=textureLod(tB,vUv,0.).rgb;
       c=max(mix(c,b,uGr.z),0.);

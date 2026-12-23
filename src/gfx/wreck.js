@@ -53,7 +53,7 @@ export class Wreck {
   blast(p, k) { for (const b of this.b) if (b) { const d = b.p.clone().sub(p), l = d.length(), o = d.divideScalar(l + .3).multiplyScalar(k * (.6 + .8 * Math.random()) / (.45 + b.m)).add(V(R(), .5 + Math.random(), R()).multiplyScalar(k * .28)); if (!b.free) this.release(b, o, 5); else if (l < 7) b.v.addScaledVector(o, .5); b.heat = Math.max(b.heat, 1.15); b.ch = Math.min(1, b.ch + .10 + .38 * Math.random() ** 1.5 * (b.fire ? 1.5 : 1)); } }
   step(dt, env) {
     this.t += dt; const g = env.g; if (this.t > this.life) this.dead = true;
-    if (!this.only) { this.v.y -= g * dt; this.v.multiplyScalar(1 - .10 * dt); this.p.addScaledVector(this.v, dt); const a = this.w.length() * dt; if (a > 0) this.q.premultiply(new THREE.Quaternion().setFromAxisAngle(this.w.clone().normalize(), a)).normalize(); }
+    if (!this.only) { this.v.addScaledVector(env.dn, g * dt); this.v.multiplyScalar(1 - .10 * dt); this.p.addScaledVector(this.v, dt); const a = this.w.length() * dt; if (a > 0) this.q.premultiply(new THREE.Quaternion().setFromAxisAngle(this.w.clone().normalize(), a)).normalize(); }
     for (const b of this.b) if (b) {
       if (!b.free) { b.p.copy(b.r).applyQuaternion(this.q).add(this.p); b.q.copy(this.q); if (this.t >= b.at) this.release(b, b.r.clone().applyQuaternion(this.q).normalize().multiplyScalar(3.5).add(V(R(), Math.random(), R()).multiplyScalar(2)), 3); }
       else if (b.rest < .5) this.move(b, dt, env, g);
@@ -63,7 +63,7 @@ export class Wreck {
     if (!this.only && !this.core.free) { const h = env.ground(this.p, this); if (h && h.h < .75 * SCALE) { this.p.addScaledVector(h.n, .75 * SCALE - h.h); const vn = this.v.dot(h.n); if (vn < 0) { this.v.addScaledVector(h.n, -vn * 1.35); this.w.multiplyScalar(.8); env.scrape(this.p.clone().addScaledVector(h.n, -.4), h.n, this.v, 1); } } }
   }
   move(b, dt, env, g) {
-    const sp = b.v.length(), flat = (b.e.x * b.e.z + b.e.y * b.e.x) / (b.m + .1), dr = (env.wet ? .022 : .00022 + .0009 * Math.min(1, flat * .7)) * env.air; b.v.y -= g * dt * (env.wet ? .35 : 1); b.v.multiplyScalar(1 / (1 + dr * sp * dt)); b.p.addScaledVector(b.v, dt); const wl = b.w.length(); if (wl > 0) b.q.premultiply(new THREE.Quaternion().setFromAxisAngle(b.w.clone().divideScalar(wl), wl * dt)).normalize(); b.w.multiplyScalar(1 - (.12 + (env.wet ? 2 : 0)) * dt); if (wl > 26) b.w.multiplyScalar(26 / wl);
+    const sp = b.v.length(), flat = (b.e.x * b.e.z + b.e.y * b.e.x) / (b.m + .1), dr = (env.wet ? .022 : .00022 + .0009 * Math.min(1, flat * .7)) * env.air; b.v.addScaledVector(env.dn, g * dt * (env.wet ? .35 : 1)); b.v.multiplyScalar(1 / (1 + dr * sp * dt)); b.p.addScaledVector(b.v, dt); const wl = b.w.length(); if (wl > 0) b.q.premultiply(new THREE.Quaternion().setFromAxisAngle(b.w.clone().divideScalar(wl), wl * dt)).normalize(); b.w.multiplyScalar(1 - (.12 + (env.wet ? 2 : 0)) * dt); if (wl > 26) b.w.multiplyScalar(26 / wl);
     const G = env.ground(b.p, b); if (!G) return; const n = G.n, X = V(1, 0, 0).applyQuaternion(b.q), Y = V(0, 1, 0).applyQuaternion(b.q), Z = V(0, 0, 1).applyQuaternion(b.q), ax = X.dot(n), ay = Y.dot(n), az = Z.dot(n), ext = Math.abs(ax) * b.e.x + Math.abs(ay) * b.e.y + Math.abs(az) * b.e.z;
     if (G.h > ext) { if (G.wall) this.rail(b, G); return; } if (G.h < -2.5) return; b.p.addScaledVector(n, (ext - G.h) * .8);
     // the corner that touches. Nearly level edges share the load, so a plate lies down instead of balancing
