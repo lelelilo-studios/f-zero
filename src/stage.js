@@ -99,8 +99,8 @@ if (c.scrape > .3 && !c.dead && dt > 0 && f.dmg) { const e = c.scrapeSide; f.dmg
   }
   wreck(c, f, only = null) { const small = this.wrecks.filter(w => w.only); if (only && small.length > 5) small[0].dead = true; const me = c === this.race.player, w = new Wreck(this.pipe.scene, this.pipe, f, c.spec, only, me && this.pipe.q.wreck ? 0 : 1); w.c = c; w.s = c.s; w.me = me; this.wrecks.push(w); return w; }
   /** one wreck of every hull, for the boot: the geometry is cut and the shaders are built now instead of at the first knock-out */
-  rehearse() { const seen = {}, R = this.race; R.craft.forEach((c, i) => { if (seen[c.spec.id]) return; seen[c.spec.id] = 1; const f = this.fleet[i]; this.wreck(c, f); if (c !== R.player) this.wreck(c, f, [2]); }); }
-  clearWrecks() { for (const w of this.wrecks || []) w.dispose(); this.wrecks = []; this.grave = null; }
+  rehearse() { const seen = {}, R = this.race, o = this.fleet[0].pos; for (const d of this.fx.dives) d.go(this.time, o, { x: 1, z: 0 }, 1); R.craft.forEach((c, i) => { if (seen[c.spec.id]) return; seen[c.spec.id] = 1; const f = this.fleet[i]; this.wreck(c, f); if (c !== R.player) this.wreck(c, f, [2]); }); }
+  clearWrecks() { for (const w of this.wrecks || []) w.dispose(); this.wrecks = []; for (const d of this.fx.dives) d.reset(); this.grave = null; }
   /** a craft is finished: what was struck goes first, the body rolls on, and when the tanks go the rest lets go of itself */
   breakUp(c, f, fuse = .46) {
     const w = this.wreck(c, f), V = f.vis, sd = c.koSide || 1, q = sd > 0 ? 0 : 1, wet = c.wet, sp = Math.hypot(...c.koV); f.hidden = false; const v = new THREE.Vector3(...c.koV).multiplyScalar(.97).addScaledVector(V.right, sd * 6).addScaledVector(V.up, 5.5), spin = V.fwd.clone().multiplyScalar(-sd * 6.5).addScaledVector(V.up, -sd * 1.8).addScaledVector(V.right, -1.4);
