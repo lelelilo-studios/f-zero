@@ -1,6 +1,7 @@
 // Everything that glows, burns, sprays or trails. All motion is analytic in the vertex shader; the CPU only writes spawns.
 import { THREE, U, material } from './lib.js';
 import { SCALE } from '../ships.js';
+import { Plunge } from './plunge.js';
 import { Splash } from './splash.js';
 import { Submerged } from './submerged.js';
 import { Slip } from './slip.js';
@@ -11,7 +12,7 @@ const quad = () => { const g = new THREE.BufferGeometry(); g.setAttribute('posit
 const add = (scene, g, m, order, name) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = order; o.name = name; scene.add(o); return o; };
 
 export class FX {
-  constructor(scene, { max = 48, parts = 1400, motes = 200 } = {}) {
+  constructor(scene, { max = 48, parts = 1400, motes = 200, fine = 1 } = {}) {
     this.t = 0; this.camVel = new THREE.Vector3(); const uCV = { value: this.camVel }, uShut = { value: 1 / 70 };
     // ---- exhaust plumes: a soft shell shaded by view angle reads as a volume
     { const g = new THREE.CylinderGeometry(1, 1, 1, 20, 22, true); g.rotateX(Math.PI / 2); g.translate(0, 0, .5); const [I, a] = inst(g, max, { iP: 3, iD: 3, iS: 4, iC: 3 }); this.pl = a; this.plG = I;
@@ -69,7 +70,7 @@ export class FX {
           oCol=vec4(c*smoothstep(1.2,4.,D),0.);}` }), 43, 'shells'); }
     this.uRush = { value: new THREE.Vector4(1, .1, .5, 0) }; this.uAir = { value: 0 }; this.uRun = { value: 0 }; this.uShip = { value: new THREE.Matrix4() };
     this.slip = new Slip(scene, { uRush: this.uRush, uAir: this.uAir, uRun: this.uRun });
-    this.sea = new Splash(scene, this.uShip); this.sub = new Submerged(scene);
+    this.sea = new Splash(scene, this.uShip); this.sub = new Submerged(scene); this.dives = [0, 1].map(() => new Plunge(scene, fine));
     this.tmp = new THREE.Vector3(); this.tmp2 = new THREE.Vector3(); this.acc = new Map();
   }
   emit(P, x, y, z, vx, vy, vz, life, size, grav, drag, kind, r, g, b) { const i = P.i = (P.i + 1) % P.n, a = P.a; a.iP.array.set([x, y, z, this.t], i * 4); a.iV.array.set([vx, vy, vz, life], i * 4); a.iK.array.set([size, grav, drag, kind], i * 4); a.iC.array.set([r, g, b], i * 3); P.dirty = true; }
@@ -112,5 +113,5 @@ export class FX {
       for (const o of [0, 1]) { P.array.set([q.x, q.y, q.z], (b + o) * 3); aD.array.set([dx / l, dy / l, dz / l], (b + o) * 3); aS.array.set([o ? 1 : -1, W, I, r.kind], (b + o) * 4); aC.array.set(q.c, (b + o) * 3); } } });
     for (const a of [P, aD, aS, aC]) a.needsUpdate = true;
   }
-  reset() { this.sea.reset(); this.rib.forEach(r => r.h.length = 0); this.lastCam = null; this.uRush.value.w = this.uAir.value = 0; for (const P of [this.sp, this.pf, this.bl, this.db]) { for (let i = 0; i < P.n; i++) P.a.iP.array[i * 4 + 3] = -1e4; P.dirty = true; } }
+  reset() { this.sea.reset(); for (const d of this.dives) d.reset(); this.rib.forEach(r => r.h.length = 0); this.lastCam = null; this.uRush.value.w = this.uAir.value = 0; for (const P of [this.sp, this.pf, this.bl, this.db]) { for (let i = 0; i < P.n; i++) P.a.iP.array[i * 4 + 3] = -1e4; P.dirty = true; } }
 }

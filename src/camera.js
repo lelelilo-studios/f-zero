@@ -25,7 +25,7 @@ export class ChaseCam {
     const right = V().crossVectors(this.dir, this.up).normalize();
     this.lat = lerp(this.lat, -(vis.steer * .30 + (c.abR - c.abL) * .32), k || damp(6, dt));                    // it leads a hand's breadth into the turn
     // into the sea: the craft is gone in an instant. The view hangs over the hole it made for a breath, then is dragged in after it
-    if (c.wet && !this.w0 && c.speed > 110 && T.y < -.4 && !k) this.dk = 0; this.w0 = c.wet; this.dk = Math.min(9, (this.dk ?? 9) + dt); const hang = (1 - Math.exp(-this.dk * 10)) * Math.exp(-((this.dk / .33) ** 2.4));
+    if (c.wet && !this.w0 && c.speed > 110 && T.y < -.4 && !k && this.hang) this.dk = 0; this.w0 = c.wet; this.dk = Math.min(9, (this.dk ?? 9) + dt); const hang = (1 - Math.exp(-this.dk * 10)) * Math.exp(-((this.dk / .33) ** 2.4));
     if (this.mode === 1) { this.pos.copy(P).addScaledVector(F, 1.7).addScaledVector(vis.up, .78); this.look.copy(this.pos).addScaledVector(F, 20).addScaledVector(vis.up, -.9); }
     else {
       const far = this.mode === 2 ? 1.45 : 1, s = back ? -1 : 1, pitch = Math.atan(HORIZON * th), d = (6.1 + this.boost * .9 + this.air * .8 + punch * 2.1) * far / th + hang * 40, H = Math.min(d, d - hang * 34) * Math.tan(pitch + Math.atan(SEAT * th)), g = 1 - this.air;
@@ -36,6 +36,16 @@ export class ChaseCam {
         const off = gt.clone().multiplyScalar(-8.4).addScaledVector(gu, 3.1).addScaledVector(gr, -2.6 * e * (w.c.koSide || 1)); this.pos.copy(this.wp).add(this.wo.clone().lerp(off, e)); const h = this.pos.clone().sub(V().set(...g.p)).dot(gu); if (h < 1.6) this.pos.addScaledVector(gu, 1.6 - h); this.look.copy(this.pos).add(this.wl.clone().normalize().multiplyScalar(9).lerp(this.wp.clone().addScaledVector(gt, 1.2).sub(this.pos), e)); this.up.lerp(gu, damp(6, dt)).normalize(); } }
     const n = (a, b) => Math.sin(this.t * a) * Math.sin(this.t * b + 1.3), q = this.shake * (this.shakeScale ?? 1); this.pos.addScaledVector(right, q * .15 * n(61, 23)).addScaledVector(this.up, q * .18 * n(53, 31)); this.look.addScaledVector(right, q * .6 * n(47, 29)).addScaledVector(this.up, q * .7 * n(59, 19));
     cam.position.copy(this.pos); cam.up.copy(this.up); cam.lookAt(this.look); cam.fov = this.mode === 1 ? fov + 6 : fov; this.reset = false;
+  }
+}
+/** Out of the sky into the sea, seen from a boat that is much too close: low over the water, in front of the falling road, the sun behind the spray. Time runs slow meanwhile, so the race does not notice */
+export class DiveCam {
+  constructor(track) { const f = track.surface(track.sea[0], 0, track.newFrame()), l = Math.hypot(f.t[0], f.t[2]); this.e = V().set(f.p[0], 0, f.p[2]); this.f = V().set(f.t[0] / l, 0, f.t[2] / l); this.r = V().set(f.r[0], 0, f.r[2]).normalize(); this.l = V(); }
+  /** a: seconds since the nose touched (below zero before it) */
+  update(cam, vis, a, quake = 1) {
+    const s = (x, y, v) => { const t = Math.max(0, Math.min(1, (v - x) / (y - x))); return t * t * (3 - 2 * t); }, up = s(-.004, .13, a), e = this.e, q = Math.max(0, a) < .2 && a > 0 ? Math.exp(-a * 16) * quake : 0, n = (k, o) => Math.sin(a * k + o) * q;
+    cam.position.copy(e).addScaledVector(this.f, 17 + up * 9).addScaledVector(this.r, -15 - up * 5).setY(3.4 + up * .8 + n(320, 0) * .22); cam.up.set(this.r.x * -.05, 1, this.r.z * -.05).normalize();
+    this.l.copy(vis.pos).lerp(e, s(-.03, .012, a)); this.l.y += 1 + up * 9.5; this.l.x += n(410, 1) * .5; this.l.y += n(370, 2) * .5; cam.lookAt(this.l); cam.fov = 36 + 34 * s(-.045, .15, a);
   }
 }
 /** scripted trackside / fly-by shots for the title, replay and trailer */

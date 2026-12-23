@@ -31,7 +31,7 @@ export class Splash {
   /** a craft goes through the surface at p, heading d (unit); k: how hard */
   hit(t, p, d, k, big = 0) {
     HU.uHit.value[this.h = (this.h + 1) % HITS].set(p.x, p.z, t, big ? big : Math.min(1.15, k)); const l = Math.hypot(d.x, d.z) || 1;
-    for (const [q, dt, jet] of big ? [[big, 0, 0], [big * .62, .05, 0], [big * .8, .30, 1]] : [[k, 0, 0], [k * .62, .06, 0]]) { const i = this.i = (this.i + 1) % this.n; this.a.iP.array.set([p.x, 0, p.z, t + dt], i * 4); this.a.iD.array.set([d.x / l, jet, d.z / l, q], i * 4); } for (const a of Object.values(this.a)) a.needsUpdate = true;
+    if (!big) for (const [q, dt, jet] of [[k, 0, 0], [k * .62, .06, 0]]) { const i = this.i = (this.i + 1) % this.n; this.a.iP.array.set([p.x, 0, p.z, t + dt], i * 4); this.a.iD.array.set([d.x / l, jet, d.z / l, q], i * 4); } for (const a of Object.values(this.a)) a.needsUpdate = true;
   }
   bow(k, half, lead = 0) { this.uW.value.set(k, -lead, this.uW.value.z, half); this.k0 = k; }
   update(dt, speed) { const w = this.uW.value; w.y += dt; w.z += speed * dt; w.x = w.y < 0 ? 0 : (this.k0 || 0) * Math.max(0, 1 - w.y / 1.05) ** 1.2; this.wings.visible = w.x > .02; let on = false; for (let i = 0; i < this.n; i++) if (this.t - this.a.iP.array[i * 4 + 3] < 3.4) { on = true; break; } this.crown.visible = on; }
