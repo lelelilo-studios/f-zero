@@ -115,7 +115,7 @@ export class Game {
     stage.nearFade = this.state === 'race' && !r.auto && !this.doneT ? (this.chase.mode === 1 ? .32 : 1) : 0; stage.update(frozen ? 0 : dt, cam); pipe.lens.ca = st === 'race' ? 1 + Math.max(0, P.speed / 168 - 1) * 2.2 + P.hit * 4 : .6;
     if (this.state === 'race' && !P.finished && !r.auto) this.raceHud(dt, P, cam); const hurt = st === 'race' ? Math.max(P.hit * .8, P.hull < P.spec.hull * .22 && !P.dead ? .28 + .16 * Math.sin(this.t * 9) : 0, P.dead > 0 ? .5 : 0) : 0; ui.hurt(hurt); if (!(this.state === 'race' && !P.finished && !r.auto)) ui.calm();
     this.W.structs.lights.value.set(r.time < 0 ? Math.max(0, Math.floor((r.time + 3.0) / .6) + 1) : 5, r.time >= 0 && r.time < 4 ? 1 : 0); if (r.time > 6) this.W.structs.lights.value.set(0, 0);
-    if (this.ghostV && this.race.auto) this.ghostV.mesh.visible = false; this.W.structs.excite.value = this.doneT || r.time < 6 ? .95 : .55; pipe.render(Math.max(dt, 1e-3), stage.time, f.pos, this.at ?? vis.s); this.audio.update(dt, { state: this.state, race: r, P, cam, fleet: stage.fleet, inside: this.W.inside(P.s), frozen, under: P.wet ? 1 : 0 });
+    if (this.ghostV && this.race.auto) this.ghostV.mesh.visible = false; pipe.render(Math.max(dt, 1e-3), stage.time, f.pos, this.at ?? vis.s); this.audio.update(dt, { state: this.state, race: r, P, cam, fleet: stage.fleet, inside: this.W.inside(P.s), frozen, under: P.wet ? 1 : 0 });
   }
   raceHud(dt, P, cam) {
     if (this.mode === 'trial') this.showGhost(cam);

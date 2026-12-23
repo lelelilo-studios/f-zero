@@ -55,16 +55,23 @@ export function buildTrack(track, { ds = 2, dsFar = 2 } = {}) {
   function mkGlass(p, nn, t, su, idx) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3)); g.setAttribute('aT', new THREE.Float32BufferAttribute(t, 3)); g.setAttribute('aSU', new THREE.Float32BufferAttribute(su, 2)); g.setIndex(idx); g.computeBoundingSphere(); const m = new THREE.Mesh(g, glassMat); m.name = 'glass'; m.renderOrder = 20; m.matrixAutoUpdate = false; group.add(m); const q = new THREE.Mesh(g, plateDepth); q.name = 'glass'; q.renderOrder = -1; q.matrixAutoUpdate = false; group.add(q); }
   group.userData = { deckMat, shellMat, glassMat }; return group;
 }
-const PRE = `in vec3 vT;in vec4 vS;uniform sampler2D tTrack,tAsph,tAsphN,tAsphR,tBanner;uniform float uLen,uStart,uPace;uniform vec4 uBlob[8],uGlow[8],uTube;uniform vec2 uGap,uTunnel,uLoop,uSea;
+const PRE = `in vec3 vT;in vec4 vS;uniform sampler2D tTrack,tAsph,tAsphN,tAsphR,tBanner;uniform float uLen,uStart,uPace;uniform vec4 uBlob[8],uGlow[8],uTube;uniform vec2 uGap,uTunnel,uLoop,uSea;uniform vec4 uOn;
 float bar(float x,float c,float w){float f=fwidth(x)*.75+1e-4;return smoothstep(w+f,w-f,abs(x-c))*min(1.,w*2./max(f*2.,1e-4)+.0);}
 float rep(float x,float p){return (fract(x/p+.5)-.5)*p;}
-vec3 stripLight(float s,float side){return side<0.?vec3(.10,.72,1.):vec3(1.,.42,.08);}
+// the Halo has its own light: both sides alike, the colour of the inside of a shell
+float halo(float S){return smoothstep(uLoop.x+20.,uLoop.x+110.,S)*smoothstep(uLoop.y-20.,uLoop.y-110.,S);}
+vec3 nacre(float x){return mix(vec3(1.,.93,.86),.62+.38*cos(6.2832*(x+vec3(0.,.33,.62))),.62);}
+/* how brightly the glass at S is lit by whoever is on it: it wakes just ahead of a nose and dies away slowly behind */
+float woken(float S,vec3 P){float d=S-uOn.x,w=(d>0.?exp(-d/13.):exp(d/70.))*step(.5,uOn.z+1.);for(int i=0;i<8;i++){vec3 q=P-uBlob[i].xyz;w=max(w,exp(-dot(q,q)/170.)*uBlob[i].w*1.3);}return min(w,1.);}
+vec3 stripLight(float s,float side){vec3 c=side<0.?vec3(.10,.72,1.):vec3(1.,.42,.08);float h=halo(s);return h>0.?mix(c,nacre(s*.013-uTime*.12)*(.42+.58*pow(.5+.5*sin(s*.20-uTime*6.),3.)),h):c;}
+/* cracks between shards: x distance to the nearest crack, y which shard */
+vec2 shards(vec2 p){vec2 i=floor(p),f=p-i,mr=vec2(0),mg=vec2(0);float m=9.;for(int a=-1;a<2;a++)for(int b=-1;b<2;b++){vec2 g=vec2(a,b),o=vec2(hash12(i+g+3.1),hash12(i+g+47.7))*.86+.07,r=g+o-f;float d=dot(r,r);if(d<m){m=d;mr=r;mg=g;}}float k=hash12(i+mg+11.3);m=9.;for(int a=-2;a<3;a++)for(int b=-2;b<3;b++){vec2 g=mg+vec2(a,b),o=vec2(hash12(i+g+3.1),hash12(i+g+47.7))*.86+.07,r=g+o-f;if(dot(mr-r,mr-r)>1e-5)m=min(m,dot(.5*(mr+r),normalize(r-mr)));}return vec2(m,k);}
 `;
 const V = { vdecl: 'in vec3 aT;out vec3 vT;in vec4 aSU;out vec4 vS;', vmain: 'vT=aT;vS=aSU;' };
 
 /** lit plates let into the road: boost pads and charging strips. on: how much of the plate covers the pixel */
 const PLATES = track => { const pads = track.pads.map(p => `vec2(${p[0].toFixed(1)},${p[1].toFixed(1)})`).join(','), ch = track.charge.map(c => `vec4(${c.map(x => x.toFixed(1)).join(',')})`).join(','), n = track.pads.length, m = track.charge.length; return `
-uniform float uPadT[${n}];uniform vec4 uOn;struct Plate{float on;vec3 alb;float rough;float metal;vec3 em;};
+uniform float uPadT[${n}];struct Plate{float on;vec3 alb;float rough;float metal;vec3 em;};
 Plate plates(float S,float u,vec3 P,float px,float d){Plate p=Plate(0.,vec3(0),.3,0.,vec3(0));
   vec2 PD[${n}]=vec2[](${pads});for(int i=0;i<${n};i++){vec2 b=vec2(S,u)-PD[i];if(abs(b.x)>9.)continue;if(abs(b.y)>60.)b.y-=sign(b.y)*${(2 * Math.PI * 17).toFixed(3)};if(abs(b.x)<7.&&abs(b.y)<4.4){
     float ed=min(7.-abs(b.x),4.4-abs(b.y)),hit=uTime-uPadT[i],fl=exp(-hit*3.2)*step(0.,hit),run=exp(-sq((b.x+7.-hit*46.)/1.5))*step(0.,hit)*step(hit,.6);
@@ -135,11 +142,14 @@ function deckMaterial(track) {
     float occ=1.;vec3 gl=vec3(0);for(int i=0;i<8;i++){vec3 b=vW-uBlob[i].xyz;float r2=dot(b,b);if(r2<400.){float ax=dot(b,T),ay=dot(b,Rt);occ*=1.-.86*uBlob[i].w*exp(-sq(sq(ax/3.15))-sq(sq(ay/1.85)));float bx=ax+3.4;gl+=mix(uGlow[i].rgb,vec3(dot(uGlow[i].rgb,vec3(.33))),.25)*uGlow[i].a*.62/(1.+bx*bx*(bx>0.?1.5:.22)+ay*ay*1.9);}}
     alb*=mix(.45,1.,occ);float wallAO=1.-.45*exp(-max(e,0.)*1.1);s.ao=occ*wallAO;s.extra=gl;
     // light spilled by the barrier lines and tunnel rings
-    s.extra+=(vec3(1.,.42,.08)*step(0.,u)+vec3(.10,.72,1.)*step(u,0.))*.30/(1.+e*e*1.6);
+    s.extra+=mix(vec3(1.,.42,.08)*step(0.,u)+vec3(.10,.72,1.)*step(u,0.),vec3(.8,.78,.82),halo(S))*.30/(1.+e*e*1.6);
     if(S>uTunnel.x-60.&&S<uTunnel.y+60.){float in1=smoothstep(uTunnel.x-10.,uTunnel.x+40.,S)*smoothstep(uTunnel.y+10.,uTunnel.y-40.,S);float x=rep(S-uTunnel.x,24.);s.extra+=vec3(1.,.80,.56)*in1*(.36+.24/(1.+x*x*.05));/* rings overlap: at speed deep pools would strobe the whole road */}
     {float in2=smoothstep(.6,1.,smoothstep(uTube.x,uTube.y,S)*smoothstep(uTube.w,uTube.z,S));if(in2>0.){float x=rep(S-uTube.x-36.,96.);s.extra+=vec3(.62,.90,1.)*in2*(.13+.34/(1.+x*x*.006));}
-    // floodlights on the hub of the Halo shine straight down onto the road all the way round; studs along both edges count the turn
-    float lp=smoothstep(uLoop.x+60.,uLoop.x+150.,S)*smoothstep(uLoop.y-60.,uLoop.y-150.,S);if(lp>0.){s.extra+=vec3(1.,.90,.74)*lp*(.36+.14*cos(u/hw*3.));float ls=abs(rep(S,16.)),lw=.22+fS*.5,st=smoothstep(lw+.12,lw,ls)*min(1.,.30/lw)*step(e,hw*.46)*step(2.2,e);em+=(u<0.?vec3(.10,.72,1.):vec3(1.,.42,.08))*st*lp*3.2;}}
+    // floodlights on the hub of the Halo shine straight down onto the road all the way round. The shoulders are inlaid with black saltglass, broken and mended with light:
+    // it lies nearly dark until a craft comes by, then the cracks fire under it, shard by shard, and cool behind it
+    float lp=smoothstep(uLoop.x+60.,uLoop.x+150.,S)*smoothstep(uLoop.y-60.,uLoop.y-150.,S);if(lp>0.){s.extra+=vec3(1.,.90,.74)*lp*(.36+.14*cos(u/hw*3.));float bw=5.4,on=smoothstep(bw+.06,bw-.06,e)*halo(S);if(on>0.){vec2 q=vec2(S/6.4,(u<0.?e:-e)/2.5+(u<0.?0.:40.));vec2 c=shards(q);float m=c.x*3.1,px=max(fS*.55,fwidth(u)),w=max(.045,px*.8),cr=smoothstep(w,w*.25,m)*min(1.,.06/w),gw=woken(S,vW),rim=smoothstep(.10+px,.04,abs(e-bw))*min(1.,.08/max(px,.08)),far=smoothstep(.5,3.,px);
+        cr=mix(cr,.05,far);vec3 pc=nacre(S*.021+c.y*.35+u*.05-uTime*.08);float run=.35+.65*pow(.5+.5*sin(S*.09-uTime*3.1+c.y*2.),4.);
+        alb=mix(alb,vec3(.006,.007,.010)+.012*c.y,on);rough=mix(rough,.07+.05*c.y,on);em=mix(em,vec3(0.),on*.8);em+=pc*on*(cr*(.55*run+4.2*gw)+rim*(.35+1.4*gw)+exp(-m*2.6)*gw*.30+gw*smoothstep(.55,1.,c.y)*.22);}}}
     s.albedo=alb;s.rough=clamp(rough,.06,1.);s.emissive=em*mix(.3,1.,occ);gS=S;gIn=smoothstep(.55,1.,smoothstep(uTube.x,uTube.y,S)*smoothstep(uTube.w,uTube.z,S));gT=T;gR=Rt;gN=N;gHW=hw;gK=k;gWall=vec3(.42,.43,.45)*(irradiance(-Rt*sign(u))*s.sky*.8+.02)+vec3(.02);`,
   });
 }

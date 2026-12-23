@@ -4,6 +4,7 @@ import { CraftVisual, paletteFor, ORIGIN_Y } from './gfx/craft.js';
 import { FX } from './gfx/fx.js';
 import { TU } from './gfx/trackmesh.js';
 import { SU } from './gfx/undersea.js';
+import { WU, driveWall } from './gfx/wavewall.js';
 import { LAYER } from './gfx/pipeline.js';
 import { DT } from './sim.js';
 import { SCALE } from './ships.js';
@@ -23,7 +24,7 @@ export class Stage {
   tick(dt, input) { const R = this.race; this.acc += dt; let n = 0; while (this.acc >= DT - 1e-9 && n < 14) { R.craft.forEach((c, i) => this.snap(c, this.prev[i])); input?.(DT, n === 0); R.step(DT); this.acc -= DT; n++; } if (n === 14) this.acc = 0; return n; }
   update(dt, cam) {
     this.time += dt; this.fx.t = this.time; const { race: R, W, fleet, fx } = this, tr = W.track, al = this.alpha, P = R.player; const near = fleet.map((f, i) => [f, R.craft[i], i]).sort((x, y) => (y[1] === P) - (x[1] === P) || cam.position.distanceToSquared(new THREE.Vector3(...x[1].pos)) - cam.position.distanceToSquared(new THREE.Vector3(...y[1].pos)));
-    const wet = [];
+    const wet = []; if (P) { driveWall(R, dt, 128, 488, tr); WU.uGust.value = .42 + .2 * Math.sin(this.time * .23) ** 2; }
     near.forEach(([f, c, i], k) => {
       f.mat.uniforms.uNear.value = c !== P ? +this.nearFade : 0;
       f.update(c, this.prev[i], al, dt, this.time, cam); const V = f.vis; tr.ride(V.s, V.u, this.f); const [sun, sky] = this.light(V.s), tun = this.W.inside(V.s); f.deck(this.f, V.u, sky, tun * .5, sun, !tr.inGap(V.s) && V.h > -3, V.s - tr.tunnel[0]);
