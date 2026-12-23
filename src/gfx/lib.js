@@ -48,7 +48,7 @@ vec3 horizonColor(vec3 d){float a=atan(d.z,d.x)/(2.*PI)+.5;return lateSun(decode
 vec3 sub(vec3 P){return P.y<0.?exp(P.y*vec3(.034,.0135,.0048))*mix(vec3(1.),vec3(.86,.94,1.16),sat(-P.y*.05)):vec3(1);}
 float caustic(vec3 P){vec2 q=(P.xz-uSunW.xz/max(uSunW.y,.2)*P.y)*.115;q+=(vec2(vnoise(q*.7+uTime*.11),vnoise(q*.7+31.-uTime*.09))-.5)*1.5;float a=1.-abs(2.*vnoise(q*1.9+uTime*.22)-1.),b=1.-abs(2.*vnoise(mat2(.76,.65,-.65,.76)*q*2.3-uTime*.19)-1.),c=min(a,b);return c*c*c*c*3.2;}
 vec3 seaGlow(vec3 d){float dep=max(-uCam.y,0.),up=sat(d.y*.5+.5);vec3 c=mix(vec3(.0006,.0042,.0150),vec3(.006,.074,.142),pow(up,2.6));c+=vec3(.022,.165,.205)*pow(sat(d.y*1.05),1.25);float m=sat(dot(d,uSunW));c+=vec3(.05,.17,.205)*(.40*pow(m,4.)+.9*pow(m,18.));return c*exp(-dep*vec3(.016,.0042,.0026));}
-vec3 waterFog(vec3 col,vec3 P,float L){vec3 T=exp(-L*vec3(.0230,.0092,.0062));return col*T+seaGlow(normalize(P-uCam))*(1.-T);}
+vec3 waterFog(vec3 col,vec3 P,float L){vec3 T=exp(-L*vec3(.0330,.0112,.0074));return col*T+seaGlow(normalize(P-uCam))*(1.-T);}
 /** metres of the way from the eye to P that lie in the water; the eye sits in the dry inside the tube */
 float wetPath(vec3 P){vec3 d=P-uCam;float L=length(d),f=uCam.y>0.?sat(-P.y/max(uCam.y-P.y,1e-3)):1.;return max(0.,L*f-14.);}
 // Aerial perspective: exponential-height haze that converges on the real horizon colour of the sky photo.
