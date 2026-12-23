@@ -76,6 +76,12 @@ if (c.scrape > .3 && !c.dead && dt > 0 && f.dmg) { const e = c.scrapeSide; f.dmg
     for (let i = 0, n = me ? 34 : 12; i < n; i++) { const e = i & 1 ? 1 : -1; fx.puff(p.clone().addScaledVector(V.right, e * (1.1 + Math.random() * 1.6)), c.vel.map((x, j) => x * (.90 + .085 * Math.random()) + V.right.getComponent(j) * e * (1 + 4 * Math.random())), 1, q ? .16 : .24, q ? .5 : .8, 0, 1.2, q ? .5 : .8); }
     if (me) { fx.sea.bow(k * (q ? .72 : 1), c.spec.half * SCALE, LEAD); this.quake = Math.max(this.quake, .55 * k); } f.drip = q ? 1.5 : .8;
   }
+  /** just under the surface after a dive: the air that was dragged down with the player bursts into bubbles all round */
+  boil() {
+    const P = this.race.player, f = this.fleet[this.race.craft.indexOf(P)], V = f.vis, o = f.origin || f.pos, fx = this.fx, R = () => Math.random() * 2 - 1;
+    for (let i = 0; i < 420; i++) { const a = Math.random() * 6.283, r = 1.5 + 7.5 * Math.random() ** .8, l = -7 + 34 * Math.random(), q = .80 + .17 * Math.random(), p = o.clone().addScaledVector(V.right, Math.cos(a) * r).addScaledVector(V.up, Math.abs(Math.sin(a)) * r * .75 - .3).addScaledVector(V.fwd, l); fx.emit(fx.bu, p.x, p.y, p.z, ...P.vel.map((x, j) => x * q + V.right.getComponent(j) * R() * 5 + V.up.getComponent(j) * R() * 4), .35 + .9 * Math.random(), .02 + .16 * Math.random() ** 3, -2.4, .6, -1, .7 + .4 * Math.random(), 1.35, 0); }
+    fx.lit = .5; for (let i = 0; i < 16; i++) { const a = Math.random() * 6.283, r = 4 + 5 * Math.random(); fx.puff(o.clone().addScaledVector(V.right, Math.cos(a) * r).addScaledVector(V.up, Math.sin(a) * r * .6 + 1).addScaledVector(V.fwd, 6 + 20 * Math.random()), P.vel.map(x => x * (.72 + .2 * Math.random())), 1, 1.8, .34, 0, 3, .8); }
+  }
   /** a blow leaves its mark where it fell, and may cost the craft a piece */
   wound(t, v, c, f) {
     const D = f.dmg, h = c.hull / c.spec.hull, lost = Math.max(0, (f.seen ?? 1) - h), V = f.vis, half = c.spec.half; let o = v?.c, side = 0, x = 0, z = 0;
