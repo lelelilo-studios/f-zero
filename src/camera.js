@@ -24,9 +24,11 @@ export class ChaseCam {
     this.shake = Math.max(this.shake * Math.exp(-9 * dt), this.jolt, c.landQ * .40, this.boost * .06 + Math.max(0, sp - .9) * .04 + c.scrape * .14 + punch * .22);
     const right = V().crossVectors(this.dir, this.up).normalize();
     this.lat = lerp(this.lat, -(vis.steer * .30 + (c.abR - c.abL) * .32), k || damp(6, dt));                    // it leads a hand's breadth into the turn
+    // into the sea: the craft is gone in an instant. The view hangs over the hole it made for a breath, then is dragged in after it
+    if (c.wet && !this.w0 && c.speed > 110 && T.y < -.4 && !k) this.dk = 0; this.w0 = c.wet; this.dk = Math.min(9, (this.dk ?? 9) + dt); const hang = (1 - Math.exp(-this.dk * 10)) * Math.exp(-((this.dk / .33) ** 2.4));
     if (this.mode === 1) { this.pos.copy(P).addScaledVector(F, 1.7).addScaledVector(vis.up, .78); this.look.copy(this.pos).addScaledVector(F, 20).addScaledVector(vis.up, -.9); }
     else {
-      const far = this.mode === 2 ? 1.45 : 1, s = back ? -1 : 1, pitch = Math.atan(HORIZON * th), d = (6.1 + this.boost * .9 + this.air * .8 + punch * 2.1) * far / th, H = d * Math.tan(pitch + Math.atan(SEAT * th)), g = 1 - this.air;
+      const far = this.mode === 2 ? 1.45 : 1, s = back ? -1 : 1, pitch = Math.atan(HORIZON * th), d = (6.1 + this.boost * .9 + this.air * .8 + punch * 2.1) * far / th + hang * 40, H = Math.min(d, d - hang * 34) * Math.tan(pitch + Math.atan(SEAT * th)), g = 1 - this.air;
       this.pos.copy(P).addScaledVector(this.dir, -d * s).addScaledVector(this.up, H - Math.max(-.4, Math.min(.4, vis.h - HOVER)) * .75 * g).addScaledVector(right, this.lat); this.look.copy(this.pos).addScaledVector(this.dir, 30 * s * Math.cos(pitch)).addScaledVector(this.up, -30 * Math.sin(pitch));
     }
     const n = (a, b) => Math.sin(this.t * a) * Math.sin(this.t * b + 1.3), q = this.shake * (this.shakeScale ?? 1); this.pos.addScaledVector(right, q * .15 * n(61, 23)).addScaledVector(this.up, q * .18 * n(53, 31)); this.look.addScaledVector(right, q * .6 * n(47, 29)).addScaledVector(this.up, q * .7 * n(59, 19));
