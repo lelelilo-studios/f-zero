@@ -9,7 +9,7 @@ const strip = (n, k, defs) => { const g = new THREE.InstancedBufferGeometry(), P
 export class Blast {
   /** deck: the shader code and uniforms that tell how high above the road a place is; fine: 0..1, how many steps a ray may take */
   constructor(scene, deck, uni, fine = 1) {
-    const S = fine > .7 ? 6 : 4, M = fine > .7 ? 6 : 7; this.b = Array.from({ length: NB }, () => ({ t0: -99, life: 1, p: V(), v: V(), up: V(), R: 1, seed: 0 })); this.i = 0; this.si = 0; this.noise = { value: null };
+    const S = fine > .7 ? 6 : 4, M = fine > .7 ? 10 : 7; this.b = Array.from({ length: NB }, () => ({ t0: -99, life: 1, p: V(), v: V(), up: V(), R: 1, seed: 0 })); this.i = 0; this.si = 0; this.noise = { value: null };
     const u = this.u = { ...uni, tN3: this.noise, uA: { value: this.b.map(() => V4(0, 0, 0, -1)) }, uB: { value: this.b.map(() => V4()) }, uC: { value: this.b.map(() => V4()) }, uW: { value: this.b.map(() => V4(0, 1, 0, 0)) } };
     // ---- the ball: slabs of it from back to front, so that wreckage in the middle of it is half hidden, as it should be
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = NB * S; const add = (o, order, name) => { o.frustumCulled = false; o.renderOrder = order; o.name = name; o.visible = false; scene.add(o); return o; };
@@ -17,7 +17,7 @@ export class Blast {
         vec3 x=normalize(cross(f,abs(f.y)>.95?vec3(1,0,0):vec3(0,1,0))),y=cross(x,f);float h=in_?z0*4.:z0*R/sqrt(L*L-R*R);vF=f;vZ=vec2(z0,z1);vW=uCam+f*z0+(x*position.x+y*position.y)*h*1.02;gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}`,
       fs: deck + `uniform highp sampler3D tN3;uniform vec4 uA[${NB}],uB[${NB}],uC[${NB}],uW[${NB}];flat in int vB;flat in vec3 vF;flat in vec2 vZ;in vec3 vW;
         void main(){vec4 A=uA[vB],B=uB[vB],C=uC[vB],W=uW[vB];float R=C.y,Rs=R*C.z,a=C.x,age=A.w;vec3 rd=normalize(vW-uCam),d=A.xyz-uCam;float c=max(dot(rd,vF),.05),t0=vZ.x/c,t1=vZ.y/c,b=dot(rd,d),h=b*b-dot(d,d)+Rs*Rs;if(h<=0.)discard;h=sqrt(h);t0=max(t0,b-h);t1=min(t1,b+h);if(t1<=t0)discard;
-          float st=(t1-t0)/${M}.,j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*.24+.38;vec2 d0=deck(uCam+rd*t0).xy,d1=deck(uCam+rd*t1).xy;vec4 o=vec4(0,0,0,1);
+          float st=(t1-t0)/${M}.,j=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233))+fract(uTime*3.7)*61.)*43758.5453)*.15+.425;/* grain, not a weave */vec2 d0=deck(uCam+rd*t0).xy,d1=deck(uCam+rd*t1).xy;vec4 o=vec4(0,0,0,1);
           vec3 sky=irradiance(vec3(0,1,0))*.55+irradiance(vec3(0,-1,0))*.12;float T=1.30*exp(-a*27.)+.70-2.5*a,open=1.-smoothstep(.45,1.,a);
           for(int i=0;i<${M};i++){float f=(float(i)+j)/${M}.,t=mix(t0,t1,f);vec3 q=(uCam+rd*t-A.xyz)/R;float w=dot(q,B.xyz);q-=B.xyz*w*(1.-1./C.z);/* the leading side is pressed flat by the air, the trailing side streams out */q*=1.+.22*sat(w);float r=length(q);if(r>1.25)continue;
             vec3 rise=W.xyz*age*.16;vec4 n=textureLod(tN3,q*.36+B.w-rise,0.),m=textureLod(tN3,q*.92+B.w*1.7+(n.rgb-.45)*.22-rise*1.9,0.),k=textureLod(tN3,q*2.3+B.w*2.3+(m.rgb-.45)*.16-rise*3.,0.);
