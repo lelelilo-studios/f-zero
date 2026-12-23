@@ -24,7 +24,7 @@ export const json = u => fetch(u).then(r => { if (!r.ok) throw new Error(u + ' '
 export async function loadWorld(canvas, quality, progress = () => { }) {
   const pipe = new Pipeline(canvas, quality), gl = pipe.gl; let done = 0; const jobs = [], J = p => { jobs.push(p); p.then(() => progress(++done / jobs.length)); return p; };
   const an = pipe.q.aniso, tx = (n, o = {}) => J(loadTex(A + 'tex/' + n, { aniso: an, ...o }));
-  const pTrack = J(json(A + 'track.json')), pSky = J(json(A + 'sky.json')), pEnv = J(loadImage(A + 'env.png')), pHor = J(loadImage(A + 'horizon.png'));
+  const pTrack = J(json(A + 'track.json')), pSky = J(json(A + 'sky.json')), pEnv = J(loadImage(A + 'env.png')), pHor = J(loadImage(A + 'horizon.png')), pWake = J(loadImage(A + 'wake.png'));
   const pSkyT = J(loadTex(A + 'sky.jpg', { wrap: THREE.ClampToEdgeWrapping, aniso: 4 }));
   const pT = [tx('asphalt_d.jpg', { srgb: true }), tx('asphalt_n.jpg'), tx('asphalt_r.jpg'), tx('banner.jpg', { srgb: true, wrap: THREE.ClampToEdgeWrapping })];
   const pBuf = J(json(A + 'cliffs.mesh.json').then(unpack)), pMeta = J(json(A + 'cliffs.json')), pVeg = J(json(A + 'veg.json')), names = ['rock_d', 'rock_n', 'rock2_d', 'rock2_n', 'scrub_d', 'scrub_n', 'conc_d', 'conc_n'], pRock = names.map(n => tx(n + '.jpg', { srgb: n.endsWith('_d'), aniso: Math.min(an, 4) }));
@@ -40,7 +40,7 @@ export async function loadWorld(canvas, quality, progress = () => { }) {
   // where the glass goes through the surface, no sea is drawn: a cylinder a hand wider than the tube, at each end
   track.sea.forEach((s, i) => { const f = track.frame(s), R = f.hw / Math.PI; U.uHoleP.value[i].set(...f.p.map((x, q) => x + f.u[q] * R), R + .12); U.uHoleA.value[i].set(...f.t); }); TU.tTrack.value = trackTexture(track, line, skyVis);
   const mesh = buildTrack(track); pipe.scene.add(mesh); mesh.traverse(m => { if (m.isMesh && m.name !== 'glass') { m.layers.enable(LAYER.STATIC); m.layers.enable(LAYER.REFLECT); if (m.name === 'shell') m.layers.enable(LAYER.NEARCAST); pipe.addCaster(m); } });
-  OU.tOrbit.value = await pOrbit; pipe.air = new Air(gl, track); pipe.scene.add(pipe.air.mesh); pipe.clouds = new Clouds(gl, track); OU.tN3.value = pipe.clouds.n3.texture; pipe.cumulus = new Cumulus(gl); pipe.scene.add(pipe.cumulus.mesh); pipe.cumulus.mesh.layers.set(LAYER.LOW); pipe.sky = makeSky(); pipe.scene.add(pipe.sky); pipe.ocean = new Ocean(gl); pipe.scene.add(pipe.ocean.mesh);
+  OU.tOrbit.value = await pOrbit; pipe.air = new Air(gl, track); pipe.scene.add(pipe.air.mesh); pipe.clouds = new Clouds(gl, track, await pWake); OU.tN3.value = pipe.clouds.n3.texture; pipe.cumulus = new Cumulus(gl); pipe.scene.add(pipe.cumulus.mesh); pipe.cumulus.mesh.layers.set(LAYER.LOW); pipe.sky = makeSky(); pipe.scene.add(pipe.sky); pipe.ocean = new Ocean(gl); pipe.scene.add(pipe.ocean.mesh);
   const tex = Object.fromEntries((await Promise.all(pRock)).map((t, i) => [names[i], t])); [tex.veg_c, tex.veg_n] = await Promise.all(pLeaf);
   const buf = await pBuf, meta = await pMeta, ter = await buildTerrain(meta, buf, tex, pipe.q.lite); pipe.scene.add(ter.near, ter.far); pipe.cull = ter.far.cull; pipe.terrainMats = ter.mats; const cast = (o, st, re) => o.traverse(m => { if (m.isMesh) { if (st) m.layers.enable(LAYER.STATIC); if (re) m.layers.enable(LAYER.REFLECT); pipe.addCaster(m); } }); cast(ter.near, true, true); cast(ter.far, true, true);
   const falls = buildFalls(ter.near); pipe.scene.add(falls.group); falls.group.children.forEach(m => m.layers.enable(LAYER.REFLECT));
