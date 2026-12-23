@@ -2,6 +2,7 @@
 import { THREE, U } from './gfx/lib.js';
 import { CraftVisual, paletteFor, ORIGIN_Y } from './gfx/craft.js';
 import { FX } from './gfx/fx.js';
+import { Billows } from './gfx/billows.js';
 import { TU } from './gfx/trackmesh.js';
 import { SU } from './gfx/undersea.js';
 import { WU, driveWall } from './gfx/wavewall.js';
@@ -11,8 +12,9 @@ import { DT } from './sim.js';
 import { SCALE } from './ships.js';
 const rgb = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
 const LEAD = .07; // seconds
+const FINE = { low: 0, medium: .4, high: .8, ultra: 1 };
 export class Stage {
-  constructor(W) { this.W = W; this.pipe = W.pipe; this.fx = new FX(W.pipe.scene, { motes: W.pipe.q.motes ?? 200, fine: { low: 0, medium: .4, high: .8, ultra: 1 }[W.pipe.qname] ?? .5 }); this.fleet = []; this.acc = 0; this.time = 0; this.prev = []; this.f = W.track.newFrame(); this.flash = 0; this.quake = 0; this.rush = { k: 0, c: [1, .06, .42] }; this.moteAcc = 0; this.onEvent = () => { }; this.wrecks = []; this.grave = null; }
+  constructor(W) { this.W = W; this.pipe = W.pipe; this.fx = new FX(W.pipe.scene, { motes: W.pipe.q.motes ?? 200, fine: FINE[W.pipe.qname] ?? .5 }); this.billows = new Billows(W.pipe.scene, W.track, W.pipe.clouds, FINE[W.pipe.qname] ?? .5); this.fleet = []; this.acc = 0; this.time = 0; this.prev = []; this.f = W.track.newFrame(); this.flash = 0; this.quake = 0; this.rush = { k: 0, c: [1, .06, .42] }; this.moteAcc = 0; this.onEvent = () => { }; this.wrecks = []; this.grave = null; }
   setRace(race) {
     this.clearWrecks();
     for (const f of this.fleet) { this.pipe.scene.remove(f.root); this.pipe.removeCaster(f.shadow); f.mat.dispose(); f.aura.material.dispose(); f.gauge.material.dispose(); } this.race = race; let k = 0; const own = race.player?.spec.id;
@@ -59,8 +61,7 @@ if (c.scrape > .3 && !c.dead && dt > 0 && f.dmg) { const e = c.scrapeSide; f.dmg
     if (P) { const s = tr.wrap(P.s + 6), a = tr.surface(s, 0, this.dA ||= tr.newFrame()), b = tr.surface(tr.wrap(s + 24), 0, this.dB ||= tr.newFrame()), d = b.p.map((x, i) => x - a.p[i]), dot = v => d[0] * v[0] + d[1] * v[1] + d[2] * v[2], z = dot(a.t) ** 2 + 1; fx.uDk.value.set(a.r[0], a.u[0], a.t[0], a.p[0], a.r[1], a.u[1], a.t[1], a.p[1], a.r[2], a.u[2], a.t[2], a.p[2], 0, 0, 0, 1); fx.uDb.value.set(dot(a.u) / z, dot(a.r) / z, a.hw); }
     { this.gl0 = (this.gl0 || 0) * Math.exp(-dt * 1.5); this.pipe.gleam = (this.pipe.gleam || 0) + (this.gl0 - (this.pipe.gleam || 0)) * (1 - Math.exp(-dt * 14)); fx.sea.t = this.time; for (const d of fx.dives) { d.update(this.time); d.u.uCV.value.copy(fx.camVel); } fx.sea.update(dt, P ? P.speed : 0); const y = cam.position.y, y0 = this.camY ?? y, far = !P || Math.min(...tr.sea.map(x => Math.abs(P.s - x))) > 120; this.camY = y; if (!far && dt > 0 && y * y0 <= 0 && Math.abs(y - y0) < 20 && this.riding !== false) this.wetT = 0; else this.wetT = (this.wetT ?? 9) + dt; const w = this.pipe.pComp.uniforms.uWet.value, L = .95 * (this.bigWet || 1); w.set(this.wetT < L ? (1 - this.wetT / L) ** 1.3 : 0, this.wetT / (this.bigWet || 1), this.subT || 0); }
     { const cl = this.pipe.clouds; cl?.move(dt, near.filter(([, c]) => !c.dead).map(([f, c]) => { const m = f.magenta || 0, e = f.mat.uniforms.uFlame.value, g = this.gl ||= [], o = g[c.id] ||= { glow: [0, 0, 0] }; o.s = c.s; const p = f.pos, d = f.vis.fwd; o.x = p.x - d.x * 5; o.y = p.y - d.y * 5; o.z = p.z - d.z * 5; o.glow[0] = e.r + (1 - e.r) * m; o.glow[1] = e.g + (.1 - e.g) * m; o.glow[2] = e.b + (.5 - e.b) * m; o.power = (5 + f.thr * 16 + (c.surgeT > 0 ? 22 : 0) + m * 26); return o; })); }
-    // rags of cloud torn loose around the road ahead: they stand still, and one flies through them
-    if (P && dt > 0 && P.s > tr.sky[0] && P.s < tr.sky[4]) { const cl = this.pipe.clouds, d = cl.fog(P.pos[1] + P.vel[1] * .4); this.ragT = (this.ragT || 0) + dt * 70 * d * Math.min(1, P.speed / 120); while (this.ragT > 1) { this.ragT--; const e = Math.random() < .5 ? -1 : 1, s = P.s + 60 + 110 * Math.random(), f = tr.surface(tr.wrap(s), 0, this.f), o = e * (f.hw + 3 + 11 * Math.random()), h = -3 + 17 * Math.random() ** 1.4; fx.lit = .15; fx.puff(new THREE.Vector3(...f.p.map((x, i) => x + f.r[i] * o + f.u[i] * h)), f.r.map((x, i) => x * e * (3 + 9 * Math.random()) + f.t[i] * 6), 1, 2.4 + 2.6 * Math.random(), .42 * d, 0, 2, 1.0); } }
+    this.billows.update(near.filter(([, c]) => !(c.dead > 0)).slice(0, 6).map(([, c]) => ({ s: c.s, u: c.u, v: c.speed })), P ? P.s : -1e5);
     { const F = this.lamp, a = F ? this.time - F.t : 9; if (F && a >= 0 && a < F.life) U.uLamp.value.set(F.p.x + F.v[0] * a, F.p.y + F.v[1] * a, F.p.z + F.v[2] * a, F.I * (1 - a / F.life) ** 2 * (.8 + .2 * Math.sin(this.time * 71))); else U.uLamp.value.w = 0; }
     this.ruin(dt, cam); fx.update(dt, this.time, fleet, R.craft, cam); TU.uPace.value = Math.min(1, fx.camVel.length() / 150); const cs = P ? P.s : 0, [sv] = this.light(cs); this.pipe.sunVis = sv; fx.uMote.value = 1 - this.W.inside(cs) * .7;
   }
