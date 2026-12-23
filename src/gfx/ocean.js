@@ -118,7 +118,7 @@ export class Ocean {
       // little waves that walk in over the sand, stand up in the last knee-deep water and run out on the beach
       if(dep<2.2&&dep>-.6){float ph=(uTime*.62+vnoise(vX*.045)*6.28+vnoise(vX*.012)*11.)/6.2832,f0=fract(ph),w0=.75+.35*vnoise(vec2(floor(ph)*3.7,vX.x*.02+vX.y*.03)),e0=dep-w0*(1.-f0),br=smoothstep(.10,.0,abs(e0))*smoothstep(.12,.5,f0)+smoothstep(.55,0.,e0)*step(0.,e0)*.42*f0+exp(-sq((dep+swash(vX))/.07))*.5;surf=max(surf,br*.85*smoothstep(.30,.62,n1*.5+vnoise(vX*.09+3.)*.62)*(1.-.62*tube));}surf=max(max(surf,sat(ringF)*.9),hf);float thin=smoothstep(1.02-surf*1.05,1.22-surf*.70,net+n1*.34),thick=smoothstep(.62,1.25,surf*(.55+.75*n1)+net*.18);float lace=sat(thin*(.34+.4*net)+thick*.75);float foam=sat(cap*.6+lace*step(.004,surf));
       foam*=mix(1.,.55,sat(dist/2500.));vec3 fc=(irradiance(vec3(0,1,0))+uSunE*sat(dot(normalize(N+vec3(0,.6,0)),uSunDir))*shd/PI)*(.40+.34*net+.12*n1);fc=mix(fc,vec3(dot(fc,vec3(.3,.55,.15)))*vec3(1.,1.02,1.03),.65+.3*sat(hf*2.))*(1.+.75*sat(hf*2.));c=mix(c,fc,foam);op=mix(op,1.,foam);
-      {vec4 f=fogAt(vW);vec3 T=exp(-f.w*vec3(.86,1.,1.22));c=c*T+f.rgb*(1.-T);}oCol=vec4(min(c,vec3(48.)),op);}`,
+      {vec4 f=fogAt(vW);vec3 T=exp(-f.w*vec3(.86,1.,1.22));c=veil(c*T+f.rgb*(1.-T),dist);}oCol=vec4(min(c,vec3(48.)),op);}`,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor, // alpha is how solid the water is; the blur mask underneath is always cleared
     });
     this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.name = 'ocean'; this.mesh.renderOrder = 5;

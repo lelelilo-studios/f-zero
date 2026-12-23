@@ -45,7 +45,7 @@ export function buildTrack(track, { ds = 2, dsFar = 2 } = {}) {
       if (!solid((i - 1 + n) % n)) endcap(false); if (!solid((i + 1) % n)) endcap(true);
       prevOk = true; prevZn = zn;
     }
-    const mk = (p, nn, t, su, k, idx, mat, name) => { if (!idx.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3)); g.setAttribute('aT', new THREE.Float32BufferAttribute(t, 3)); g.setAttribute('aSU', new THREE.Float32BufferAttribute(su, k)); g.setIndex(idx); g.computeBoundingSphere(); const m = new THREE.Mesh(g, mat); m.name = name; m.matrixAutoUpdate = false; group.add(m); };
+    const mk = (p, nn, t, su, k, idx, mat, name) => {  if (!idx.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3)); g.setAttribute('aT', new THREE.Float32BufferAttribute(t, 3)); g.setAttribute('aSU', new THREE.Float32BufferAttribute(su, k)); g.setIndex(idx); g.computeBoundingSphere(); const m = new THREE.Mesh(g, mat); m.name = name; m.userData.s = [c0 * track.step, c1 * track.step]; m.matrixAutoUpdate = false; group.add(m); };
     mk(P, NN, T, SU, 2, I, deckMat, 'deck'); mk(sP, sN, sT, sU, 4, sI, shellMat, 'shell');
   }
   // ---- the glass: two leaves that grow out of the asphalt's edges, curl up and meet overhead

@@ -16,12 +16,15 @@ export const U = {
   uLamp: { value: new THREE.Vector4(0, -1e4, 0, 0) }, uLampC: { value: new THREE.Vector3(1, .5, .2) },          // one point light for the instant something is hit or goes up: where, how strong, what colour
   uSunW: { value: new THREE.Vector3(0, 1, 0) }, uDive: { value: 0 },          // sun direction once refracted into the sea; 1 while the camera is in or near the undersea tube
   uHoleP: { value: [new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0)] }, uHoleA: { value: [new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 1, 0)] },     // where the tube pierces the surface: point + radius, axis
+  uClT: { value: null }, uClD: { value: new THREE.Vector4() }, uClR: { value: new THREE.Vector3() }, uClE: { value: new THREE.Vector2() }, uClF: { value: 1 },     // the big cloud: see clouds.js
+  uOrb: { value: new THREE.Vector4() },      // above the cloud: altitude in km, how far into space 0..1, planet on: see orbit.js
+  uSunK: { value: 1 },                       // what the big cloud lets through to things inside it
   uClipY: { value: -1e4 }, uCam: { value: new THREE.Vector3() }, uRefl: { value: 0 }, uShadowOn: { value: 1 }, uRH: { value: 1080 },
 };
 
 export const GLSL_COMMON = /* glsl */`
 #define PI 3.14159265
-uniform float uTime; uniform vec3 uSunDir, uSunE, uSH[9]; uniform sampler2D uEnv, uHorizon, tNz; uniform vec2 uEnc; uniform vec4 uFog; uniform vec3 uCam,uSunW,uLampC;uniform vec4 uLamp;uniform float uDive; uniform float uRefl, uClipY, uShadowOn, uMaxL, uRH;
+uniform float uTime; uniform vec3 uSunDir, uSunE, uSH[9]; uniform sampler2D uEnv, uHorizon, tNz; uniform vec2 uEnc; uniform vec4 uFog; uniform vec3 uCam,uSunW,uLampC;uniform vec4 uLamp,uOrb;uniform float uDive,uSunK; uniform float uRefl, uClipY, uShadowOn, uMaxL, uRH;
 #define PX(D) ((D)*2./(projectionMatrix[1][1]*uRH)) /* vertex shaders only: how wide one drawn pixel is at distance D. Threads thinner than that break into dots, so they are drawn wider and fainter */
 float sat(float x){return clamp(x,0.,1.);} vec3 sat(vec3 x){return clamp(x,0.,1.);} float sq(float x){return x*x;}
 float hash12(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -34,10 +37,12 @@ vec3 lateSun(vec3 c,vec3 d){float cl=smoothstep(.58,.98,c.r/max(c.b,1e-4)),l=dot
   vec3 gold=mix(vec3(1.10,.965,.84),vec3(1.20,.945,.73),t),rose=vec3(1.07,.945,.985);c*=mix(vec3(.90,.955,.93),mix(rose,gold,smoothstep(.25,.95,l)),cl);return c*mix(vec3(1),gold,hz*.62*(1.-.5*cl));}
 vec2 octUV(vec3 d){d/=abs(d.x)+abs(d.y)+abs(d.z);vec2 p=d.y>=0.?d.xz:(1.-abs(d.zx))*vec2(d.x>=0.?1.:-1.,d.z>=0.?1.:-1.);return p*.5+.5;}
 vec3 envLevel(vec2 u,float l){u=(clamp(u*128.,.5,127.5))/128.;return texture(uEnv,vec2(u.x,(l+u.y)/7.)).rgb;}
-vec3 envSample(vec3 d,float r){
+/* in space there is only the planet below and its thin bright edge; all the rest is black */
+vec3 orbEnv(vec3 d,float r){float dip=-sqrt(uOrb.x*(12742.+uOrb.x))/(6371.+uOrb.x),w=.03+r*.7,b=smoothstep(dip+w,dip-w,d.y),s=dot(normalize(d.xz+1e-4),normalize(uSunDir.xz))*.5+.5;return mix(vec3(.0015),mix(vec3(.10,.16,.26),vec3(.62,.62,.58),s*s),b)+vec3(.35,.62,1.)*exp(-sq((d.y-dip)/(.02+r*.5)))*.35*(.3+s)/(1.+r*14.);}
+vec3 envSample(vec3 d,float r){if(uOrb.y>.995)return orbEnv(d,r);
   float l=r<.12?r/.12:r<.25?1.+(r-.12)/.13:r<.4?2.+(r-.25)/.15:r<.55?3.+(r-.4)/.15:r<.75?4.+(r-.55)/.2:5.+(r-.75)/.25;
-  l=clamp(l,0.,6.);vec2 u=octUV(d);float a=floor(l);return lateSun(mix(envLevel(u,a),envLevel(u,min(a+1.,6.)),l-a),d);}
-vec3 irradiance(vec3 n){return max(vec3(0),uSH[0]*.282095+uSH[1]*.488603*n.y+uSH[2]*.488603*n.z+uSH[3]*.488603*n.x+uSH[4]*1.092548*n.x*n.y+uSH[5]*1.092548*n.y*n.z+uSH[6]*.315392*(3.*n.y*n.y-1.)+uSH[7]*1.092548*n.x*n.z+uSH[8]*.546274*(n.x*n.x-n.z*n.z));}
+  l=clamp(l,0.,6.);vec2 u=octUV(d);float a=floor(l);vec3 c=lateSun(mix(envLevel(u,a),envLevel(u,min(a+1.,6.)),l-a),d);return uOrb.y>0.?mix(c,orbEnv(d,r),uOrb.y):c;}
+vec3 irradiance(vec3 n){vec3 e=max(vec3(0),uSH[0]*.282095+uSH[1]*.488603*n.y+uSH[2]*.488603*n.z+uSH[3]*.488603*n.x+uSH[4]*1.092548*n.x*n.y+uSH[5]*1.092548*n.y*n.z+uSH[6]*.315392*(3.*n.y*n.y-1.)+uSH[7]*1.092548*n.x*n.z+uSH[8]*.546274*(n.x*n.x-n.z*n.z));return uOrb.y>0.?mix(e,vec3(.42,.52,.66)*(.10+.62*(.5-.5*n.y))*3.3+.06,uOrb.y):e;}
 vec3 horizonColor(vec3 d){float a=atan(d.z,d.x)/(2.*PI)+.5;return lateSun(decodeHDR(textureLod(uHorizon,vec2(a,.5),0.).rgb),vec3(d.x,0.,d.z));}
 // ---- under the sea. What light is left at a depth, the net of bright lines the waves focus, and the blue the water itself gives back along a ray
 vec3 sub(vec3 P){return P.y<0.?exp(P.y*vec3(.034,.0135,.0048))*mix(vec3(1.),vec3(.86,.94,1.16),sat(-P.y*.05)):vec3(1);}
@@ -49,9 +54,14 @@ float wetPath(vec3 P){vec3 d=P-uCam;float L=length(d),f=uCam.y>0.?sat(-P.y/max(u
 // Aerial perspective: exponential-height haze that converges on the real horizon colour of the sky photo.
 vec4 fogAt(vec3 P){vec3 d=P-uCam;float L=length(d);d/=max(L,1e-3);float b=uFog.y,y0=max(uCam.y,0.),k=d.y*L*b;float f=abs(k)<1e-3?1.:(1.-exp(-k))/k;float od=uFog.x*exp(-y0*b)*f*L;if(uRefl>.5)od=uFog.x*exp(-max(P.y,0.)*b*.5)*L*sat(P.y/max(P.y-uCam.y,.01));
   vec3 c=horizonColor(d)*vec3(.84,.945,1.10);float m=sat(dot(d,uSunDir));c+=uSunE*(.023*pow(m,6.)+.065*pow(m,64.));return vec4(c,od*uFog.z);}
-vec3 applyFog(vec3 col,vec3 P){if(P.y<-2.5&&uRefl<.5)return waterFog(col,P,max(0.,length(P-uCam)-110.)*.8);/* road, craft and sparks down here stand in the same dry air as the eye, until the tube bends away */vec4 f=fogAt(P);vec3 T=exp(-f.w*vec3(.86,1.,1.22));return col*T+f.rgb*(1.-T);}
 `;
 export const GLSL_SHADOW = /* glsl */`
+// what the big cloud puts between the eye and something L metres away: four stored distances, and Beer's law in between
+uniform sampler2D uClT;uniform vec4 uClD;uniform vec3 uClR;uniform vec2 uClE;uniform float uClF;
+vec4 clQ(vec2 u,float i){return textureLod(uClT,(clamp(u,uClE,1.-uClE)+vec2(mod(i,2.),floor(i*.5)))*.5,0.);}
+vec3 veil(vec3 c,float L){if(uClR.z<.5||L<=uClD.x)return c;vec2 u=gl_FragCoord.xy*uClR.xy;vec4 a=vec4(0,0,0,1),b;float f;if(L<uClD.y){b=clQ(u,0.);f=(L-uClD.x)/(uClD.y-uClD.x);}else if(L<uClD.z){a=clQ(u,0.);b=clQ(u,1.);f=(L-uClD.y)/(uClD.z-uClD.y);}else if(L<uClD.w){a=clQ(u,1.);b=clQ(u,2.);f=(L-uClD.z)/(uClD.w-uClD.z);}else{a=clQ(u,2.);b=clQ(u,3.);f=sat((L-uClD.w)/(uClF-uClD.w));}
+  float T=exp(mix(log(max(a.a,1e-4)),log(max(b.a,1e-4)),f)),w=a.a-b.a>1e-4?(a.a-T)/(a.a-b.a):0.;return c*T+mix(a.rgb,b.rgb,w);}
+vec3 applyFog(vec3 col,vec3 P){if(P.y<-2.5&&uRefl<.5)return waterFog(col,P,max(0.,length(P-uCam)-110.)*.8);/* road, craft and sparks down here stand in the same dry air as the eye, until the tube bends away */vec4 f=fogAt(P);vec3 T=exp(-f.w*vec3(.86,1.,1.22));return veil(col*T+f.rgb*(1.-T),length(P-uCam));}
 uniform highp sampler2DShadow uShadowS,uShadow0,uShadow1;uniform mat4 uShadowMS,uShadowM0,uShadowM1;uniform vec4 uShadowTS,uShadowT0,uShadowT1; // T: 1/w,1/h, texel metres, bias
 float pcf(highp sampler2DShadow t,vec3 p,vec2 px){ // 9-tap bilinear tent (Castano)
   vec2 uv=p.xy/px-.5,b=floor(uv),f=uv-b;vec2 w0=3.-2.*f,w1=1.+2.*f;vec2 o0=(2.-f)/w0-1.,o1=f/w1+1.;b=(b+.5)*px;o0*=px;o1*=px;
@@ -80,7 +90,7 @@ vec3 shade(Surf s,vec3 P){
   vec3 V=normalize(uCam-P),N=s.N;float nv=max(dot(N,V),1e-3);bool deep=P.y<0.;vec3 L=deep?uSunW:uSunDir,wt=sub(P);float r=clamp(s.rough,.045,1.);
   // a normal that turns within one pixel spreads its highlight instead of sparkling
   vec3 nx=dFdx(s.Ng),ny=dFdy(s.Ng);float kn=min(.20,.6*(dot(nx,nx)+dot(ny,ny)));r=sqrt(sqrt(min(1.,r*r*r*r+kn*kn+kn*.12)));
-  float sh=s.shadow;if(sh>.001&&(dot(s.Ng,L)>-.15||s.trans>0.))sh*=sunShadow(P,s.Ng);
+  float sh=s.shadow*uSunK;if(sh>.001&&(dot(s.Ng,L)>-.15||s.trans>0.))sh*=sunShadow(P,s.Ng);
   if(deep)sh=mix(sh,.36+.34*sh,sat(-P.y*.055-.1));/* the sea scatters the sun: ten metres down no shadow has an edge worth the name */
   vec3 E=uSunE*sh*wt;if(deep)E*=mix(1.,.35+caustic(P)*1.5,sat(-P.y*.25))*.8;float nl=sat(dot(N,L));vec3 H=normalize(V+L);float nh=sat(dot(N,H)),vh=sat(dot(V,H));
   vec3 F0=mix(s.spec,s.albedo,s.metal),dif=s.albedo*(1.-s.metal);vec3 F=F0+(1.-F0)*pow(1.-vh,5.);float a=r*r;

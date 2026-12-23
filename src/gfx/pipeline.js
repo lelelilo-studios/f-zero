@@ -3,10 +3,10 @@ import { THREE, U, material } from './lib.js';
 import { pass, draw } from './fullscreen.js';
 export const LAYER = { MAIN: 0, STATIC: 1, DYNAMIC: 2, REFLECT: 3, NEARCAST: 4 };
 export const QUALITY = {
-  low:    { lite: true, scale: .72, msaa: 0, near: 1024, refl: .25, mb: 6,  bloom: 5, foliage: .45, shadowS: [4096, 1024], aniso: 4 },
-  medium: { scale: .9,  msaa: 2, near: 1536, refl: .33, mb: 10,  bloom: 6, foliage: .75, shadowS: [8192, 2048], aniso: 8 },
-  high:   { scale: 1,   msaa: 4, near: 2048, refl: .5,  mb: 16, bloom: 6, foliage: 1,   shadowS: [8192, 2048], aniso: 12 },
-  ultra:  { scale: 1.25, msaa: 4, near: 3072, refl: .6, mb: 16, bloom: 6, foliage: 1.2, shadowS: [8192, 3072], aniso: 16 },
+  low:    { lite: true, cloud: [.22, 34], scale: .72, msaa: 0, near: 1024, refl: .25, mb: 6,  bloom: 5, foliage: .45, shadowS: [4096, 1024], aniso: 4 },
+  medium: { cloud: [.25, 46], scale: .9,  msaa: 2, near: 1536, refl: .33, mb: 10,  bloom: 6, foliage: .75, shadowS: [8192, 2048], aniso: 8 },
+  high:   { cloud: [.34, 60], scale: 1,   msaa: 4, near: 2048, refl: .5,  mb: 16, bloom: 6, foliage: 1,   shadowS: [8192, 2048], aniso: 12 },
+  ultra:  { cloud: [.4, 76], scale: 1.25, msaa: 4, near: 3072, refl: .6, mb: 16, bloom: 6, foliage: 1.2, shadowS: [8192, 3072], aniso: 16 },
 };
 const depthDefault = material({ vs: `void main(){mat4 M=modelMatrix;
 #ifdef USE_INSTANCING
@@ -123,10 +123,10 @@ export class Pipeline {
       ivec2 i=ivec2(c-.5),m=ivec2(R)-1;vec3 k0=texelFetch(t,clamp(i,ivec2(0),m),0).rgb,k1=texelFetch(t,clamp(i+ivec2(1,0),ivec2(0),m),0).rgb,k2=texelFetch(t,clamp(i+ivec2(0,1),ivec2(0),m),0).rgb,k3=texelFetch(t,clamp(i+1,ivec2(0),m),0).rgb;o=vec4(clamp(q,min(min(k0,k1),min(k2,k3)),max(max(k0,k1),max(k2,k3))),1.);}`, { t: S(null) });
   }
   renderReflection() {
-    const { cam, vcam, gl, scene } = this; const e = cam.matrixWorld.elements, p = new THREE.Vector3(e[12], e[13], e[14]); if (p.y < .5) return false;
+    if (U.uOrb.value.z > .5) return false; const { cam, vcam, gl, scene } = this; const e = cam.matrixWorld.elements, p = new THREE.Vector3(e[12], e[13], e[14]); if (p.y < .5) return false;
     const f = new THREE.Vector3(-e[8], -e[9], -e[10]), u = new THREE.Vector3(e[4], e[5], e[6]); f.y *= -1; u.y *= -1; p.y *= -1;
     vcam.position.copy(p); vcam.up.copy(u); vcam.lookAt(p.clone().add(f)); vcam.projectionMatrix.copy(cam.projectionMatrix); vcam.projectionMatrixInverse.copy(cam.projectionMatrixInverse); vcam.updateMatrixWorld(true);
-    vcam.layers.set(LAYER.REFLECT); const c0 = U.uCam.value.clone(); U.uCam.value.copy(p); U.uRefl.value = 1; U.uClipY.value = -.4;
+    this.clouds?.render(vcam, 'mirror', this.refl.width, this.refl.height, .3, 26); vcam.layers.set(LAYER.REFLECT); const c0 = U.uCam.value.clone(); U.uCam.value.copy(p); U.uRefl.value = 1; U.uClipY.value = -.4;
     gl.setRenderTarget(this.refl); gl.setClearColor(0, 0); gl.clear(true, true, false); gl.render(scene, vcam); U.uCam.value.copy(c0); U.uRefl.value = 0; U.uClipY.value = -1e4;
     this.ocean.uni.uReflM.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(vcam.projectionMatrix).multiply(vcam.matrixWorldInverse); this.ocean.uni.tRefl.value = this.refl.texture; this.ocean.uni.uReflOn.value = 1; return true;
   }
@@ -134,7 +134,7 @@ export class Pipeline {
     const { gl, cam, scene } = this; this.alloc(); gl.info.reset(); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); U.uTime.value = t; U.uCam.value.setFromMatrixPosition(cam.matrixWorld); scene.updateMatrixWorld(); if (this.staticDirty) this.world?.(this.cam, -1e9);
     if (this.staticDirty) this.cull?.(null); this.renderShadows(focus); this.cull?.(cam); this.world?.(cam, at); this.ocean?.update(t); if (this.ocean && this.q.refl > 0) this.renderReflection();
     const VP = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), iVP = VP.clone().invert(); if (this.sky) this.sky.material.uniforms.uInvVP.value.copy(iVP);
-    cam.layers.set(LAYER.MAIN); gl.setRenderTarget(this.hdr); gl.setClearColor(0, 0); gl.clear(true, true, false); gl.render(scene, cam);
+    this.clouds?.render(cam, 'main', this.rw, this.rh, ...this.q.cloud); cam.layers.set(LAYER.MAIN); gl.setRenderTarget(this.hdr); gl.setClearColor(0, 0); gl.clear(true, true, false); gl.render(scene, cam);
     const px = [1 / this.rw, 1 / this.rh]; let src = this.hdr; if (this.first) this.prevVP.copy(VP);
     if (this.q.mb && this.blurScale > 0) { const v = this.pVel.uniforms, u = this.pMB.uniforms, K = this.tileK; v.tC.value = this.hdr.texture; v.tD.value = this.hdr.depthTexture; v.uInv.value.copy(iVP); v.uPrev.value.copy(this.prevVP); v.uPx.value.set(...px); v.uAmt.value = this.blurScale * .5 * Math.min(2.2, (1 / 60) / Math.max(dt, 1 / 400)); v.uMax.value = Math.min(K * 1.9, this.q.mb * 4.6 + 6);
       draw(gl, this.pVel, this.vel); this.pTile.uniforms.t.value = this.vel.texture; this.pTile.uniforms.uK.value = K; draw(gl, this.pTile, this.tile); this.pNbr.uniforms.t.value = this.tile.texture; draw(gl, this.pNbr, this.nbr);
@@ -142,7 +142,7 @@ export class Pipeline {
     this.prevVP.copy(VP);
     let s = src; this.bl.forEach((b, i) => { const u = this.pDown.uniforms; u.t.value = s.texture; u.uPx.value.set(1 / s.width, 1 / s.height); u.uFirst.value = i === 0 ? 1 : 0; draw(gl, this.pDown, b); s = b; });
     let up = this.bl[this.bl.length - 1]; for (let i = this.bl.length - 2; i >= 0; i--) { const u = this.pUp.uniforms; u.t.value = up.texture; u.u.value = this.bl[i].texture; u.uPx.value.set(1 / up.width, 1 / up.height); u.uW.value = 1; draw(gl, this.pUp, this.bu[i]); up = this.bu[i]; }
-    { const u = this.pExp.uniforms, k = Math.min(3, this.bl.length - 1); u.t.value = this.bl[k].texture; u.p.value = this.exp[0].texture; u.uDt.value = dt; u.uFirst.value = this.first ? 1 : 0; draw(gl, this.pExp, this.exp[1]); this.exp.reverse(); }
+    { const u = this.pExp.uniforms, k = Math.min(3, this.bl.length - 1); u.t.value = this.bl[k].texture; u.p.value = this.exp[0].texture; u.uDt.value = dt; u.uFirst.value = this.first ? 1 : 0; u.uKey.value.z = 4.5 - 3.4 * (this.space || 0); draw(gl, this.pExp, this.exp[1]); this.exp.reverse(); }
     const u = this.pComp.uniforms; u.tC.value = src.texture; u.tB.value = up.texture; u.tE.value = this.exp[0].texture; u.uPx.value.set(...px); u.uT.value = t; u.uBias.value = this.exposureBias; u.uFade.value = this.fade; u.uCA.value = this.lens.ca; u.uGrain.value = this.lens.grain; u.uVig.value = this.lens.vig; u.uScr.value.set(...this.lens.scrim);
     const L = U.uSunDir.value.clone().multiplyScalar(1e4).add(U.uCam.value).applyMatrix4(VP), fw = new THREE.Vector3(0, 0, -1).transformDirection(cam.matrixWorld).dot(U.uSunDir.value); u.uSun.value.set(L.x * .5 + .5, L.y * .5 + .5, fw > 0 ? (this.sunVis ?? 1) * Math.max(0, 1 - Math.max(Math.abs(L.x), Math.abs(L.y)) * .75) : 0);
     draw(gl, this.pComp, this.ldr); this.pFX.uniforms.t.value = this.ldr.texture; this.pFX.uniforms.uPx.value.set(...px); gl.setViewport(0, 0, this.W, this.H); if (this.rw < this.W * .98) { draw(gl, this.pFX, this.ldr2); this.pBig.uniforms.t.value = this.ldr2.texture; draw(gl, this.pBig, null); } else draw(gl, this.pFX, null); this.first = false;
