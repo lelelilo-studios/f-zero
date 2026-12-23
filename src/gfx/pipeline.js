@@ -88,7 +88,7 @@ export class Pipeline {
       void main(){vec3 c=S(0.,0.)*4.+(S(-1.,0.)+S(1.,0.)+S(0.,1.)+S(0.,-1.))*2.+S(-1.,-1.)+S(1.,-1.)+S(-1.,1.)+S(1.,1.);o=vec4(textureLod(u,vUv,0.).rgb+c/16.*uW,1);}`, { t: S(null), u: S(null), uPx: v2(), uW: S(1) });
     this.pExp = pass(`uniform sampler2D t,p;uniform float uDt,uFirst;uniform vec3 uKey;void main(){float s=0.,w=0.;for(int y=0;y<9;y++)for(int x=0;x<16;x++){vec2 q=(vec2(x,y)+.5)/vec2(16,9);vec3 c=textureLod(t,q,0.).rgb;float l=log2(clamp(dot(c,vec3(.2126,.7152,.0722)),.004,2.2));vec2 z=q-vec2(.5,.45);float k=exp(-dot(z,z)*5.);s+=l*k;w+=k;}
       float L=exp2(s/w),e=clamp(uKey.x/pow(L,uKey.y),.40,uKey.z);float q=texelFetch(p,ivec2(0),0).r;o=vec4(uFirst>.5?e:mix(q,e,1.-exp(-uDt*(e<q?2.6:1.5))),0,0,1);}`, { t: S(null), p: S(null), uDt: S(.016), uFirst: S(1), uKey: S(new THREE.Vector3(.46, .61, 4.5)) });
-    this.pComp = pass(`uniform sampler2D tC,tB,tE,tS;uniform vec2 uPx;uniform float uT,uBias,uFade,uCA,uGrain,uVig,uSpeed;uniform vec3 uSun;uniform vec3 uFlash,uTint,uGr;uniform vec4 uScr;uniform vec3 uWet;
+    this.pComp = pass(`uniform sampler2D tC,tB,tE,tS;uniform vec2 uPx;uniform float uT,uBias,uFade,uCA,uGrain,uVig,uSpeed;uniform vec3 uSun;uniform vec3 uFlash,uTint,uGr;uniform vec4 uScr;uniform vec3 uWet,uKeep;
       float h(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
       float vn(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
       float sat(float x){return clamp(x,0.,1.);}vec3 sat(vec3 x){return clamp(x,0.,1.);}
@@ -102,7 +102,7 @@ export class Pipeline {
       // looking through moving water: the picture swims a little, more towards the edges
       if(uWet.z>.01){float w=uWet.z*(.35+3.*r2);U+=vec2(sin(vUv.y*21.+uT*2.3)+.7*sin(vUv.y*43.-uT*3.7+vUv.x*9.),cos(vUv.x*17.+uT*1.9)+.7*cos(vUv.x*35.+vUv.y*13.-uT*3.1))*.00125*w;ca*=1.+1.6*uWet.z;}
       // water on the lens: for an instant a running sheet, then a few beads that shrink away; nothing streams at the eye
-      if(uWet.x>.002){float k=uWet.x,t=uWet.y;vec2 as=vec2(uPx.y/uPx.x,1.),p=q*as;float sh=exp(-t*17.),l=length(p);vec2 w=vec2(p.x*4.5,p.y*2.2+t*5.);float n1=vn(w+vec2(vn(w*1.7)*.9,0.)),n2=vn(w*vec2(2.1,1.6)+vec2(7.,t*3.));U+=vec2(n1-.5,(n2-.5)*.6)*.085*sh;mist=exp(-t*24.)*k*.07*smoothstep(.40,.85,n1*.6+n2*.4);
+      if(uWet.x>.002){float k=uWet.x,t=uWet.y;vec2 as=vec2(uPx.y/uPx.x,1.),p=q*as;float sh=exp(-t*17.),l=length(p);vec2 w=vec2(p.x*4.5,p.y*2.2+t*5.);float n1=vn(w+vec2(vn(w*1.7)*.9,0.)),n2=vn(w*vec2(2.1,1.6)+vec2(7.,t*3.));U+=vec2(n1-.5,(n2-.5)*.6)*.085*sh*mix(.10,1.,smoothstep(1.1,3.0,length((vUv-uKeep.xy)*as/max(uKeep.z,1e-3))));/* the sheet runs round the craft, not across it */mist=exp(-t*24.)*k*.07*smoothstep(.40,.85,n1*.6+n2*.4);
         for(int L=0;L<2;L++){float g=L==0?7.:13.;vec2 z=(p+vec2(0.,t*.035))*g+float(L)*31.,id=floor(z),f=z-id;float r1=h(id+3.7),r2=h(id+17.1),r3=h(id+41.9);vec2 cn=vec2(.28+.44*r1,.28+.44*r2),d=(f-cn)*vec2(1.,.82);float rr=(.05+.20*r3*r3*r3)*smoothstep(0.,.5,k*1.2-r1*.75)*smoothstep(.10,.34,l)*step(.35,r2);if(rr>.01){float m=smoothstep(rr,rr*.55,length(d));U-=d/g/as*m*1.5;mist+=m*(smoothstep(-.2*rr,rr,d.y)*.05);}}}
       vec3 c;c.r=textureLod(tC,U+ca,0.).r;c.g=textureLod(tC,U,0.).g;c.b=textureLod(tC,U-ca,0.).b;vec3 b=textureLod(tB,vUv,0.).rgb;
       c=max(mix(c,b,uGr.z),0.);
@@ -113,7 +113,7 @@ export class Pipeline {
       if(uScr.x+uScr.z>0.){float a=1.-smoothstep(0.,uScr.y,vUv.x),b2=1.-smoothstep(0.,uScr.w,vUv.y);c*=exp2(-uScr.x*a-uScr.z*b2);}
       c=film(c);c=clamp((c-.034)/.966,0.,1.);float l=dot(c,vec3(.3,.6,.1));
       float n=h(gl_FragCoord.xy+fract(uT)*vec2(311.7,173.3))+h(gl_FragCoord.xy*1.31+fract(uT*1.7)*vec2(97.1,211.3))-1.;c+=n*uGrain*.017*(1.-.6*l)+(n)*.0022;c=mix(c,vec3(0),uFade);o=vec4(c,l);}`,
-      { tC: S(null), tB: S(null), tE: S(null), uPx: v2(), uT: S(0), uBias: S(1), uFade: S(0), uCA: S(1), uGrain: S(1), uVig: S(1), uSpeed: S(0), uSun: S(new THREE.Vector3()), uFlash: S(new THREE.Vector3()), uScr: S(new THREE.Vector4(0, 1, 0, 1)), uWet: S(new THREE.Vector3(0, 9, 0)), uTint: S(new THREE.Vector3(1.025, 1, .965)), uGr: S(new THREE.Vector3(1.0, 1.10, .013)) });
+      { tC: S(null), tB: S(null), tE: S(null), uPx: v2(), uT: S(0), uBias: S(1), uFade: S(0), uCA: S(1), uGrain: S(1), uVig: S(1), uSpeed: S(0), uSun: S(new THREE.Vector3()), uFlash: S(new THREE.Vector3()), uScr: S(new THREE.Vector4(0, 1, 0, 1)), uWet: S(new THREE.Vector3(0, 9, 0)), uKeep: S(new THREE.Vector3(.5, .27, 0)), uTint: S(new THREE.Vector3(1.025, 1, .965)), uGr: S(new THREE.Vector3(1.0, 1.10, .013)) });
     this.pFX = pass(`uniform sampler2D t;uniform vec2 uPx;uniform float uSharp,uStar;float L(vec2 o){return dot(textureLod(t,vUv+o*uPx,0.).rgb,vec3(.299,.587,.114));}
       void main(){vec3 m=textureLod(t,vUv,0.).rgb;float M=dot(m,vec3(.299,.587,.114)),nw=L(vec2(-1,1)),ne=L(vec2(1,1)),sw=L(vec2(-1,-1)),se=L(vec2(1,-1));float lo=min(M,min(min(nw,ne),min(sw,se))),hi=max(M,max(max(nw,ne),max(sw,se)));
       vec3 blur=(textureLod(t,vUv+vec2(1,0)*uPx,0.).rgb+textureLod(t,vUv-vec2(1,0)*uPx,0.).rgb+textureLod(t,vUv+vec2(0,1)*uPx,0.).rgb+textureLod(t,vUv-vec2(0,1)*uPx,0.).rgb)*.25;

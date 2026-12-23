@@ -25,9 +25,9 @@ export function farShallows(gl, group, half = 13000, n = 1024) {
 #ifdef USE_INSTANCING
 M=M*instanceMatrix;
 #endif
-gl_Position=projectionMatrix*viewMatrix*M*vec4(position,1);}`, fs: 'void main(){oCol=vec4(1);}' }); group.traverse(o => { if (o.isMesh) { sw.push([o, o.material]); o.material = m; } });
+gl_Position=projectionMatrix*viewMatrix*M*vec4(position,1);}`, fs: 'void main(){oCol=vec4(1);}' }); group.traverse(o => { if (o.isMesh) { sw.push([o, o.material]); o.material = o.userData.mask || m; } });
   cam.up.set(0, 0, 1); cam.position.set(0, 1000, 0); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(true); gl.setRenderTarget(a); gl.setClearColor(0, 0); gl.clear(true, true, false); group.updateMatrixWorld(true); gl.render(group, cam); for (const [o, k] of sw) o.material = k; m.dispose();
-  const q = pass(`uniform sampler2D t;uniform vec2 d;uniform float uCut;void main(){vec2 s=vec2(0),w=vec2(0);for(int i=-24;i<=24;i++){float x=float(i);vec2 k=vec2(exp(-x*x/22.),exp(-x*x/150.));s+=k*textureLod(t,vUv+d*x,0.).rg;w+=k;}s/=w;/* the city's waterfront is dredged */if(uCut>.5){vec2 p=(vUv-.5)*${(2 * half).toFixed(1)};p.x=-p.x;s*=1.-smoothstep(2700.,2400.,abs(p.x-100.))*smoothstep(-2330.,-2180.,p.y)*smoothstep(-1700.,-1900.,p.y);}o=vec4(s,0,1);}`, { uCut: { value: 0 }, t: { value: null }, d: { value: new THREE.Vector2() } });
+  const q = pass(`uniform sampler2D t;uniform vec2 d;uniform float uCut;void main(){vec2 s=vec2(0),w=vec2(0);for(int i=-24;i<=24;i++){float x=float(i);vec2 k=vec2(exp(-x*x/22.),exp(-x*x/150.));s+=k*textureLod(t,vUv+d*x,0.).rg;w+=k;}s/=w;/* the port, the old waterfront and the harbour are dredged */if(uCut>.5){vec2 p=(vUv-.5)*${(2 * half).toFixed(1)};p.x=-p.x;s*=1.-.92*max(smoothstep(1180.,1020.,abs(p.x+330.))*smoothstep(-2360.,-2200.,p.y)*smoothstep(-1700.,-1900.,p.y),smoothstep(620.,430.,length((p-vec2(-120.,-2800.))*vec2(1.,.9))));}o=vec4(s,0,1);}`, { uCut: { value: 0 }, t: { value: null }, d: { value: new THREE.Vector2() } });
   q.uniforms.t.value = a.texture; q.uniforms.d.value.set(1 / n, 0); draw(gl, q, b); q.uniforms.t.value = b.texture; q.uniforms.d.value.set(0, 1 / n); q.uniforms.uCut.value = 1; draw(gl, q, a); b.dispose(); q.dispose(); gl.setRenderTarget(null); BU.tFar.value = a.texture; BU.FAR = half;
 }
 

@@ -6,7 +6,7 @@ export function trackTexture(track, line, sky) {
   const N = 6144, a = new Float32Array(N * 4); for (let i = 0; i < N; i++) { const s = i / N * track.length, f = track.frame(s); a[i * 4] = line.at(s); a[i * 4 + 1] = f.k * 100; a[i * 4 + 2] = sky ? sky(s) : 1; a[i * 4 + 3] = track.paved(s); }
   const h = Uint16Array.from(a, THREE.DataUtils.toHalfFloat), t = new THREE.DataTexture(h, N, 1, THREE.RGBAFormat, THREE.HalfFloatType); t.wrapS = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
 }
-export const TU = { uSea: { value: new THREE.Vector2() }, uCork: { value: new THREE.Vector2() }, tTrack: { value: null }, uLen: { value: 1 }, tAsph: { value: null }, tAsphN: { value: null }, tAsphR: { value: null }, tBanner: { value: null }, uBlob: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, -999, 0, 0)) }, uGlow: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uPads: { value: [] }, uCharge: { value: [] }, uGap: { value: new THREE.Vector2() }, uStart: { value: 0 }, uPace: { value: 0 }, uTunnel: { value: new THREE.Vector2() }, uTube: { value: new THREE.Vector4() }, uLoop: { value: new THREE.Vector2() }, uPadT: { value: [] }, uOn: { value: new THREE.Vector4(0, 0, 0, 0) } };
+export const TU = { uSea: { value: new THREE.Vector2() }, uSea2: { value: new THREE.Vector2() }, uCork: { value: new THREE.Vector2() }, tTrack: { value: null }, uLen: { value: 1 }, tAsph: { value: null }, tAsphN: { value: null }, tAsphR: { value: null }, tBanner: { value: null }, uBlob: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, -999, 0, 0)) }, uGlow: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uPads: { value: [] }, uCharge: { value: [] }, uGap: { value: new THREE.Vector2() }, uStart: { value: 0 }, uPace: { value: 0 }, uTunnel: { value: new THREE.Vector2() }, uTube: { value: new THREE.Vector4() }, uLoop: { value: new THREE.Vector2() }, uPadT: { value: [] }, uOn: { value: new THREE.Vector4(0, 0, 0, 0) } };
 
 // barrier + hull cross-section, right-hand side. [du from deck edge, h]
 const BAR = [[0, 0], [.16, .10], [.30, .12], [.34, .30], [.52, .98], [.60, 1.12], [.76, 1.18], [1.02, 1.16], [1.16, 1.02], [1.42, .30], [1.62, -.35], [1.58, -.95], [1.10, -1.55], [-.60, -2.05]];
@@ -21,10 +21,10 @@ export function buildTrack(track, { ds = 2, dsFar = 2 } = {}) {
   const glassMat = glassMaterial(track), zone = s => s > track.tube[0] && s < track.tube[3];
   const solid = i => { const s = i * track.step; return !(s > track.gap[0] && s < track.gap[1]); };
   for (let c0 = 0; c0 < n; c0 += chunk) {
-    const c1 = Math.min(n, c0 + chunk), P = [], NN = [], T = [], SU = [], I = [], sP = [], sN = [], sT = [], sU = [], sI = []; let row = -1, srow = -1, prevOk = false, prevZn = false;
+    const c1 = Math.min(n, c0 + chunk), P = [], NN = [], T = [], SU = [], I = [], sP = [], sN = [], sT = [], sU = [], sI = []; let row = -1, srow = -1, prevOk = false, prevZn = false, plain = true, RW = 0, RZ = false;
     const B = BAR.length;
     for (let i = c0; i <= c1; i++) {
-      const s = i * track.step, ok = solid(i % n); if (!ok) { prevOk = false; continue; }
+      const s = i * track.step, ok = solid(i % n); if (!ok) { prevOk = plain = false; continue; }
       const f0 = track.frame(s), hw = f0.hw, pw = track.paved(s), zn = zone(s), fold = zn ? Math.max(0, Math.min(1, (track.curl(s) - .72) / .28)) : 0, bk = 1 - .78 * fold; row++;
       for (let j = 0; j <= LAT; j++) { const u = (j / LAT * 2 - 1) * pw; track.surface(s, u, F); P.push(...F.p); NN.push(...F.u); T.push(...F.t); SU.push(s, u); }
       if (prevOk) for (let j = 0; j < LAT; j++) { const a = (row - 1) * (LAT + 1) + j, b = a + 1, c = a + LAT + 1, d = c + 1; I.push(a, b, c, b, d, c); }
@@ -34,7 +34,7 @@ export function buildTrack(track, { ds = 2, dsFar = 2 } = {}) {
       if (zn) for (const [q, h, nr, nh, v] of KEEL) { track.surface(s, q * (pw + .3), F); ring.push({ p: [0, 1, 2].map(k => F.p[k] + F.u[k] * h), n: [0, 1, 2].map(k => F.r[k] * nr + F.u[k] * nh), v, sd: 0 }); }
       else { track.surface(s, 0, F); const w = hw * .46; for (const [u, h, nr, nh, v] of [[-w, -2.3, -.8, -.6, 10], [-w * .8, -3.7, -.7, -.7, 11.5], [w * .8, -3.7, .7, -.7, 14], [w, -2.3, .8, -.6, 15.5]]) ring.push({ p: [0, 1, 2].map(q => F.p[q] + F.r[q] * u + F.u[q] * h), n: [0, 1, 2].map(q => F.r[q] * nr + F.u[q] * nh), v, sd: 0 }); }
       for (const r of ring) { sP.push(...r.p); sN.push(...r.n); sT.push(...f0.t); sU.push(s, r.v, r.sd, 0); }
-      const W = ring.length, A = (srow - 1) * W, C = srow * W;
+      const W = ring.length, A = (srow - 1) * W, C = srow * W; if (i > c0 && zn !== RZ) plain = false; RW = W; RZ = zn;
       if (prevOk) {
         const q = (a, b, flip) => flip ? sI.push(A + a, C + a, A + b, A + b, C + a, C + b) : sI.push(A + a, A + b, C + a, A + b, C + b, C + a);
         for (let k = 0; k < B - 1; k++) { q(k, k + 1, true); q(B + k, B + k + 1, false); }
@@ -45,7 +45,10 @@ export function buildTrack(track, { ds = 2, dsFar = 2 } = {}) {
       if (!solid((i - 1 + n) % n)) endcap(false); if (!solid((i + 1) % n)) endcap(true);
       prevOk = true; prevZn = zn;
     }
-    const mk = (p, nn, t, su, k, idx, mat, name) => {  if (!idx.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3)); g.setAttribute('aT', new THREE.Float32BufferAttribute(t, 3)); g.setAttribute('aSU', new THREE.Float32BufferAttribute(su, k)); g.setIndex(idx); g.computeBoundingSphere(); const m = new THREE.Mesh(g, mat); m.name = name; m.userData.s = [c0 * track.step, c1 * track.step]; m.matrixAutoUpdate = false; group.add(m); };
+    // from far away one ring in four, or in twelve, is enough: the same corners, fewer faces, kept behind the full set in the same index
+    const thin = (st, lat) => { const d = [], h = [], m = c1 - c0; for (let r = 0; r < m; r += st) { const e = Math.min(m, r + st), A = r * RW, C = e * RW, q = (a, b, flip) => flip ? h.push(A + a, C + a, A + b, A + b, C + a, C + b) : h.push(A + a, A + b, C + a, A + b, C + b, C + a), g = 2 * B; for (let j = 0; j < LAT; j += lat) { const a = r * (LAT + 1) + j, b = a + lat, c = e * (LAT + 1) + j, f = c + lat; d.push(a, b, c, b, f, c); }
+      for (let k = 0; k < B - 1; k++) { q(k, k + 1, true); q(B + k, B + k + 1, false); } q(g, g + 1, true); q(g + 1, g + 2, true); q(g + 2, g + 3, true); if (RZ) { q(B - 1, 0, true); q(2 * B - 1, B, false); } else { q(B - 1, g, true); q(g + 3, 2 * B - 1, true); } } return [d, h]; }, far = plain ? [thin(4, 1), thin(12, RZ ? 1 : 5)] : null;
+    const mk = (p, nn, t, su, k, idx, mat, name) => {  if (!idx.length) return; let lod = null; if (far && (name === 'deck' || name === 'shell')) { const w = name === 'deck' ? 0 : 1, a = idx.length, b = far[0][w].length; lod = [[0, a], [a, b], [a + b, far[1][w].length]]; idx = [...idx, ...far[0][w], ...far[1][w]]; } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3)); g.setAttribute('aT', new THREE.Float32BufferAttribute(t, 3)); g.setAttribute('aSU', new THREE.Float32BufferAttribute(su, k)); g.setIndex(idx); g.computeBoundingSphere(); const m = new THREE.Mesh(g, mat); m.name = name; m.userData.s = [c0 * track.step, c1 * track.step]; if (lod) { m.userData.lod = lod; g.setDrawRange(...lod[0]); } m.matrixAutoUpdate = false; group.add(m); };
     mk(P, NN, T, SU, 2, I, deckMat, 'deck'); mk(sP, sN, sT, sU, 4, sI, shellMat, 'shell');
   }
   // ---- the glass: two leaves that grow out of the asphalt's edges, curl up and meet overhead
@@ -55,9 +58,11 @@ export function buildTrack(track, { ds = 2, dsFar = 2 } = {}) {
   function mkGlass(p, nn, t, su, idx) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3)); g.setAttribute('aT', new THREE.Float32BufferAttribute(t, 3)); g.setAttribute('aSU', new THREE.Float32BufferAttribute(su, 2)); g.setIndex(idx); g.computeBoundingSphere(); const m = new THREE.Mesh(g, glassMat); m.name = 'glass'; m.renderOrder = 20; m.matrixAutoUpdate = false; group.add(m); const q = new THREE.Mesh(g, plateDepth); q.name = 'glass'; q.renderOrder = -1; q.matrixAutoUpdate = false; group.add(q); }
   group.userData = { deckMat, shellMat, glassMat }; return group;
 }
-const PRE = `in vec3 vT;in vec4 vS;uniform sampler2D tTrack,tAsph,tAsphN,tAsphR,tBanner;uniform float uLen,uStart,uPace;uniform vec4 uBlob[8],uGlow[8],uTube;uniform vec2 uGap,uTunnel,uLoop,uCork,uSea;uniform vec4 uOn;
+const PRE = `in vec3 vT;in vec4 vS;uniform sampler2D tTrack,tAsph,tAsphN,tAsphR,tBanner;uniform float uLen,uStart,uPace;uniform vec4 uBlob[8],uGlow[8],uTube;uniform vec2 uGap,uTunnel,uLoop,uCork,uSea,uSea2;uniform vec4 uOn;
 float bar(float x,float c,float w){float f=fwidth(x)*.75+1e-4;return smoothstep(w+f,w-f,abs(x-c))*min(1.,w*2./max(f*2.,1e-4)+.0);}
 float rep(float x,float p){return (fract(x/p+.5)-.5)*p;}
+/* where the open road goes through the surface the sea runs up it and falls back: a torn line of foam that never lies still, and milky water below it */
+float washed(float S,vec3 P){if(S<uSea2.x-16.||S>uSea2.y+16.||abs(P.y)>6.)return 0.;vec2 q=P.xz;float y=P.y-(vnoise(q*.15+uTime*.23)-.5)*1.9-(vnoise(q*.52-uTime*.5)-.5)*.9-.22*sin(uTime*1.3+q.x*.2),n=smoothstep(.34,.64,vnoise(q*1.2+vec2(0.,uTime*.7))*.6+vnoise(q*3.1-uTime*.4)*.4);return sat(exp(-sq(y/.40))*(.55+.6*n)+(y<0.?smoothstep(-4.6,-.2,y)*(.22+.80*n):smoothstep(1.3,0.,y)*n*.45));}
 // the Halo has its own light: both sides alike, the colour of the inside of a shell
 float halo(float S){return max(smoothstep(uLoop.x-80.,uLoop.x+10.,S)*smoothstep(uLoop.y+80.,uLoop.y-10.,S),smoothstep(uCork.x-80.,uCork.x+10.,S)*smoothstep(uCork.y+80.,uCork.y-10.,S));}
 vec3 nacre(float x){return mix(vec3(1.,.93,.86),.62+.38*cos(6.2832*(x+vec3(0.,.33,.62))),.62);}
@@ -91,7 +96,7 @@ Plate plates(float S,float u,vec3 P,float px,float d){Plate p=Plate(0.,vec3(0),.
 `; };
 function deckMaterial(track) {
   return litMaterial({
-    uniforms: TU, vdecl: 'in vec3 aT;out vec3 vT;in vec2 aSU;out vec4 vS;', vmain: 'vT=aT;vS=vec4(aSU,0,0);',
+    defines: { ROAD: '' }, uniforms: TU, vdecl: 'in vec3 aT;out vec3 vT;in vec2 aSU;out vec4 vS;', vmain: 'vT=aT;vS=vec4(aSU,0,0);',
     decl: PRE + PLATES(track),
     hook: `vec3 gT,gR,gN;float gHW,gK,gS,gIn;vec3 gWall;
     // the barriers and their light lines, reflected analytically in the deck
@@ -108,9 +113,9 @@ function deckMaterial(track) {
     vec3 alb=ag*vec3(1.02,1.02,1.05)*(.60+.62*mac);float rough=mix(.44,.66,rg)+(.5-mac2)*.12;
     float groove=mix(.5+.5*sin(S*41.),.5,smoothstep(.08,.35,fwidth(S)*6.5));alb*=.93+.12*groove;float fS=fwidth(S)+uPace*.35*smoothstep(60.,6.,d),jt=rep(S,16.),seam=smoothstep(.06+fS*.5,.05-min(fS*.5,.045),abs(jt))*min(1.,.12/max(fS,.12)),lane=abs(abs(u)-hw*.42);
     // slab-to-slab tone shift
-    float slab=hash12(vec2(floor(S/16.+.5),floor((u+hw*.42)/(hw*.84)+10.)));alb*=1.22+.44*slab;rough+=(slab-.5)*.10;
+    float slab=hash12(vec2(floor(S/16.+.5),floor((u+hw*.42)/(hw*.84)+10.)));float nr=smoothstep(260.,40.,d);alb*=1.33+.22*(slab*2.-1.)*mix(.35,1.,nr);rough+=(slab-.5)*.10*nr;
     // the deck is laid in 16 m pours, light and dark by turns, with a dressed strip at each joint: this is what the eye counts at speed
-    {float w=max(fS*.5,.04),par=smoothstep(-w,w,abs(rep(S+8.,32.))-8.);alb*=mix(.74,1.26,par);rough+=(par-.5)*-.07;float dr=smoothstep(.34+fS*.5,.30-min(fS*.5,.29),abs(jt))*min(1.,.64/max(fS,.64));alb=mix(alb,vec3(.25,.25,.245)*(.8+.4*mac),dr*.85*(1.-smoothstep(3.,8.,fS))*mix(1.,.10,smoothstep(.15,.75,uPace)*smoothstep(90.,30.,d)));}
+    {float w=max(fS*.5,.04),par=smoothstep(-w,w,abs(rep(S+8.,32.))-8.);float cp=floor((S+8.)/16.),wt=hash12(vec2(cp,3.7));alb*=mix(1.,mix(.80,1.20,mix(par,wt,.45)),mix(.30,1.,nr));rough+=(par-.5)*-.05*nr;float dr=smoothstep(.34+fS*.5,.30-min(fS*.5,.29),abs(jt))*min(1.,.64/max(fS,.64));alb=mix(alb,vec3(.25,.25,.245)*(.8+.4*mac),dr*.85*(1.-smoothstep(3.,8.,fS))*mix(1.,.10,smoothstep(.15,.75,uPace)*smoothstep(90.,30.,d)));}
     // relaid patches with tar-sealed edges, sealed cracks wandering across the slabs
     {vec2 pc0=vec2(S/9.,(u+40.)/3.6),pi=floor(pc0),pf=fract(pc0);float ph=hash12(pi+3.1);if(ph>.91){vec2 b=vec2(.5)-abs(pf-.5);float ed=min(b.x*9.,b.y*3.6)-.12-.16*vnoise(vec2(S,u)*1.7)-.05*vnoise(vec2(S,u)*7.);float in0=smoothstep(0.,.05+px,ed);alb*=mix(1.,.80+.34*hash12(pi+9.),in0);rough+=in0*(hash12(pi+5.)-.4)*.22;alb*=1.-.34*smoothstep(.07+px,.02,abs(ed))*min(1.,.09/px);}
     float wob=vnoise(vec2(u*.22,floor(S/48.)*7.))*9.+vnoise(vec2(u*1.3,floor(S/48.)))*1.1,ck=abs(mod(S,48.)-19.5-wob);float pS=fwidth(S);float cr=smoothstep(.075+pS*.8,.03,ck)*min(1.,.11/max(pS,.001))*step(.35,hash12(vec2(floor(S/48.),4.)));alb*=1.-.62*cr;}
@@ -136,10 +141,11 @@ function deckMaterial(track) {
     alb*=1.-.75*seam;float comb=smoothstep(.26+fS*.6,.26-min(fS*.6,.2),abs(rep(S,96.)))*min(1.,.5/max(fS,.5));if(comb>0.){vec3 a0=alb;float r0=rough;float tf=abs(fract(u*3.2+step(0.,rep(S,96.))*.5)-.5)*2.,tw=min(px*6.4,1.),tooth=mix(smoothstep(.5-tw,.5+tw,tf),.5,smoothstep(.25,.7,tw));alb=mix(vec3(.085),vec3(.03),tooth*.7);alb=mix(a0,alb,comb);s.metal=.12*comb;rough=mix(r0,.66,comb);}
     // boost pads and charge strips
     vec3 em=vec3(0);{Plate p=plates(S,u,vW,px,d);if(p.on>0.){alb=mix(alb,p.alb,p.on);rough=mix(rough,p.rough,p.on);s.metal=mix(s.metal,p.metal,p.on);paint*=1.-p.on;wet*=1.-p.on;}em=p.em;}
-    alb*=mix(vec3(.86,1.,1.20),vec3(1),paint);/* where the low sun stands square on the road */alb*=mix(vec3(1),vec3(.46,.55,.68),smoothstep(.30,.85,dot(N,uSunDir))*(1.-.45*paint));wet*=1.-paint*.25;alb*=1.-.45*wet;rough=mix(rough,.13,wet);
+    alb*=mix(vec3(.86,1.,1.20),vec3(1),paint);/* where the low sun stands square on the road its gold would turn the asphalt to sand: there the stone is darker and bluer, so that it still looks like the same road */float sq0=smoothstep(.12,.72,dot(N,uSunDir)),sqF=(1.-sq0)*smoothstep(uSea2.x-2600.,uSea2.x-1500.,S)*smoothstep(uSea2.x+60.,uSea2.x+20.,S);alb*=mix(vec3(1),mix(vec3(.60,.72,1.04),vec3(.78,.88,1.10),paint),sqF);s.spec*=mix(vec3(1),vec3(.30,.38,.55),sqF);wet*=1.-.7*sqF;alb*=mix(vec3(1),mix(vec3(.28,.345,.54),vec3(.52,.62,.88),paint),sq0);s.spec*=mix(vec3(1),vec3(.23,.31,.55),sq0);wet*=1.-paint*.25;alb*=1.-.45*wet;rough=mix(rough,mix(.13,.27,mac2),wet);/* the drowned road is lit by what comes down through the waves, never by a clean reflection of the sun */{float dr=smoothstep(.6,-.8,vW.y)*step(uSea2.x-20.,S)*step(S,uSea2.y+20.);rough=mix(rough,.46,dr);s.spec*=mix(vec3(1),vec3(.30,.62,.68),dr);alb*=mix(vec3(1),vec3(.62,1.05,1.30),dr);}
     vec3 Nn=normalize(N+(Rt*nm.x+T*nm.y)*.55*(1.-wet*.92)*(1.-rail)*(1.-.5*paint)*exp(-d*.02));s.N=Nn;
     // contact occlusion under each craft; thruster light on the deck
     float occ=1.;vec3 gl=vec3(0);for(int i=0;i<8;i++){vec3 b=vW-uBlob[i].xyz;float r2=dot(b,b);if(r2<400.){float ax=dot(b,T),ay=dot(b,Rt);occ*=1.-.86*uBlob[i].w*exp(-sq(sq(ax/3.15))-sq(sq(ay/1.85)));float bx=ax+3.4;gl+=mix(uGlow[i].rgb,vec3(dot(uGlow[i].rgb,vec3(.33))),.25)*uGlow[i].a*.62/(1.+bx*bx*(bx>0.?1.5:.22)+ay*ay*1.9);}}
+    {float fo=washed(S,vW);if(fo>0.){alb=mix(alb,vec3(.74,.80,.80),fo);rough=mix(rough,.75,fo);s.metal*=1.-fo;/* from below the churned water glows with the daylight behind it */em+=vec3(.42,.78,.74)*fo*uDive*smoothstep(1.,-.5,vW.y)*(.25+1.1*smoothstep(.3,.7,vnoise(vec2(u*.55,uTime*.8))))*mix(1.,.55,smoothstep(60.,220.,d));}}
     alb*=mix(.45,1.,occ);float wallAO=1.-.45*exp(-max(e,0.)*1.1);s.ao=occ*wallAO;s.extra=gl;
     // light spilled by the barrier lines and tunnel rings
     s.extra+=mix(vec3(1.,.42,.08)*step(0.,u)+vec3(.10,.72,1.)*step(u,0.),vec3(.8,.78,.82),halo(S))*.30/(1.+e*e*1.6);
@@ -163,7 +169,10 @@ function shellMaterial(track) {
     // hull: porcelain lacquer over composite, panelled every 6 m
     vec3 alb=mix(vec3(.70,.70,.68),vec3(.60,.61,.61),mac)*mix(1.,.62,uOrb.w);float pan=hash12(vec2(floor(S/6.),floor(sd*3.+v/1.4)));alb*=.93+.10*pan;s.rough=.30+.15*mac;s.coat=.7;s.coatRough=.10+.08*grime;
     float jx=bar(rep(S,6.),0.,.014),jy=bar(v,2.35,.012)+bar(v,4.6,.012);float J=sat(jx+jy*step(.5,abs(sd)));alb*=1.-.82*J;s.coat*=1.-J;
-    if(abs(sd)<.5){alb=vec3(.30,.31,.33)*(.85+.3*mac);s.coat=0.;s.rough=.55;alb*=1.-.5*bar(rep(S,12.),0.,.10);}
+    if(abs(sd)<.985){/* the soffit: cast ribs every twelve metres with stringers between them, a tray of cables down the middle, a small lamp at every other rib */float w=fwidth(S),rb=abs(rep(S,12.)),rib=smoothstep(.42+w*.6,.34-min(w*.6,.3),rb)*min(1.,.76/max(w*2.,.76)),lip=smoothstep(1.7+w,.42,rb)*(1.-rib)*smoothstep(9.,2.,w),q=abs(v-12.75),str=max(bar(abs(sd),.36,.012),bar(abs(sd),.70,.012));str=max(str,step(abs(sd),.004)*max(bar(v,11.52,.05),bar(v,13.98,.05)));
+      float cell=hash12(vec2(floor(S/12.),floor(abs(sd)*2.9+.01)+step(0.,sd)*7.+floor(v*.8)));alb=vec3(.40,.405,.41)*(.80+.3*mac)*(.88+.22*cell);alb*=mix(1.,.62+.5*vnoise(vec2(S*1.7,v*.6+sd*4.)),.5*smoothstep(4.5,.4,rb));alb=mix(alb,vec3(.52,.52,.51)*(.85+.2*mac),rib);alb*=1.-.55*lip;alb*=1.-.55*str;
+      if(abs(sd)<.004){float tr0=smoothstep(.62,.58,q)*(1.-rib*.4);alb=mix(alb,vec3(.085,.09,.10)*(1.+.8*smoothstep(.3,.5,abs(fract(q*6.)-.5))),tr0*.9);alb=mix(alb,vec3(.36),tr0*bar(rep(S,3.),0.,.06));float lm=smoothstep(.55+w,.45,abs(rep(S+6.,24.)))*smoothstep(.17,.12,abs(q-.80))*min(1.,1./max(w*2.,1.));s.emissive+=vec3(1.,.86,.62)*lm*2.6;}
+      s.coat=0.;s.rough=.62;s.ao*=1.-.35*lip;J*=0.;}
     if(v<.30&&abs(sd)>.5){alb=vec3(.055);s.coat=0.;s.rough=.55;}
     if(inner>.5){float y=(v-.28)/.77;float bay=S/48.;vec2 uvb=vec2(sd>0.?1.-fract(bay):fract(bay),1.-y);float idx=mod(floor(bay)*5.+(sd>0.?3.:0.),8.);
       // printed panels
@@ -175,6 +184,7 @@ function shellMaterial(track) {
     // weather: rain-streaks down the outer hull, salt bloom low down
     float ou=step(1.5,v)*step(.5,abs(sd));float st=smoothstep(.55,.85,vnoise(vec2(S*3.1,v*.18+sd)))*grime;alb*=1.-ou*st*.55*smoothstep(1.5,3.5,v);s.rough+=ou*st*.25;s.ao*=mix(1.,.55,smoothstep(4.2,6.5,v)*ou);
     if(S>uTunnel.x-60.&&S<uTunnel.y+60.){float in1=smoothstep(uTunnel.x-10.,uTunnel.x+40.,S)*smoothstep(uTunnel.y+10.,uTunnel.y-40.,S);float x=rep(S-uTunnel.x,24.);s.extra+=vec3(1.,.80,.56)*in1*(.32+.22/(1.+x*x*.05));}
+    float fo=washed(S,vW);if(fo>0.){alb=mix(alb,vec3(.74,.80,.80),fo);s.coat*=1.-fo;s.rough=mix(s.rough,.75,fo);s.emissive*=1.-.7*fo;s.emissive+=vec3(.42,.78,.74)*fo*uDive*smoothstep(1.,-.5,vW.y);}
     s.albedo=alb;`,
   });
 }

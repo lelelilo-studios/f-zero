@@ -14,7 +14,7 @@ export const U = {
   uShadow0: { value: null }, uShadowM0: { value: new THREE.Matrix4() }, uShadowT0: { value: new THREE.Vector4() },
   uShadow1: { value: null }, uShadowM1: { value: new THREE.Matrix4() }, uShadowT1: { value: new THREE.Vector4() },
   uLamp: { value: new THREE.Vector4(0, -1e4, 0, 0) }, uLampC: { value: new THREE.Vector3(1, .5, .2) },          // one point light for the instant something is hit or goes up: where, how strong, what colour
-  uSunW: { value: new THREE.Vector3(0, 1, 0) }, uDive: { value: 0 }, uFroth: { value: 0 },          // sun direction once refracted into the sea; 1 while the camera is in or near the undersea tube
+  uSunW: { value: new THREE.Vector3(0, 1, 0) }, uDive: { value: 0 }, uFroth: { value: 0 }, uCav: { value: new THREE.Vector4() }, uPit: { value: 0 },          // sun direction once refracted into the sea; 1 while the camera is in or near the undersea tube
   uHoleP: { value: [new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0)] }, uHoleA: { value: [new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 1, 0)] },     // where the tube pierces the surface: point + radius, axis
   uClT: { value: null }, uClD: { value: new THREE.Vector4() }, uClR: { value: new THREE.Vector3() }, uClE: { value: new THREE.Vector2() }, uClF: { value: 1 },     // the big cloud: see clouds.js
   uOrb: { value: new THREE.Vector4() }, uVy: { value: new THREE.Vector3(1500, 5063, 1e5) }, uHaze: { value: new THREE.Vector3() },      // how high the eye is: km, how much of the air is below it 0..1, how much of the ground is the planet's 0..1, whether heights run ahead of the road's: see orbit.js
@@ -25,7 +25,7 @@ export const U = {
 
 export const GLSL_COMMON = /* glsl */`
 #define PI 3.14159265
-uniform float uTime; uniform vec3 uSunDir, uSunE, uSH[9]; uniform sampler2D uEnv, uHorizon, tNz; uniform vec2 uEnc; uniform vec4 uFog; uniform vec3 uCam,uSunW,uLampC;uniform vec4 uLamp,uOrb;uniform vec3 uVy,uHaze;uniform float uDive,uSunK,uSink,uFroth; uniform float uRefl, uClipY, uShadowOn, uMaxL, uRH;
+uniform float uTime; uniform vec3 uSunDir, uSunE, uSH[9]; uniform sampler2D uEnv, uHorizon, tNz; uniform vec2 uEnc; uniform vec4 uFog; uniform vec3 uCam,uSunW,uLampC;uniform vec4 uLamp,uOrb;uniform vec3 uVy,uHaze;uniform float uDive,uSunK,uSink,uFroth,uPit;uniform vec4 uCav; uniform float uRefl, uClipY, uShadowOn, uMaxL, uRH;
 #define PX(D) ((D)*2./(projectionMatrix[1][1]*uRH)) /* vertex shaders only: how wide one drawn pixel is at distance D. Threads thinner than that break into dots, so they are drawn wider and fainter */
 /* the altitude a place on the road stands for. True to the metre up to uVy.x; from there on it runs ahead of the road, and by the top it is at the edge of space */
 float vy(float y){float t=clamp((y-uVy.x)/(uVy.y-uVy.x),0.,1.);return y+uVy.z*(exp(4.5*t)-1.-4.5*t)/84.517;}
@@ -55,8 +55,9 @@ vec3 sub(vec3 P){return P.y<0.?exp(P.y*vec3(.034,.0135,.0048))*mix(vec3(1.),vec3
 float caustic(vec3 P){vec2 q=(P.xz-uSunW.xz/max(uSunW.y,.2)*P.y)*.115;q+=(vec2(vnoise(q*.7+uTime*.11),vnoise(q*.7+31.-uTime*.09))-.5)*1.5;float a=1.-abs(2.*vnoise(q*1.9+uTime*.22)-1.),b=1.-abs(2.*vnoise(mat2(.76,.65,-.65,.76)*q*2.3-uTime*.19)-1.),c=min(a,b);return c*c*c*c*3.2;}
 vec3 seaGlow(vec3 d){float dep=max(-uCam.y,0.),up=sat(d.y*.5+.5);vec3 c=mix(vec3(.0006,.0042,.0150),vec3(.006,.074,.142),pow(up,2.6));c+=vec3(.022,.165,.205)*pow(sat(d.y*1.05),1.25);c+=vec3(.004,.050,.050)*exp(-dep*.09)*(.45+.55*up);/* near the surface the sea is green rather than blue */float m=sat(dot(d,uSunW));c+=vec3(.05,.17,.205)*(.40*pow(m,4.)+.9*pow(m,18.));return c*exp(-dep*vec3(.016,.0042,.0026));}
 /** water full of air, just after something went through the surface: one sees a few metres, then further and further as the bubbles rise and thin out. uFroth: per metre */
-vec3 milk(vec3 c,vec3 d,float D){if(uFroth<.0004)return c;vec2 q=octUV(d)*21.;float n=vnoise(q+uTime*vec2(1.7,-2.3))*.62+vnoise(q*2.9-uTime*vec2(3.1,1.9))*.38,F=1.-exp(-D*D/(D+9.)*uFroth*(.25+1.6*n*n+.35*n)),up=sat(d.y*.5+.62),m=sat(dot(d,uSunW));
-  vec3 w=mix(vec3(.020,.125,.160),vec3(.40,.70,.74),up*up);w=mix(w,vec3(dot(w,vec3(.2,.5,.3)))*vec3(1.02,1.06,1.10)*1.25,smoothstep(.02,.34,uFroth)*.85);/* the first moment is all air, and air is white; the green of the sea comes through as it thins */return mix(c,(w+vec3(.55,.60,.52)*pow(m,3.))*(.76+.48*n)*exp(uCam.y*.014),F);}
+/* uCav: a craft at speed runs in a pocket it tears open itself, and trails it as far as the eye: along that line one looks through little foam, and past the craft at the pocket's dark inside */
+vec3 milk(vec3 c,vec3 d,float D){if(uFroth<.0004)return c;vec2 q=octUV(d)*21.;float n=vnoise(q+uTime*vec2(1.7,-2.3))*.62+vnoise(q*2.9-uTime*vec2(3.1,1.9))*.38,pk=0.,L=length(uCav.xyz-uCam);if(uCav.w>.01){vec3 s=uCav.xyz-uCam;float r=length(d*dot(s,d)-s);pk=smoothstep(6.4,1.5,r+(n-.5)*2.6)*uCav.w*step(0.,dot(s,d));}float De=mix(D,D*.10+max(D-L-5.,0.)*.55,pk),F=1.-exp(-De*De/(De+9.)*uFroth*(.25+1.6*n*n+.35*n)),up=sat(d.y*.5+.62),m=sat(dot(d,uSunW));
+  vec3 w=mix(vec3(.020,.125,.160),vec3(.40,.70,.74),up*up);w=mix(w,vec3(dot(w,vec3(.2,.5,.3)))*vec3(1.02,1.06,1.10)*1.25,smoothstep(.02,.34,uFroth)*.50);w*=1.-.45*pk;c+=vec3(.010,.050,.062)*pk*smoothstep(1.,5.,D-L);/* the first moment is all air, and air is white; the green of the sea comes through as it thins */return mix(c,(w+vec3(.55,.60,.52)*pow(m,3.))*(.76+.48*n)*exp(uCam.y*.014),F);}
 vec3 waterFog(vec3 col,vec3 P,float L){vec3 T=exp(-L*vec3(.0330,.0112,.0074)),d=P-uCam;float D=max(length(d),.01);d/=D;return milk(col*T+seaGlow(d)*(1.-T),d,D);}
 /** metres of the way from the eye to P that lie in the water; the eye sits in the dry inside the tube */
 float wetPath(vec3 P){vec3 d=P-uCam;float L=length(d),f=uCam.y>0.?sat(-P.y/max(uCam.y-P.y,1e-3)):1.;return max(0.,L*f-14.);}
@@ -70,14 +71,22 @@ uniform sampler2D uClT;uniform vec4 uClD;uniform vec3 uClR;uniform vec2 uClE;uni
 vec4 clQ(vec2 u,float i){return textureLod(uClT,(clamp(u,uClE,1.-uClE)+vec2(mod(i,2.),floor(i*.5)))*.5,0.);}
 vec3 veil(vec3 c,float L){if(uClR.z<.5||L<=uClD.x)return c;vec2 u=gl_FragCoord.xy*uClR.xy;vec4 a=vec4(0,0,0,1),b;float f;if(L<uClD.y){b=clQ(u,0.);f=(L-uClD.x)/(uClD.y-uClD.x);}else if(L<uClD.z){a=clQ(u,0.);b=clQ(u,1.);f=(L-uClD.y)/(uClD.z-uClD.y);}else if(L<uClD.w){a=clQ(u,1.);b=clQ(u,2.);f=(L-uClD.z)/(uClD.w-uClD.z);}else{a=clQ(u,2.);b=clQ(u,3.);f=sat((L-uClD.w)/(uClF-uClD.w));}
   float T=exp(mix(log(max(a.a,1e-4)),log(max(b.a,1e-4)),f)),w=a.a-b.a>1e-4?(a.a-T)/(a.a-b.a):0.;return c*T+mix(a.rgb,b.rgb,w);}
-vec3 applyFog(vec3 col,vec3 P){if(P.y<-2.5&&uRefl<.5)return waterFog(col,P,max(0.,length(P-uCam)-110.)*.8);/* road, craft and sparks down here stand in the same dry air as the eye, until the tube bends away */float L=length(P-uCam);/* how far it is from the height the eye stands for: that is what the cloud's distances were taken from */P.y+=gSk;vec4 f=fogAt(P);vec3 T=exp(-f.w*vec3(.86,1.,1.22));return veil(col*T+f.rgb*(1.-T),L);}
+vec3 applyFog(vec3 col,vec3 P){if(uPit>.5&&uCam.y>0.&&P.y<0.&&uRefl<.5){/* the open road, seen through the surface it runs down under */float W=length(P-uCam)*sat(-P.y/max(uCam.y-P.y,1e-3));return waterFog(col,P,W*1.9);}if(P.y<-2.5&&uRefl<.5)return waterFog(col,P,max(0.,length(P-uCam)-110.)*.8);/* road, craft and sparks down here stand in the same dry air as the eye, until the tube bends away */float L=length(P-uCam);/* how far it is from the height the eye stands for: that is what the cloud's distances were taken from */P.y+=gSk;vec4 f=fogAt(P);vec3 T=exp(-f.w*vec3(.86,1.,1.22));return veil(col*T+f.rgb*(1.-T),L);}
 uniform highp sampler2DShadow uShadowS,uShadow0,uShadow1;uniform mat4 uShadowMS,uShadowM0,uShadowM1;uniform vec4 uShadowTS,uShadowT0,uShadowT1; // T: 1/w,1/h, texel metres, bias
 float pcf(highp sampler2DShadow t,vec3 p,vec2 px){ // 9-tap bilinear tent (Castano)
   vec2 uv=p.xy/px-.5,b=floor(uv),f=uv-b;vec2 w0=3.-2.*f,w1=1.+2.*f;vec2 o0=(2.-f)/w0-1.,o1=f/w1+1.;b=(b+.5)*px;o0*=px;o1*=px;
   return (w0.x*w0.y*texture(t,vec3(b+o0,p.z))+w1.x*w0.y*texture(t,vec3(b+vec2(o1.x,o0.y),p.z))+w0.x*w1.y*texture(t,vec3(b+vec2(o0.x,o1.y),p.z))+w1.x*w1.y*texture(t,vec3(b+o1,p.z)))/16.;}
+#ifdef ROAD
+/* what throws a shadow on the road from far off throws a soft one: five texels wide, so a low sun does not draw the map's own steps */
+float pcf5(highp sampler2DShadow t,vec3 p,vec2 px){vec2 uv=p.xy/px-.5,b=floor(uv),f=uv-b,w[3]=vec2[3](4.-3.*f,vec2(7.),1.+3.*f),o[3];o[0]=(3.-2.*f)/w[0]-2.;o[1]=(3.+f)/7.;o[2]=f/w[2]+2.;b=(b+.5)*px;float s=0.;for(int i=0;i<3;i++)for(int j=0;j<3;j++)s+=w[i].x*w[j].y*texture(t,vec3(b+vec2(o[i].x,o[j].y)*px,p.z));return s/144.;}
+#define PCFS pcf5
+#endif
+#ifndef PCFS
+#define PCFS pcf
+#endif
 float inside(vec3 p){vec2 e=step(vec2(.002),p.xy)*step(p.xy,vec2(.998));return e.x*e.y*step(p.z,.9999);}
 float sunShadow(vec3 P,vec3 N){if(uShadowOn<.5)return 1.;float nl=dot(N,uSunDir),s=1.;float o=sqrt(sat(1.-nl*nl));if(P.y<-2.5&&uRefl<.5){vec3 q=(uShadowM0*vec4(P+N*uShadowT0.z*(.6+1.8*o)+uSunDir*uShadowT0.w,1)).xyz;return inside(q)>.5?pcf(uShadow0,q,uShadowT0.xy):1.;}
-  vec3 p=(uShadowMS*vec4(P+N*uShadowTS.z*(.6+1.6*o)+uSunDir*uShadowTS.w,1)).xyz;if(inside(p)>.5)s=pcf(uShadowS,p,uShadowTS.xy);
+  vec3 p=(uShadowMS*vec4(P+N*uShadowTS.z*(.6+1.6*o)+uSunDir*uShadowTS.w,1)).xyz;if(inside(p)>.5)s=PCFS(uShadowS,p,uShadowTS.xy);
   if(uRefl<.5){
   p=(uShadowM0*vec4(P+N*uShadowT0.z*(.6+1.8*o)+uSunDir*uShadowT0.w,1)).xyz;if(inside(p)>.5){s=min(s,pcf(uShadow0,p,uShadowT0.xy));}
   else{p=(uShadowM1*vec4(P+N*uShadowT1.z*(.6+1.6*o)+uSunDir*uShadowT1.w,1)).xyz;if(inside(p)>.5)s=min(s,pcf(uShadow1,p,uShadowT1.xy));}}
@@ -103,7 +112,11 @@ vec3 shade(Surf s,vec3 P){
   if(deep)sh=mix(sh,.36+.34*sh,sat(-P.y*.055-.1));/* the sea scatters the sun: ten metres down no shadow has an edge worth the name */
   /* inside the big cloud light comes from everywhere and has no colour of its own */float ck=deep?0.:sat((1.-uSunK)*1.25);vec3 cg=vec3(dot(irradiance(vec3(0,1,0)),vec3(.3,.5,.2)))*vec3(.94,1.,1.07);vec3 E=mix(uSunE,vec3(dot(uSunE,vec3(.3,.5,.2)))*vec3(.96,1.,1.05),ck)*sh*wt;if(deep)E*=mix(1.,.35+caustic(P)*1.5,sat(-P.y*.25))*.8;float nl=sat(dot(N,L));vec3 H=normalize(V+L);float nh=sat(dot(N,H)),vh=sat(dot(V,H));
   vec3 F0=mix(s.spec,s.albedo,s.metal),dif=s.albedo*(1.-s.metal);vec3 F=F0+(1.-F0)*pow(1.-vh,5.);float a=r*r;
-  vec3 c=E*nl*(dif/PI*(1.-F)+F*D_GGX(nh,a)*V_Sm(nv,nl,a));
+  vec3 c=E*nl*dif/PI*(1.-F),sp=E*nl*F*D_GGX(nh,a)*V_Sm(nv,nl,a);
+  #ifdef ROAD
+  sp/=1.+dot(sp,vec3(.33))/(dot(uSunE,vec3(.33))*.30+1e-3);/* the glint of a low sun on wet asphalt is held just under white, so the road keeps its grain in it */
+  #endif
+  c+=sp;
   if(s.trans>0.){float b=sat(dot(-N,L)*.6+.4);float g=pow(sat(dot(-V,L)),4.);c+=E*s.albedo*(s.albedo.g>s.albedo.r?vec3(1.12,1.08,.50):vec3(1.05,1.,.92))*s.trans*(b*.24+g*.55);}
   vec3 amb=mix(irradiance(N)*s.sky*wt,cg*(.72+.28*N.y),ck*.9);c+=dif*amb*s.ao;
   vec3 R=reflect(-V,N);R=normalize(mix(R,N,a*.6));vec3 env=mix(envSample(R,r)*s.sky*wt,cg,ck*.85);env=REFLECT_HOOK(R,P,r,env);

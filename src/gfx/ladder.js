@@ -3,7 +3,7 @@
 // running through its eye, held in place by one long cable that goes all the way down to the water.
 import { THREE } from './lib.js';
 const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), lerp = (a, b, t) => a + (b - a) * t, P2 = Math.PI * 2;
-export function buildLadder({ K, F, col, M, LC, track, foam, under }) {
+export function buildLadder({ K, F, col, M, LC, track, foam, blocked, footing }) {
   const Q = track.sky, { a, b, top } = Q, W = col(M.WHITE), S = col(M.STEEL), C = col(M.CONC); let k = K(), cnt = 0; const next = n => { if (++cnt % n === 0) k = K(); };
   const lamp = (c, p) => col(M.LAMP, c, 1, p), yAt = s => track.frame(s).p[1];
   /** a hoop round the road: centre h above it, radius r, from angle q0 to q1 (0 is to the right, a quarter turn is up) */
@@ -11,11 +11,11 @@ export function buildLadder({ K, F, col, M, LC, track, foam, under }) {
   // ---- the trestle
   let s1 = a; while (yAt(s1) < 440) s1 += 4;
   for (let s = a + 96; s < s1; s += 84) {
-    k = K(); const f = F(s), r = v(f.r.x, 0, f.r.z).normalize(), t = v(-r.z, 0, r.x), y = f.at(0, -4).y, hw = f.hw, sp = 33 + y * .085, foot = e => v(f.p.x, -8, f.p.z).addScaledVector(r, e * sp), head = e => f.at(e * (hw + 4.5), -2.6), at = (e, q) => v().lerpVectors(head(e), foot(e), q), wd = lerp(1.0, 1.9, Math.min(1, y / 420));
+    k = K(); const f = F(s), r = v(f.r.x, 0, f.r.z).normalize(), t = v(-r.z, 0, r.x), y = f.at(0, -4).y, hw = f.hw, sp = 33 + y * .085, head = e => f.at(e * (hw + 4.5), -2.6), wd = lerp(1.0, 1.9, Math.min(1, y / 420)), usual = e => v(f.p.x, -8, f.p.z).addScaledVector(r, e * sp), feet = { [-1]: footing(head(-1), usual(-1), v().copy(r).negate(), t, 3.4 * wd, s), 1: footing(head(1), usual(1), r, t, 3.4 * wd, s) }; if (!feet[-1] || !feet[1] || feet[-1].distanceTo(usual(-1)) + feet[1].distanceTo(usual(1)) > 16) continue; /* no tower at all rather than one that reaches across another road: the girder can span the gap */ const foot = e => feet[e], at = (e, q) => v().lerpVectors(head(e), foot(e), q);
     k.beam(f.at(-hw - 6, -4.0), f.at(hw + 6, -4.0), 3.4, 2.6, W, { up: f.u, ch: .25 });
     for (const e of [-1, 1]) { const sec = q => { const o = at(e, q), w = lerp(1.0, 2.0, q) * wd, d = lerp(1.5, 3.3, q) * wd; return Array.from({ length: 14 }, (_, j) => { const an = j / 14 * P2, c = Math.cos(an), z = Math.sin(an), g = (c ** 4 + z ** 4) ** -.25; return v().copy(o).addScaledVector(r, c * g * w).addScaledVector(t, z * g * d); }); }; k.sweep([0, .15, .35, .6, .8, 1].map(sec), W, { smooth: true });
       const wl = at(e, y / (y + 8)); k.box(v(wl.x, -1, wl.z), v().copy(r).multiplyScalar(9 * wd), v(0, 7, 0), v().copy(t).multiplyScalar(13 * wd), C, .12); foam.push([wl.x, wl.z, 7, 1.2]); for (let h = 60; h < y - 20; h += 90) { const p = at(e, 1 - (h + 8) / (y + 8)); k.box(p.addScaledVector(r, e * 2.1 * wd), v(1.3, 0, 0), v(0, 1.3, 0), v(0, 0, 1.3), lamp(LC.RED, 1)); } }
-    const n = Math.max(1, Math.round(y / 74)); for (let i = 1; i <= n; i++) { const q0 = (i - 1) / n * .96, q1 = i / n * .96; if (q1 * y > y - 34 && y < 60) continue; k.beam(at(-1, q1), at(1, q1), 1.5 * wd, 2.1 * wd, W, { ch: .2 }); if (i > 1 || y > 90) for (const e of [-1, 1]) k.beam(at(e, Math.max(q0, .03)), at(-e, q1), .7 * wd, .9 * wd, S); }
+    const n = Math.max(1, Math.round(y / 74)); for (let i = 1; i <= n; i++) { const q0 = (i - 1) / n * .96, q1 = i / n * .96; if (q1 * y > y - 34 && y < 60) continue; if (!blocked(at(-1, q1), at(1, q1), 1.2 * wd, s)) k.beam(at(-1, q1), at(1, q1), 1.5 * wd, 2.1 * wd, W, { ch: .2 }); if (i > 1 || y > 90) for (const e of [-1, 1]) { const p = at(e, Math.max(q0, .03)), z = at(-e, q1); if (!blocked(p, z, .6 * wd, s)) k.beam(p, z, .7 * wd, .9 * wd, S); } }
   }
   // ---- the launch coils: heavy horseshoes open at the bottom, closer together the faster one goes
   { let ds = 74; for (let s = a + 170; s < Q.turn0 + 260; s += ds, ds = Math.max(46, ds * .955)) { const f = F(s), R = f.hw + 5.2; k = K(); hoop(f, 1.5, R, [[-.9, -1.5], [-.9, 1.5], [.4, 2.3], [1.5, 1.6], [1.5, -1.6], [.4, -2.3]], W, -.32, Math.PI + .32, 40); hoop(f, 1.5, R - .95, [[-.05, -.5], [-.05, .5], [.03, .5], [.03, -.5]], lamp(LC.CYAN, .42), -.25, Math.PI + .25, 40); for (const l of [-1.0, 1.0]) hoop(f, 1.5, R + .9, [[-.5, -.5], [-.5, .5], [1.1, .4], [1.1, -.4]], S, .35 + l * .0, Math.PI - .35, 28);
@@ -25,7 +25,7 @@ export function buildLadder({ K, F, col, M, LC, track, foam, under }) {
     if (Math.abs(s - top) < 100) continue; if (i % 5 === 0) k = K(); const f = F(s), hw = f.hw;
     k.beam(f.at(-hw - 1.6, -3.7), f.at(hw + 1.6, -3.7), 2.6, 1.7, W, { up: f.u, ch: .25 });
     for (const e of [-1, 1]) {
-      const rg = [[1.0, -4.2, 1.35, .6], [3.1, -2.2, 1.25, .6], [4.0, 1.4, 1.05, .5], [3.7, 5.2, .75, .36], [2.6, 8.6, .32, .16]].map(([x, h, w, t]) => [[-w, -t], [w, -t], [w * .7, t], [-w * .7, t]].map(([l, q]) => f.at(e * (hw + x - q), h, l))); k.sweep(rg, W, { smooth: false }); k.beam(f.at(e * (hw + 3.30), 1.2), f.at(e * (hw + 2.35), 8.3), .34, .16, lamp(LC.WHITE, .10), { up: f.t });
+      const rg = [[1.0, -4.2, 1.35, .6], [3.1, -2.2, 1.25, .6], [4.0, 1.4, 1.05, .5], [3.7, 5.2, .75, .36], [2.6, 8.6, .32, .16]].map(([x, h, w, t]) => [[-w, -t], [w, -t], [w * .7, t], [-w * .7, t]].map(([l, q]) => f.at(e * (hw + x - q), h, l))); const low = s > Q.over1; /* on the way down the fins are cut off at the barrier: nothing passes between the eye and the ground */ k.sweep(low ? rg.slice(0, 3) : rg, W, { smooth: false }); k.beam(f.at(e * (hw + 3.30), low ? -.6 : 1.2), f.at(e * (hw + (low ? 3.55 : 2.35)), low ? 1.45 : 8.3), .34, .16, lamp(LC.WHITE, .10), { up: f.t });
       // the lifter: a slim pod slung out on an arm, its mouth turned to the road's own down
       const o = f.at(e * (hw + 8.6), -4.6), ax = [f.r, f.u, f.t]; k.beam(f.at(e * (hw + .8), -3.6), f.at(e * (hw + 7.4), -4.2), 1.1, .8, S, { up: f.u, s1: .8 }); k.lathe(o, [[.05, 3.4], [1.0, 3.1], [1.75, 2.0], [2.0, .4], [2.0, -1.6], [1.7, -2.9], [1.5, -3.0], [1.45, -2.2]], W, 18, ax); k.lathe(o, [[2.03, -.9], [2.08, -.6], [2.03, -.3]], col(M.ORANGE), 18, ax); k.lathe(o, [[1.45, -2.3], [.05, -2.1]], lamp(LC.CYAN, .9), 18, ax);
     }

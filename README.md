@@ -45,6 +45,6 @@ There is no build step. It needs a browser with WebGL2 and a real graphics card.
 | `src/gfx/` | Renderer: ocean, sea floor and sandbanks, waterfalls, sky, the big cloud, fair-weather cloud, the air and the planet from any height, rock, plants, villages and boats, track, craft, damage and wrecks, effects, post |
 | `tools/` | Everything that made the assets, plus test drivers |
 
-`tools/keybot.mjs` flies with on/off keys, reaction delay and a wobbly line to judge difficulty. `tools/play.cjs` drives the real page with real key events. `?dev` in the address loads a harness for stills.
+`tools/keybot.mjs` flies with on/off keys, reaction delay and a wobbly line to judge difficulty. `tools/play.cjs` drives the real page with real key events. `tools/clear.cjs` tests every solid object against the space the craft fly through and fails if anything stands in the road. `tools/build_city.py` draws the city plan (streets, roofs, hills) the town is raised from. `?dev` in the address loads a harness for stills.
 
 See [CREDITS.md](CREDITS.md) for third-party material.
