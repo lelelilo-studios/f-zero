@@ -69,6 +69,12 @@ export function craftMaterial(spec, hinge, liv, digits, pal, num, cuts, wreck = 
     }else{s.albedo=vec3(.03);s.emissive=vec3(.18,.80,1.)*(1.6+uThr*3.);}
     // burner glow: hot in the middle, coloured at the lip; from a distance it also swallows the flame-holder struts, which would otherwise shimmer as black specks
     if(${wreck ? 'false' : 'p.z>2.5'}){float fz=smoothstep(8.,20.,d);for(int i=0;i<4;i++){float rr=length(p.xy-uNz[i].xy)/uNz[i].w;if(rr<1.&&p.z>uNz[i].z-1.5&&(vMat==5||!gl_FrontFacing||rr<.80)){float g=exp(-rr*rr*5.5);vec3 hot=mix(uFlame*1.1,vec3(1.,.90,.76),g*.9)*(.25+uThr*(.9+7.5*g));if(vMat==5)s.emissive=mix(s.emissive*g,hot,max(.7,fz));else if(rr<.80){s.emissive=mix(s.emissive,hot,fz);s.albedo*=1.-fz;s.coat*=1.-fz;}}}}
+    if(n.y<-.5&&vMat<2){/* the belly: plates of ceramic and heat-stained titanium, their fasteners, louvres, a keel, soot dragged aft */
+      float bw=smoothstep(-.5,-.62,n.y),row=floor(p.z/.58),ox=mod(row,2.)*.23;vec2 bc=vec2((p.x+ox)/.46,p.z/.58),bi=floor(bc),bf=bc-bi,bd=min(bf,1.-bf)*vec2(.46,.58);float ed=min(bd.x,bd.y),px=max(fwidth(p.x),fwidth(p.z)),r1=hash12(bi+3.),r2=hash12(bi+41.),keel=smoothstep(.15,.135,abs(p.x)),kl=smoothstep(.004+px,.0,abs(abs(p.x)-.142)),ln=smoothstep(.005+px,.001,ed)*(1.-keel);
+      vec2 fs=abs(fract(vec2(p.x,p.z)/.058)-.5)*.058;float rv=smoothstep(.0085+px,.004,length(fs))*step(abs(ed-.030),.016)*(1.-keel)*smoothstep(.02,.006,px),ti=step(.70,r1),lv=step(.86,r2)*step(.10,bf.x)*step(bf.x,.90)*step(.12,bf.y)*step(bf.y,.88)*(1.-keel);
+      vec3 bcA=mix(vec3(.050,.052,.056)*(.65+.8*r2),heat(sat(.15+.55*r2+.5*(fbm(p.xz*3.1)-.4)))*.62,ti);bcA=mix(bcA,heat(sat(.35+.32*sin(p.z*2.1)+.4*(grime-.5)))*.8,keel);float so2=smoothstep(.40,.95,fbm(vec2(p.x*7.,p.z*.8))+smoothstep(-2.,3.2,p.z)*.38);bcA*=1.-.72*so2;
+      float lz=fract(p.z/.052);bcA=mix(bcA,mix(vec3(.004),vec3(.16),smoothstep(.45,.95,lz)),lv);bcA*=1.-.88*max(ln,kl);bcA=mix(bcA,vec3(.30,.29,.27),rv*.8);
+      s.albedo=mix(s.albedo,bcA,bw);s.metal=mix(s.metal,max(ti,keel)*.9,bw);s.rough=mix(s.rough,mix(.55,.36,max(ti,keel))+.2*so2,bw);s.coat*=1.-bw;s.ao*=1.-.5*bw*lv*(1.-lz);}
     ${DMG_S}
     ${wreck ? WRECK_S : ''}
     s.emissive+=uFlash*vec3(1.);`,
