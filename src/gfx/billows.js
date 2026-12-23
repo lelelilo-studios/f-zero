@@ -6,8 +6,8 @@ const KEEP = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendD
 const N = 6;
 export class Billows {
   constructor(scene, track, clouds, fine = 1) {
-    const [a, , top, , b] = track.sky, r = rng(77), f = track.newFrame(), all = [], step = 3.4 - 1.5 * fine;
-    for (let s = a; s < b; s += step) { track.surface(s, 0, f); const k = clouds.fog(f.p[1]); if (s > top - 400 && s < top + 400 || k < .06) continue; if (r() > k * 1.1) continue; const side = r() < .5 ? -1 : 1, u = side * 21 * r() ** .75, h = .5 + 15 * r() ** 1.15; all.push([...f.p, s, ...f.r, u, ...f.u, h, r(), r(), r(), k]); }
+    const { s0: a, s1: b } = this.C = clouds, r = rng(77), f = track.newFrame(), all = [], step = 3.4 - 1.5 * fine;
+    for (let s = a; s < b; s += step) { track.surface(s, 0, f); const k = clouds.fog(f.p[1]); if (k < .06) continue; if (r() > k * 1.1) continue; const side = r() < .5 ? -1 : 1, u = side * 21 * r() ** .75, h = .5 + 15 * r() ** 1.15; all.push([...f.p, s, ...f.r, u, ...f.u, h, r(), r(), r(), k]); }
     all.sort((x, y) => y[3] - x[3]); // farthest first: the road is only ever flown one way
     const n = all.length, g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     ['iP', 'iR', 'iU', 'iK'].forEach((nm, j) => { const A = new Float32Array(n * 4); all.forEach((q, i) => A.set(q.slice(j * 4, j * 4 + 4), i * 4)); g.setAttribute(nm, new THREE.InstancedBufferAttribute(A, 4)); }); g.instanceCount = n; this.n = n;
@@ -28,5 +28,5 @@ export class Billows {
         oCol=vec4(applyFog(c,vW)*al,al);}` })); const m = this.mesh; m.frustumCulled = false; m.renderOrder = 34; m.name = 'billows'; m.visible = false; scene.add(m); this.track = track;
   }
   /** craft: [{s,u,v}] nearest first; at: where the eye is along the road */
-  update(craft, at) { const [a, , , , b] = this.track.sky, on = at > a - 330 && at < b + 60; this.mesh.visible = on; if (!on) return; this.u.uAt.value = at; this.u.uS.value.forEach((q, i) => { const c = craft[i]; c ? q.set(c.s, c.u, c.v, 1) : q.set(-1e5, 0, 0, 0); }); }
+  update(craft, at) { const { s0: a, s1: b } = this.C, on = at > a - 330 && at < b + 60; this.mesh.visible = on; if (!on) return; this.u.uAt.value = at; this.u.uS.value.forEach((q, i) => { const c = craft[i]; c ? q.set(c.s, c.u, c.v, 1) : q.set(-1e5, 0, 0, 0); }); }
 }

@@ -4,7 +4,6 @@
 // opens ahead of a nose, billows out behind it, curls and slowly closes.
 import { THREE, U, GLSL_COMMON } from './lib.js';
 import { draw } from './fullscreen.js';
-import { SWAP } from './orbit.js';
 import { rng } from '../sim.js';
 const NT = 64, VX = 128, VY = 72, Y0 = 262, YH = 752, HALF = 760, RANGE = 160, BIAS = 64, LEGS = 256;
 const H = `precision highp float;precision highp int;precision highp sampler2D;precision highp sampler3D;in vec2 vUv;`;
@@ -14,13 +13,13 @@ const S = value => ({ value }), V4 = () => new THREE.Vector4();
 
 export class Clouds {
   constructor(gl, track) {
-    this.gl = gl; this.track = track; const [a, , top, , b] = track.sky; this.on = true;
-    // ---- where the two legs are at each height, and how far along the road
+    this.gl = gl; this.track = track; const { a, turn1 } = track.sky; this.on = true;
+    // ---- where the road is at each height, and how far along it. (The maps have room for a second road through the cloud; it is parked out of the way.)
     const leg = (s0, s1, dir) => { const out = []; let s = s0; for (let j = 0; j < LEGS; j++) { const i = dir > 0 ? j : LEGS - 1 - j, y = Y0 + (i + .5) / LEGS * YH; while (s < s1 && (track.frame(s).p[1] - y) * dir < 0) s += 2; const f = track.frame(s).p; out[i] = [f[0], f[2], s]; } return out; };
-    this.legs = [leg(a, top, 1), leg(top, b, -1)]; const mid = i => this.legs[i][LEGS >> 1], C = this.C = new THREE.Vector3((mid(0)[0] + mid(1)[0]) / 2, Y0 + YH / 2, (mid(0)[1] + mid(1)[1]) / 2);
+    this.legs = [leg(a, turn1, 1)]; const L0 = this.legs[0], C = this.C = new THREE.Vector3((L0[0][0] + L0[LEGS - 1][0]) / 2, Y0 + YH / 2, (L0[0][1] + L0[LEGS - 1][1]) / 2); this.s0 = L0[0][2]; this.s1 = L0[LEGS - 1][2];
     const h = v => THREE.DataUtils.toHalfFloat(v), tex = d => { const t = new THREE.DataTexture(d, LEGS, 1, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
-    const L = new Uint16Array(LEGS * 4); for (let i = 0; i < LEGS; i++) L.set([h(this.legs[0][i][0] - C.x), h(this.legs[0][i][1] - C.z), h(this.legs[1][i][0] - C.x), h(this.legs[1][i][1] - C.z)], i * 4);
-    this.open = new Uint16Array(LEGS * 4); this.age = [0, 1].map(() => new Float32Array(LEGS).fill(99)); this.uni = { ...U, tN3: S(null), tVol: S(null), tLeg: S(tex(L)), tOpen: S(tex(this.open)), uC: S(C), uInv: S(new THREE.Matrix4()), uSteps: S(48), uPx: S(new THREE.Vector2()), uGl: S(Array.from({ length: 4 }, V4)), uGlC: S(Array.from({ length: 4 }, () => new THREE.Vector3())), uWhite: S(0), uFar: S(0), uIn: S(0), uOut: S(0) };
+    const L = new Uint16Array(LEGS * 4); for (let i = 0; i < LEGS; i++) L.set([h(this.legs[0][i][0] - C.x), h(this.legs[0][i][1] - C.z), h(3e4), h(3e4)], i * 4);
+    this.open = new Uint16Array(LEGS * 4); this.age = this.legs.map(() => new Float32Array(LEGS).fill(99)); this.uni = { ...U, tN3: S(null), tVol: S(null), tLeg: S(tex(L)), tOpen: S(tex(this.open)), uC: S(C), uInv: S(new THREE.Matrix4()), uSteps: S(48), uPx: S(new THREE.Vector2()), uGl: S(Array.from({ length: 4 }, V4)), uGlC: S(Array.from({ length: 4 }, () => new THREE.Vector3())), uThin: S(1), uFar: S(0), uIn: S(0), uOut: S(0) };
     this.bake(); this.box = new THREE.Box3(new THREE.Vector3(C.x - HALF, Y0, C.z - HALF), new THREE.Vector3(C.x + HALF, Y0 + YH, C.z + HALF)); this.fr = new THREE.Frustum(); this.initMarch();
   }
   bake() {
@@ -30,9 +29,9 @@ export class Clouds {
       float cell(vec3 p,float f){p*=f;vec3 i=floor(p),q=p-i;float d=1.;for(int x=-1;x<2;x++)for(int y=-1;y<2;y++)for(int z=-1;z<2;z++){vec3 o=vec3(x,y,z),r=o+h3(mod(i+o,f)+f*7.)-q;d=min(d,dot(r,r));}return 1.-min(sqrt(d),1.);}
       float val(vec3 p,float f){p*=f;vec3 i=floor(p),q=p-i;q=q*q*q*(q*(q*6.-15.)+10.);float s=0.;for(int k=0;k<8;k++){vec3 o=vec3(k&1,(k>>1)&1,k>>2),w=mix(1.-q,q,o);s+=h3(mod(i+o,f)+f*13.).x*w.x*w.y*w.z;}return s;}
       void main(){vec3 p=vec3(vUv,uZ);float a=cell(p,4.),b=cell(p,8.),c=cell(p,15.);o=vec4(val(p,4.)*.5+val(p,8.)*.27+val(p,16.)*.15+val(p,31.)*.08,a*.60+b*.28+c*.12,b*.66+c*.34,c);}`, { uZ: S(0) }), n, NT); this.uni.tN3.value = n.texture;
-    // ---- shape: a crowd of domes on a flat base, thickest round the two legs, split by a canyon a third of the way up where the sun gets in
+    // ---- shape: a crowd of domes on a flat base, thickest round the road, split by a canyon a third of the way up where the sun gets in
     const r = rng(41), C = this.C, SP = []; const dome = (x, z, R, y0, top) => { let y = y0 + R * .55, q = R; while (y < top && SP.length < 72) { SP.push(new THREE.Vector4(x + (r() - .5) * q * .7, y, z + (r() - .5) * q * .7, q)); y += q * .78; q *= .80 + r() * .10; } };
-    dome(-10, -150, 175, 262, 900); dome(20, 165, 185, 262, 930); dome(-250, -40, 170, 262, 690); dome(255, 60, 165, 262, 740); dome(130, -290, 150, 262, 600); dome(-150, 300, 160, 262, 640); dome(-420, 170, 130, 262, 480); dome(395, -190, 135, 262, 500); dome(-330, -300, 125, 262, 455); dome(370, 330, 130, 262, 470); dome(30, 440, 120, 262, 430); dome(-60, -480, 110, 262, 410); dome(120, 20, 150, 560, 960); dome(-130, 30, 140, 560, 880);
+    dome(30, 210, 185, 262, 760); dome(-10, -40, 190, 262, 930); dome(-60, -270, 175, 262, 960); dome(-250, 90, 165, 262, 690); dome(250, 20, 165, 262, 740); dome(170, -330, 150, 262, 640); dome(-290, -230, 150, 262, 640); dome(-420, 220, 125, 262, 470); dome(405, 230, 130, 262, 480); dome(410, -230, 125, 262, 500); dome(130, 420, 130, 262, 450); dome(-150, 430, 115, 262, 430); dome(-80, -500, 125, 262, 520); dome(110, -140, 145, 560, 940); dome(-170, -90, 140, 560, 880);
     while (SP.length < 72) SP.push(new THREE.Vector4(0, -1e4, 0, 1)); const v0 = mk(VX, VY, VX, THREE.ClampToEdgeWrapping), P = `vec3 P=vec3((vUv.x-.5)*${2 * HALF}.,${Y0}.+vUv.y*${YH}.,(uZ-.5)*${2 * HALF}.);`;
     slices(raw(`uniform float uZ;uniform sampler3D tN;uniform vec4 SP[72];void main(){${P}vec4 w=texture(tN,P/900.);vec3 Q=P+(w.rgr-.5)*vec3(120.,50.,120.);float e=0.;for(int i=0;i<72;i++){vec3 d=Q-SP[i].xyz;d.y*=d.y>0.?1.:.8;e+=exp(-(length(d)-SP[i].w)/20.);}float d=-20.*log(max(e,1e-9));
       d=max(d,${Y0 + 24}.+(w.r-.5)*46.-P.y);vec3 c=(P-vec3(0,512,0))/vec3(330.,34.+30.*w.r,560.);d=max(d,(1.-length(c+vec3(0.,(w.g-.5)*.8,0.)))*42.);
@@ -45,7 +44,7 @@ export class Clouds {
   }
   initMarch() {
     const u = this.uni; this.mMarch = raw(GLSL_COMMON + `
-      uniform sampler3D tN3,tVol;uniform sampler2D tLeg,tOpen;uniform vec3 uC,uGlC[4];uniform vec4 uGl[4];uniform mat4 uInv;uniform int uSteps;uniform vec2 uPx;uniform float uWhite,uFar,uIn,uOut;uniform vec4 uClD;
+      uniform sampler3D tN3,tVol;uniform sampler2D tLeg,tOpen;uniform vec3 uC,uGlC[4];uniform vec4 uGl[4];uniform mat4 uInv;uniform int uSteps;uniform vec2 uPx;uniform float uThin,uFar,uIn,uOut;uniform vec4 uClD;
       const vec3 B=${`vec3(${2 * HALF}.,${YH}.,${2 * HALF}.)`};
       float hg(float m,float g){return (1.-g*g)/(12.566*pow(1.+g*g-2.*g*m,1.5));}
       /* the craft have pushed the cloud away from the road: look up what was there before, and how clear it is now */
@@ -56,11 +55,11 @@ export class Clouds {
       void main(){vec4 a4=uInv*vec4(vUv*2.-1.,1,1);vec3 d=normalize(a4.xyz/a4.w-uCam),iv=1./(d+vec3(1e-6)),lo=uC-B*.5,ta=(lo-uCam)*iv,tb=(lo+B-uCam)*iv,mn=min(ta,tb),mx=max(ta,tb);float t0=max(max(mn.x,mn.y),max(mn.z,0.)),t1=min(mx.x,min(mx.y,mx.z));
         const float BY[16]=float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);ivec2 pp=ivec2(gl_FragCoord.xy)&3;float j=(BY[pp.y*4+pp.x]+.5)/16.;
         vec4 A=vec4(0,0,0,1);o0=o1=o2=o3=A;if(t1<=t0)return;
-        float mu=dot(d,uSunDir),ph=hg(mu,.62)*.62+hg(mu,-.18)*.38,t=t0+j*(t0>1.?16.:3.),mt=0.,mw=0.;vec3 cool=vec3(.92,1.,1.12),top=irradiance(vec3(0,1,0))*.46*cool,bot=mix(irradiance(vec3(0,-1,0)),vec3(.60),.65)*.46*cool,sunC=mix(uSunE,dot(uSunE,vec3(.3,.6,.1))*vec3(1.07,.995,.91),.72);
+        float mu=dot(d,uSunDir),ph=hg(mu,.62)*.62+hg(mu,-.18)*.38,t=t0+j*(t0>1.?16.:3.),mt=0.,mw=0.;vec3 cool=vec3(.92,1.,1.12),top=irradiance(vec3(0,1,0))*.46*cool,bot=mix(irradiance(vec3(0,-1,0)),vec3(.60),.65)*.46*cool,sunC=mix(uSunE,dot(uSunE,vec3(.3,.6,.1))*vec3(1.07,.995,.91),.72);{float hi=smoothstep(.9,3.,uOrb.x);/* from above, one sees the side that the whole sky shines on */top*=1.+1.5*hi;bot*=1.+1.1*hi;top=mix(top,vec3(dot(top,vec3(.3,.5,.2)))*vec3(1.05,1.,.93),.8*hi);bot=mix(bot,vec3(dot(bot,vec3(.3,.5,.2)))*vec3(1.03,1.,.95),.8*hi);}
         for(int i=0;i<uSteps;i++){if(t>t1||A.a<.012)break;vec3 p=uCam+d*t,u=(p-lo)/B;vec3 nn=t<700.?texture(tN3,(p-vec3(0.,uTime*2.2,0.))/74.).gba:vec3(.42);float cl=1.,wl=0.,lm=0.;vec3 q=t<900.?part(p,nn,cl,wl,lm):p;vec3 uq=(q-lo)/B;vec4 v=texture(tVol,uq);float f=v.r*${RANGE}.-${BIAS}.,st=clamp(t*.030+2.2,2.6,uFar);
-          if(f<-18.-16.*uOut&&uWhite<.001){st=max(st,-f*.62);t+=st;continue;}
+          if(f<-18.-16.*uOut){st=max(st,-f*.62);t+=st;continue;}
           vec3 dt=texture(tN3,(q-vec3(0.,uTime*1.6,0.))/61.).gba;f+=(dt.x-.42)*34.+(dt.y-.42)*13.;if(uOut>.5){if(t<1300.&&f<44.){vec4 e1=texture(tN3,q/33.+.2),e2=texture(tN3,q/12.7);f+=((e1.g-.42)*21.+(e2.g-.42)*10.*smoothstep(900.,300.,t))*smoothstep(1300.,800.,t);}}else if(t<260.)f+=(texture(tN3,q/15.5+vec3(0.,-uTime*.09,0.)).g-.42)*7.5*smoothstep(260.,60.,t);
-          float den=max(smoothstep(0.,mix(16.,8.,uOut),f)*cl*(1.+2.6*wl),uWhite);if(den>.003){float s=den*.042*st,al=1.-exp(-s);
+          float den=smoothstep(0.,mix(16.,8.,uOut),f)*cl*(1.+2.6*wl)*uThin;if(den>.003){float s=den*.042*st,al=1.-exp(-s);
             // the sun as it comes through the cloud, a finer shading from the shape of the billow itself, and bounced light from sky and sea
             float g=texture(tVol,uq+uSunDir*17./B).r*${RANGE}.-${BIAS}.+(texture(tN3,(q+uSunDir*9.-vec3(0.,uTime*1.6,0.))/61.).g-.42)*34.,rel=mix(sat(.62-(g-f)*.021),sat(.55+lm),wl*.85),pw=1.-.55*exp(-max(f,0.)*.07)*(1.-sat(mu));
             vec3 c=sunC*(v.g*.150+pow(v.g,3.)*ph*1.25)*(mix(.34,.10,uOut)+mix(.86,.92,uOut)*rel)*pw;c+=mix(bot,top,sat(.30+.75*v.b+u.y*.2))*(.42+.74*v.b)*(.66+.52*rel);
@@ -75,8 +74,8 @@ export class Clouds {
   target(key, w, h) { let q = this.rt[key]; if (q && q.w === w && q.h === h) return q; q?.m.dispose(); q?.p.dispose(); const O = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }; return this.rt[key] = { w, h, m: new THREE.WebGLRenderTarget(w, h, { ...O, count: 4 }), p: new THREE.WebGLRenderTarget(w * 2, h * 2, O) }; }
   /** craft: [{s, x, y, z, glow:[r,g,b], power}], nearest the player first */
   move(dt, craft) {
-    const [a, , , , b] = this.track.sky, T = this.track; let any = false; for (const c of craft) if (c.s > a - 120 && c.s < b + 40) { any = true; break; }
-    for (let l = 0; l < 2; l++) { const L = this.legs[l], A = this.age[l]; for (let i = 0; i < LEGS; i++) { A[i] += dt; let R = 0; const s = L[i][2]; if (any) for (const c of craft) { const ds = s - c.s; if (ds > 0 && ds < 300) R = Math.max(R, 30 * Math.exp(-ds / 74)); else if (ds <= 0 && ds > -40) A[i] = Math.min(A[i], -ds / 220); }
+    const { s0, s1 } = this; let any = false; for (const c of craft) if (c.s > s0 - 320 && c.s < s1 + 320) { any = true; break; }
+    for (let l = 0; l < this.legs.length; l++) { const L = this.legs[l], A = this.age[l]; for (let i = 0; i < LEGS; i++) { A[i] += dt; let R = 0; const s = L[i][2]; if (any) for (const c of craft) { const ds = s - c.s; if (ds > 0 && ds < 300) R = Math.max(R, 30 * Math.exp(-ds / 74)); else if (ds <= 0 && ds > -40) A[i] = Math.min(A[i], -ds / 220); }
       const t = A[i], shut = Math.min(1, Math.max(0, (t - 3.5) / 9)); if (t < 13) R = Math.max(R, (29 + 17 * (1 - Math.exp(-t * 1.5))) * (1 - shut * shut * (3 - 2 * shut))); const w = t < 13 ? Math.min(1, t * .9) * Math.exp(-t * .22) : 0; this.open[i * 4 + l * 2] = THREE.DataUtils.toHalfFloat(R); this.open[i * 4 + l * 2 + 1] = THREE.DataUtils.toHalfFloat(w); } }
     this.uni.tOpen.value.needsUpdate = true; for (let k = 0; k < 4; k++) { const c = craft[k], g = this.uni.uGl.value[k]; if (c) { g.set(c.x, c.y, c.z, c.power); this.uni.uGlC.value[k].set(...c.glow); } else g.w = 0; }
   }
@@ -86,8 +85,8 @@ export class Clouds {
   /** walk the cloud for this camera; key keeps the mirror picture of the sea apart from the real one. w, h: size of the picture that will ask for it */
   render(cam, key, w, h, scale, steps) {
     if (key === 'main') { const y = cam.position.y, k = (a, b) => { const x = Math.min(1, Math.max(0, (y - a) / (b - a))); return x * x * (3 - 2 * x); }; U.uSunK.value = this.box.distanceToPoint(cam.position) > 60 ? 1 : 1 - .82 * k(190, 285) * (1 - k(865, 925)); }
-    const D = U.uClD.value, R = U.uClR.value, p = cam.getWorldPosition(new THREE.Vector3()); this.fr.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); if (!this.on || p.y < -1.5 && key === 'main' || !this.fr.intersectsBox(this.box)) { R.z = 0; return false; }
-    const near = Math.max(0, this.box.distanceToPoint(p) - 1), high = p.y > Y0 + YH, out = key === 'main' && near > 20; /* seen from outside it is a thing with an edge, and gets the sharper picture */ if (out) { scale = Math.min(.66, scale * (high ? 1.7 : 1.35)); steps = Math.round(steps * (high ? 1.35 : 1.2)); } const W = Math.max(64, Math.round(w * scale)), Hh = Math.max(36, Math.round(h * scale)), q = this.target(out ? 'above' : key, W, Hh), u = this.mMarch.uniforms; u.uOut.value = out ? 1 : 0; D.set(near, near + 46, near + 130, near + 420); U.uClF.value = near + 1500; u.uSteps.value = steps; u.uWhite.value = key === 'main' ? .9 * Math.exp(-(((p.y - SWAP) / 40) ** 2)) : 0; if (u.uWhite.value < .002) u.uWhite.value = 0; u.uFar.value = out ? (high ? 11 : 14) : near > 60 ? 21 : 26; u.uIn.value = key === 'main' ? this.fog(p.y) * Math.exp(-near / 60) : 0; u.uPx.value.set(1 / W, 1 / Hh); u.uInv.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).invert();
+    const D = U.uClD.value, R = U.uClR.value, p = cam.getWorldPosition(new THREE.Vector3()); this.fr.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const thin = 1 - Math.min(1, Math.max(0, (p.y - 14e3) / 16e3)); if (!this.on || thin <= 0 || p.y < -1.5 && key === 'main' || !this.fr.intersectsBox(this.box)) { R.z = 0; return false; }
+    const near = Math.max(0, this.box.distanceToPoint(p) - 1), high = p.y > Y0 + YH, out = key === 'main' && near > 20; /* seen from outside it is a thing with an edge, and gets the sharper picture */ if (out) { scale = near > 2200 ? 1 : Math.min(.66, scale * (high ? 1.7 : 1.35)); /* far off it covers a small part of the picture, so it can have every pixel of it */ steps = Math.round(steps * (high ? 1.35 : 1.2)); } const W = Math.max(64, Math.round(w * scale)), Hh = Math.max(36, Math.round(h * scale)), q = this.target(out ? 'above' : key, W, Hh), u = this.mMarch.uniforms; u.uOut.value = out ? 1 : 0; D.set(near, near + 46, near + 130, near + 420); U.uClF.value = near + 1500; u.uSteps.value = steps; u.uThin.value = thin; u.uFar.value = out ? (high ? 11 : 14) : near > 60 ? 21 : 26; u.uIn.value = key === 'main' ? this.fog(p.y) * Math.exp(-near / 60) : 0; u.uPx.value.set(1 / W, 1 / Hh); u.uInv.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).invert();
     const old = U.uClT.value; U.uClT.value = null; draw(this.gl, this.mMarch, q.m); const v = this.mPack.uniforms;['a', 'b', 'c', 'd'].forEach((k, i) => v[k].value = q.m.textures[i]); draw(this.gl, this.mPack, q.p); U.uClT.value = q.p.texture; R.set(1 / w, 1 / h, 1); U.uClE.value.set(1 / W, 1 / Hh); return true;
   }
 }

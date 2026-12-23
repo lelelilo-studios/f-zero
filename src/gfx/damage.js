@@ -1,5 +1,5 @@
-// What a race does to a hull: dents where it was hit, paint scraped to primer and bare metal, soot, a glow that cools; parts that come away for good;
-// and a bar of light across the tail that says how much of the hull is left. The pieces come from tools/parts.mjs.
+// What a race does to a hull: dents where it was hit, paint scraped to primer and bare metal, soot, a glow that cools; parts that come away for good.
+// The pieces come from tools/parts.mjs.
 import { THREE, U, material } from './lib.js';
 import { SCALE } from '../ships.js';
 export const NH = 8, NP = 24, NC = 8;
@@ -91,24 +91,3 @@ export class Damage {
     const u = this.v.mat.uniforms, n = Math.min(NH, this.w.length); for (let i = 0; i < n; i++) { const h = this.w[i]; h.h *= Math.exp(-dt * 1.15); u.uHit.value[i].set(h.p[0], h.p[1], h.p[2], h.R); u.uHitN.value[i].set(h.n[0], h.n[1], h.n[2], 0); u.uHitS.value[i].set(h.a, h.h, h.s, 0); } u.uHitC.value = n; u.uGone.value = this.gone;
   }
 }
-/* ---- the gauge: a strip of cells in a machined housing along the trailing edge, where whoever is behind cannot miss it */
-const GAUGE = { kestrel: { from: 0, to: 1.80, z0: 3.0, y0: 1.38, half: 12, h: .20 }, mantis: { from: 0, to: 1.0, z0: 2.4, y0: 1.40, half: 7, h: .21 }, ironwood: { from: 0, to: 1.98, z0: 3.3, y0: 1.5, half: 12, h: .21 }, sable: { from: 1.36, to: 2.36, z0: 2.4, y0: .40, y1: .70, half: 7, h: .20 } };
-export function gaugeGeometry(id, entry) {
-  const G = GAUGE[id], g = entry.lods[0], p = g.attributes.position.array, n = p.length / 3, N = 24, run = []; for (let i = 0; i <= N; i++) { const x = G.from + (G.to - G.from) * i / N; let z = -9, y = 0; for (let k = 0; k < n; k++) { const X = p[k * 3], Y = p[k * 3 + 1], Z = p[k * 3 + 2]; if (Math.abs(X - x) < .055 + (G.to - G.from) / N * .8 && Y > G.y0 && Y < (G.y1 ?? 9) && Z > G.z0) { if (Z > z) { z = Z; y = Y; } else if (Z > z - .004) y = Math.max(y, Y); } } run.push([x, y, z]); }
-  for (let i = 0; i <= N; i++) if (run[i][2] < 0) run[i] = run.find(r => r[2] > 0) ? [...run.reduce((a, b) => b[2] > 0 && Math.abs(b[0] - run[i][0]) < Math.abs(a[0] - run[i][0]) ? b : a, [99, 0, 0])].map((c, k) => k ? c : run[i][0]) : [run[i][0], 1.4, 3.4]; for (let q = 0; q < 3; q++) for (let i = 1; i < N; i++) for (const a of [1, 2]) run[i][a] = (run[i - 1][a] + 2 * run[i][a] + run[i + 1][a]) / 4;
-  const P = [], Nn = [], Q = [], I = [], H = G.h, prof = [[.0, -.55, 0], [.050, -.52, 0], [.066, -.40, 1], [.066, .40, 1], [.050, .52, 0], [-.05, .60, 0]]; // out from the edge, up; 1: the lit face
-  for (const sd of G.from ? [-1, 1] : [1]) { const line = G.from ? run.map(([x, y, z]) => [x * sd, y, z]) : [...run.slice(1).reverse().map(([x, y, z]) => [-x, y, z]), ...run]; const base = P.length / 3; line.forEach(([x, y, z], i) => { const e = i === 0 || i === line.length - 1; for (let j = 0; j < prof.length - 1; j++) for (const q of [prof[j], prof[j + 1]]) { const [o, h] = q, dx = prof[j + 1][0] - prof[j][0], dy = (prof[j + 1][1] - prof[j][1]) * H, l = Math.hypot(dx, dy) || 1; const tilt = .42; let ny = -dx / l * -1, nz = dy / l; ny = dx / l * -1; P.push(x, y + h * H * Math.cos(tilt) + o * Math.sin(tilt) + H * .30, z - h * H * Math.sin(tilt) + o * Math.cos(tilt) - .012); Nn.push(0, ny * Math.cos(tilt) + nz * Math.sin(tilt), -ny * Math.sin(tilt) + nz * Math.cos(tilt)); Q.push(G.from ? (Math.abs(x) - G.from) / (G.to - G.from) * (sd < 0 ? -1 : 1) : x / G.to, h, prof[j][2] && prof[j + 1][2] ? 1 : 0); } });
-    const W = (prof.length - 1) * 2; for (let i = 0; i < line.length - 1; i++) for (let j = 0; j < prof.length - 1; j++) { const a = base + i * W + j * 2, b = a + 1, c = a + W, d = c + 1; I.push(a, c, b, b, c, d); } }
-  const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); o.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3)); o.setAttribute('aQ', new THREE.Float32BufferAttribute(Q, 3)); o.setIndex(I); o.userData.n = G.half; return o;
-}
-export const gaugeMaterial = n => material({ side: THREE.DoubleSide, uniforms: { uB: { value: new THREE.Vector4(1, 1, 0, 0) } }, vs: 'in vec3 aQ;out vec3 vQ,vN,vW;void main(){vQ=aQ;vN=mat3(modelMatrix)*normal;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
-  fs: `in vec3 vQ,vN,vW;uniform vec4 uB;/* hull, hull a moment ago, charging, flash */void main(){vec3 N=normalize(vN),V=normalize(uCam-vW);if(dot(N,V)<0.)N=-N;float D=length(uCam-vW);
-    vec3 c=vec3(.016)*irradiance(N)+envSample(reflect(-V,N),.25)*(.035+.5*pow(max(0.,1.-dot(N,V)),5.));
-    if(vQ.z>.5){float t=abs(vQ.x),x=t*${f1(n)},w=fwidth(x),i=floor(x),f=x-i,fr=(i+.5)/${f1(n)};
-      // each cell is a slanted lozenge behind glass; from afar the gaps between them close up
-      float gap=.13,sl=vQ.y*.16,cell=smoothstep(gap*.5-w*.7,gap*.5+w*.7,f+sl)*smoothstep(1.-gap*.5+w*.7,1.-gap*.5-w*.7,f+sl);cell=mix(cell,.86,smoothstep(.30,.9,w));float v=smoothstep(.40,.30,abs(vQ.y));
-      float h=uB.x,on=smoothstep(-.5,.5,(h-fr)*${f1(n)}+.5),was=smoothstep(-.5,.5,(uB.y-fr)*${f1(n)}+.5)*(1.-on);if(h>0.&&i<.5)on=1.;
-      vec3 good=vec3(.0,1.,.42),mid=vec3(1.,.36,.0),bad=vec3(1.,.012,.006),col=h>.5?mix(mid,good,smoothstep(.5,.72,h)):mix(bad,mid,smoothstep(.22,.46,h));
-      float beat=h<.26?.35+.65*step(.45,fract(uTime*2.6)):1.;on*=beat;float run=uB.z*exp(-sq((fract(uTime*1.6)-t)/.10));
-      c+=(col*on*(1.75+.75*exp(-vQ.y*vQ.y*22.))+vec3(1.,.10,.05)*was*6.+vec3(.5,1.,.8)*run*4.+vec3(1.,.8,.7)*uB.w*on*5.+col*.035)*cell*v;}
-    oCol=vec4(applyFog(c,vW),1.);}` });

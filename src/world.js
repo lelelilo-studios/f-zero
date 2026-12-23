@@ -6,16 +6,17 @@ import { makeSky } from './gfx/sky.js';
 import { buildTrack, trackTexture, TU } from './gfx/trackmesh.js';
 import { buildTerrain } from './gfx/terrain.js';
 import { buildFoliage } from './gfx/foliage.js';
-import { readBed, buildShoals } from './gfx/shoals.js';
+import { readBed, buildShoals, farShallows } from './gfx/shoals.js';
 import { buildFalls } from './gfx/falls.js';
 import { Track } from './track.js';
 import { racingLine } from './sim.js';
 import { loadShips } from './gfx/craft.js';
 import { buildStructures } from './gfx/structs.js';
 import { buildBeacons } from './gfx/beacons.js';
-import { buildUndersea } from './gfx/undersea.js';
+import { buildUndersea, PIT } from './gfx/undersea.js';
 import { Clouds } from './gfx/clouds.js';
-import { setAltitude, OU } from './gfx/orbit.js';
+import { Cumulus } from './gfx/cumulus.js';
+import { setAltitude, altitude, Air, OU } from './gfx/orbit.js';
 import { unpack } from './meshpack.js';
 const A = 'assets/';
 export const json = u => fetch(u).then(r => { if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); });
@@ -37,19 +38,27 @@ export async function loadWorld(canvas, quality, progress = () => { }) {
   const [ad, anm, ar, bn] = await Promise.all(pT); Object.assign(TU.tAsph, { value: ad }); TU.tAsphN.value = anm; TU.tAsphR.value = ar; TU.tBanner.value = bn;
   TU.uLen.value = track.length; TU.uStart.value = track.start; TU.uGap.value.set(...track.gap); TU.uTunnel.value.set(...track.tunnel); TU.uTube.value.set(...track.tube); TU.uSea.value.set(...track.sea); TU.uLoop.value.set(...track.loop); TU.uCork.value.set(...track.corkscrew); TU.uPadT.value = track.pads.map(() => -1e3);
   // where the glass goes through the surface, no sea is drawn: a cylinder a hand wider than the tube, at each end
-  track.sea.forEach((s, i) => { if (!i) return U.uHoleP.value[0].set(0, -1e5, 0, 0); const f = track.frame(s), R = f.hw / Math.PI; U.uHoleP.value[i].set(...f.p.map((x, q) => x + f.u[q] * R), R + .12); U.uHoleA.value[i].set(...f.t); }); TU.tTrack.value = trackTexture(track, line, skyVis);
+  track.sea.forEach((s, i) => { const f = track.frame(s), R = f.hw / Math.PI; U.uHoleP.value[i].set(...f.p.map((x, q) => x + f.u[q] * R), R + .12); U.uHoleA.value[i].set(...f.t); }); TU.tTrack.value = trackTexture(track, line, skyVis);
   const mesh = buildTrack(track); pipe.scene.add(mesh); mesh.traverse(m => { if (m.isMesh && m.name !== 'glass') { m.layers.enable(LAYER.STATIC); m.layers.enable(LAYER.REFLECT); if (m.name === 'shell') m.layers.enable(LAYER.NEARCAST); pipe.addCaster(m); } });
-  OU.tOrbit.value = await pOrbit; pipe.clouds = new Clouds(gl, track); pipe.sky = makeSky(); pipe.scene.add(pipe.sky); pipe.ocean = new Ocean(gl); pipe.scene.add(pipe.ocean.mesh);
+  OU.tOrbit.value = await pOrbit; pipe.air = new Air(gl, track); pipe.scene.add(pipe.air.mesh); pipe.clouds = new Clouds(gl, track); OU.tN3.value = pipe.clouds.n3.texture; pipe.cumulus = new Cumulus(gl); pipe.scene.add(pipe.cumulus.mesh); pipe.cumulus.mesh.layers.set(LAYER.LOW); pipe.sky = makeSky(); pipe.scene.add(pipe.sky); pipe.ocean = new Ocean(gl); pipe.scene.add(pipe.ocean.mesh);
   const tex = Object.fromEntries((await Promise.all(pRock)).map((t, i) => [names[i], t])); [tex.veg_c, tex.veg_n] = await Promise.all(pLeaf);
   const buf = await pBuf, meta = await pMeta, ter = await buildTerrain(meta, buf, tex, pipe.q.lite); pipe.scene.add(ter.near, ter.far); pipe.cull = ter.far.cull; pipe.terrainMats = ter.mats; const cast = (o, st, re) => o.traverse(m => { if (m.isMesh) { if (st) m.layers.enable(LAYER.STATIC); if (re) m.layers.enable(LAYER.REFLECT); pipe.addCaster(m); } }); cast(ter.near, true, true); cast(ter.far, true, true);
   const falls = buildFalls(ter.near); pipe.scene.add(falls.group); falls.group.children.forEach(m => m.layers.enable(LAYER.REFLECT));
   const bed = readBed(await pBed, (await pShore).image, meta.shore), shoals = buildShoals(track, bed, tex, pipe.q); pipe.scene.add(shoals.group); for (const c of shoals.casters) pipe.addCaster(...c); pipe.cull = cam => { ter.far.cull(cam); shoals.cull(cam); };
   const fol = await buildFoliage(meta, buf, await pVeg, tex, pipe.q.foliage, shoals.scrub); pipe.scene.add(fol); pipe.foliageDens = fol.material.uniforms.uDens; fol.layers.enable(LAYER.STATIC); if (pipe.q.refl > .4) fol.layers.enable(LAYER.REFLECT); pipe.addCaster(fol, fol.userData.depth);
-  const st = await buildStructures({ track, light, inside, bed, palms: shoals.palms }, tex); pipe.scene.add(st.group, st.tall); [...st.group.children, ...st.tall.children].forEach(m => { if (m.name.startsWith('struct') || m.userData.wall) { m.layers.enable(LAYER.STATIC); m.layers.enable(LAYER.REFLECT); pipe.addCaster(m); } });
-  const bea = buildBeacons(track); pipe.scene.add(bea); const low = [ter.near, ter.far, fol, st.group, shoals.group, falls.group, bea, pipe.ocean.mesh, ...mesh.children.filter(m => m.name === 'glass' || m.userData.s && Math.max(track.frame(m.userData.s[0]).p[1], track.frame(Math.min(track.length - 1, m.userData.s[1])).p[1]) < 420)]; let up = false; const sea = buildUndersea(track, meta, tex, ter.far, pipe.q); sea.visible = false; pipe.scene.add(sea); const [sa, sb] = track.sea, surf = [ter.near, ter.far, fol, st.group, shoals.group, falls.group];
-  /** called with the camera and its place on the road just before drawing: is it near the glass, and which half of the world can it see? */
-  const entry = track.surface(track.sea[0], 0).p.slice(); // where the road goes into the water
-  pipe.world = (cam, s) => { const y = cam.position.y, on = s > track.sea[0] - 330 && s < track.tube[3] + 60, deep = y < -40 && s > sa + 60 && s < sb - 60, sky = setAltitude(y, entry[0] - cam.position.x, entry[2] - cam.position.z); if (sky !== up) { up = sky; for (const o of low) o.visible = !sky; if (sky) sea.visible = false; } pipe.space = U.uOrb.value.y; U.uDive.value = on && !sky ? 1 : 0; if (sky) return; sea.visible = on; for (const o of surf) o.visible = !deep; if (y < -1.5) shoals.group.visible = falls.group.visible = false; /* sandbanks seen edge-on from below are a white line across the sea */ };
+  const st = await buildStructures({ track, light, inside, bed, palms: shoals.palms }, tex); pipe.scene.add(st.group, st.tall); [...st.group.children, ...st.tall.children].forEach(m => { if (m.name.startsWith('struct') || m.name === 'cityland' || m.userData.wall) { m.layers.enable(LAYER.STATIC); m.layers.enable(LAYER.REFLECT); pipe.addCaster(m); } });
+  { const g = new THREE.Group(), land = st.group.getObjectByName('cityland'); g.add(ter.near, ter.far); if (land) g.add(land); ter.far.cull(null); farShallows(gl, g); pipe.scene.add(ter.near, ter.far); if (land) st.group.add(land); }
+  const bea = buildBeacons(track); pipe.scene.add(bea);
+  // everything near sea level. From a few hundred metres up it is drawn on its own, first, from the height the road stands for: see pipeline.js
+  const ground = [ter.near, ter.far, fol, st.group, shoals.group, falls.group, bea], low = pipe.low = [...ground, pipe.ocean.mesh, ...mesh.children.filter(m => { if (m.name === 'glass') return true; const [p, q] = m.userData.s; for (let s = p; s <= q; s += 6) if (track.frame(s).p[1] > 420) return false; return true; })]; for (const o of low) o.traverse(m => m.layers.enable(LAYER.LOW)); pipe.sky.layers.enable(LAYER.LOW); pipe.air.mesh.layers.set(LAYER.LOW);
+  const sea = buildUndersea(track, meta, tex, ter.far, pipe.q); const pit = buildUndersea(track, meta, tex, ter.far, pipe.q, track.sea2, PIT, st.foam); sea.visible = pit.visible = false; pipe.scene.add(sea, pit); const wet = [track.sea, track.sea2]; let gone = false, wide = false;
+  // from high up the road one has climbed is drawn far below where it stands, so the usual test of what is in view would cut pieces out of it
+  const climb = [...mesh.children, ...st.tall.children].filter(m => !low.includes(m));
+  /** called with the camera and its place on the road just before drawing: how high is it, is it near the water, and which half of the world can it see? */
+  pipe.world = (cam, s) => {
+    const y = cam.position.y, H = setAltitude(y); pipe.space = U.uOrb.value.y; { const e = (a, b) => { const x = Math.min(1, Math.max(0, (s - a) / (b - a))); return x * x * (3 - 2 * x); }; pipe.fall = e(track.sky.over1 - 300, track.sky.over1 + 900) * (1 - e(track.sea2[0] - 10, track.sea2[0] + 130)); } /* there the low sun stands square on the road: the eye is held to it */ if (U.uOrb.value.z > .5) pipe.air.update(H); const g = U.uOrb.value.z > .5 && pipe.air.full; if (g !== gone) { gone = g; for (const o of low) o.visible = !g; } { const h = y > 1900; if (h !== wide) { wide = h; for (const m of climb) m.frustumCulled = !h; } }
+    const in1 = s > track.sea[0] - 330 && s < track.tube[3] + 60, in2 = s > track.sea2[0] - 330 && s < track.sea2[1] + 90 && y < 200, deep = y < -40 && wet.some(([a, b]) => s > a + 60 && s < b - 60); U.uDive.value = in1 || in2 ? 1 : 0; TU.uSea.value.set(...(in2 || s > track.sky.a && s < track.sky.b ? track.sea2 : track.sea)); if (g) return;
+    sea.visible = in1; pit.visible = in2; for (const o of ground) if (o !== bea) o.visible = !deep; if (y < -.6) for (const o of ground) if (o !== bea && o !== ter.near) o.visible = false; /* from below the surface is a mirror: what stands above it shows only as a broken bright line where the mirror ends */ };
   Object.assign(pipe.ocean.uni.tShore, { value: stampFoam(await pShore, [...st.foam, ...falls.foam], meta.shore) }); pipe.ocean.uni.uShoreR.value.set(meta.shore[0], meta.shore[1], 1 / meta.shore[2], 1); pipe.bounds = [-1450, 1450, -1400, 2560, 0, 235];
   await Promise.all(jobs); return { pipe, track, line, trackMesh: mesh, env: sky, sky: skyVis, inside, light, ships: await pShips, structs: st, undersea: sea };
 }

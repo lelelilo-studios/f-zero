@@ -1,6 +1,6 @@
 # Overtide
 
-An anti-gravity racer that runs in the browser. One circuit, Saltglass Strait: 21.5 km of suspended road through a karst archipelago at golden hour, straight up through a thundercloud to the edge of space, back down in one long dive into the sea, through a glass tube along its floor, down a stretched corkscrew and over a loop as tall as a tower. Twelve craft, three laps, about three and a half minutes.
+An anti-gravity racer that runs in the browser. One circuit, Saltglass Strait: 26 km of suspended road through a karst archipelago at golden hour: down a glass tube along the sea floor, through a mountain, down a stretched corkscrew, over a loop as tall as a tower, then half a minute's climb through a thundercloud to the edge of space and one long fall back into the open sea. Twelve craft, three laps of a little under two minutes each.
 
 ```
 npm start        # serves the folder on http://localhost:8080
@@ -28,7 +28,7 @@ There is no build step. It needs a browser with WebGL2 and a real graphics card.
 - **Surge spends hull.** It is the fastest thing you have, and it leaves you fragile. Green strips repair you, and the craft lights up while they do.
 - **Chain.** A surge straight after a pad, a slide kick or a clean landing costs about half and pushes harder.
 - **Hit them.** A ram takes hull and shoves the other craft off line; into a rail it hurts more. A spin hits both sides and turns a ram back on whoever threw it. Empty a rival's hull and it is out of the race, and a third of yours comes back.
-- **Read the hull.** The strip of light on the tail is what is left of it: green, amber, then blinking red. Blows leave dents, bare metal and holes where they fell, and pieces come off. Repairs put them back.
+- **Read the hull.** The bar beside the speed is what is left of it. Blows leave dents, bare metal and holes where they fell, and pieces come off. Repairs put them back.
 - **They hit back.** A rival's flank glows red just before it rams, and that edge of the screen with it. Lift, dodge or spin.
 - **Use the whole tube.** The road under the sea goes all the way round: two pads and a charging strip are up on the walls, and another pad is on the ceiling.
 - **Tuck in.** Drafting is faster and mends the hull.
@@ -42,7 +42,7 @@ There is no build step. It needs a browser with WebGL2 and a real graphics card.
 | `src/track.js` | Track space: distance along, distance across, height |
 | `src/game.js`, `src/ui.js`, `src/stage.js` | States, menus and HUD, and the link between simulation and picture |
 | `src/audio.js` | Engines, wind, impacts and rivals synthesised live; two recorded music loops |
-| `src/gfx/` | Renderer: ocean, sea floor and sandbanks, waterfalls, sky, the big cloud, the planet from orbit, rock, plants, villages and boats, track, craft, damage and wrecks, effects, post |
+| `src/gfx/` | Renderer: ocean, sea floor and sandbanks, waterfalls, sky, the big cloud, fair-weather cloud, the air and the planet from any height, rock, plants, villages and boats, track, craft, damage and wrecks, effects, post |
 | `tools/` | Everything that made the assets, plus test drivers |
 
 `tools/keybot.mjs` flies with on/off keys, reaction delay and a wobbly line to judge difficulty. `tools/play.cjs` drives the real page with real key events. `?dev` in the address loads a harness for stills.

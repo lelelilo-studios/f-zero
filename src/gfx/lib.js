@@ -14,18 +14,24 @@ export const U = {
   uShadow0: { value: null }, uShadowM0: { value: new THREE.Matrix4() }, uShadowT0: { value: new THREE.Vector4() },
   uShadow1: { value: null }, uShadowM1: { value: new THREE.Matrix4() }, uShadowT1: { value: new THREE.Vector4() },
   uLamp: { value: new THREE.Vector4(0, -1e4, 0, 0) }, uLampC: { value: new THREE.Vector3(1, .5, .2) },          // one point light for the instant something is hit or goes up: where, how strong, what colour
-  uSunW: { value: new THREE.Vector3(0, 1, 0) }, uDive: { value: 0 },          // sun direction once refracted into the sea; 1 while the camera is in or near the undersea tube
+  uSunW: { value: new THREE.Vector3(0, 1, 0) }, uDive: { value: 0 }, uFroth: { value: 0 },          // sun direction once refracted into the sea; 1 while the camera is in or near the undersea tube
   uHoleP: { value: [new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0)] }, uHoleA: { value: [new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 1, 0)] },     // where the tube pierces the surface: point + radius, axis
   uClT: { value: null }, uClD: { value: new THREE.Vector4() }, uClR: { value: new THREE.Vector3() }, uClE: { value: new THREE.Vector2() }, uClF: { value: 1 },     // the big cloud: see clouds.js
-  uGoal: { value: new THREE.Vector3(0, 0, 0) }, uOrb: { value: new THREE.Vector4() },      // above the cloud: altitude in km, how far into space 0..1, planet on: see orbit.js
+  uOrb: { value: new THREE.Vector4() }, uVy: { value: new THREE.Vector3(1500, 5063, 1e5) }, uHaze: { value: new THREE.Vector3() },      // how high the eye is: km, how much of the air is below it 0..1, how much of the ground is the planet's 0..1, whether heights run ahead of the road's: see orbit.js
+  uSink: { value: 0 },                       // 1 while the high road is drawn: what lies far under the eye is seen as far down as it stands for
   uSunK: { value: 1 },                       // what the big cloud lets through to things inside it
   uClipY: { value: -1e4 }, uCam: { value: new THREE.Vector3() }, uRefl: { value: 0 }, uShadowOn: { value: 1 }, uRH: { value: 1080 },
 };
 
 export const GLSL_COMMON = /* glsl */`
 #define PI 3.14159265
-uniform float uTime; uniform vec3 uSunDir, uSunE, uSH[9]; uniform sampler2D uEnv, uHorizon, tNz; uniform vec2 uEnc; uniform vec4 uFog; uniform vec3 uCam,uSunW,uLampC;uniform vec4 uLamp,uOrb;uniform vec3 uGoal;uniform float uDive,uSunK; uniform float uRefl, uClipY, uShadowOn, uMaxL, uRH;
+uniform float uTime; uniform vec3 uSunDir, uSunE, uSH[9]; uniform sampler2D uEnv, uHorizon, tNz; uniform vec2 uEnc; uniform vec4 uFog; uniform vec3 uCam,uSunW,uLampC;uniform vec4 uLamp,uOrb;uniform vec3 uVy,uHaze;uniform float uDive,uSunK,uSink,uFroth; uniform float uRefl, uClipY, uShadowOn, uMaxL, uRH;
 #define PX(D) ((D)*2./(projectionMatrix[1][1]*uRH)) /* vertex shaders only: how wide one drawn pixel is at distance D. Threads thinner than that break into dots, so they are drawn wider and fainter */
+/* the altitude a place on the road stands for. True to the metre up to uVy.x; from there on it runs ahead of the road, and by the top it is at the edge of space */
+float vy(float y){float t=clamp((y-uVy.x)/(uVy.y-uVy.x),0.,1.);return y+uVy.z*(exp(4.5*t)-1.-4.5*t)/84.517;}
+/* and so whatever is more than a few hundred metres under the eye is seen as far down as it stands for: the road one has climbed falls away to a thread that ends on the real map */
+vec3 sink(vec3 P){float d=uCam.y-P.y;if(uSink<.5||uCam.y<uVy.x||d<450.)return P;P.y=uCam.y-mix(d,vy(uCam.y)-vy(P.y),max(smoothstep(450.,2200.,d),smoothstep(1000.,450.,P.y)));return P;}
+float gSk=0.; /* by how much this very point has been let down. Its own place on the map stays as it was, for texture and shadow */
 float sat(float x){return clamp(x,0.,1.);} vec3 sat(vec3 x){return clamp(x,0.,1.);} float sq(float x){return x*x;}
 float hash12(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 vec2 hash22(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
@@ -47,13 +53,16 @@ vec3 horizonColor(vec3 d){float a=atan(d.z,d.x)/(2.*PI)+.5;return lateSun(decode
 // ---- under the sea. What light is left at a depth, the net of bright lines the waves focus, and the blue the water itself gives back along a ray
 vec3 sub(vec3 P){return P.y<0.?exp(P.y*vec3(.034,.0135,.0048))*mix(vec3(1.),vec3(.86,.94,1.16),sat(-P.y*.05)):vec3(1);}
 float caustic(vec3 P){vec2 q=(P.xz-uSunW.xz/max(uSunW.y,.2)*P.y)*.115;q+=(vec2(vnoise(q*.7+uTime*.11),vnoise(q*.7+31.-uTime*.09))-.5)*1.5;float a=1.-abs(2.*vnoise(q*1.9+uTime*.22)-1.),b=1.-abs(2.*vnoise(mat2(.76,.65,-.65,.76)*q*2.3-uTime*.19)-1.),c=min(a,b);return c*c*c*c*3.2;}
-vec3 seaGlow(vec3 d){float dep=max(-uCam.y,0.),up=sat(d.y*.5+.5);vec3 c=mix(vec3(.0006,.0042,.0150),vec3(.006,.074,.142),pow(up,2.6));c+=vec3(.022,.165,.205)*pow(sat(d.y*1.05),1.25);float m=sat(dot(d,uSunW));c+=vec3(.05,.17,.205)*(.40*pow(m,4.)+.9*pow(m,18.));return c*exp(-dep*vec3(.016,.0042,.0026));}
-vec3 waterFog(vec3 col,vec3 P,float L){vec3 T=exp(-L*vec3(.0330,.0112,.0074));return col*T+seaGlow(normalize(P-uCam))*(1.-T);}
+vec3 seaGlow(vec3 d){float dep=max(-uCam.y,0.),up=sat(d.y*.5+.5);vec3 c=mix(vec3(.0006,.0042,.0150),vec3(.006,.074,.142),pow(up,2.6));c+=vec3(.022,.165,.205)*pow(sat(d.y*1.05),1.25);c+=vec3(.004,.050,.050)*exp(-dep*.09)*(.45+.55*up);/* near the surface the sea is green rather than blue */float m=sat(dot(d,uSunW));c+=vec3(.05,.17,.205)*(.40*pow(m,4.)+.9*pow(m,18.));return c*exp(-dep*vec3(.016,.0042,.0026));}
+/** water full of air, just after something went through the surface: one sees a few metres, then further and further as the bubbles rise and thin out. uFroth: per metre */
+vec3 milk(vec3 c,vec3 d,float D){if(uFroth<.0004)return c;vec2 q=octUV(d)*21.;float n=vnoise(q+uTime*vec2(1.7,-2.3))*.62+vnoise(q*2.9-uTime*vec2(3.1,1.9))*.38,F=1.-exp(-D*D/(D+9.)*uFroth*(.25+1.6*n*n+.35*n)),up=sat(d.y*.5+.62),m=sat(dot(d,uSunW));
+  vec3 w=mix(vec3(.020,.125,.160),vec3(.40,.70,.74),up*up);w=mix(w,vec3(dot(w,vec3(.2,.5,.3)))*vec3(1.02,1.06,1.10)*1.25,smoothstep(.02,.34,uFroth)*.85);/* the first moment is all air, and air is white; the green of the sea comes through as it thins */return mix(c,(w+vec3(.55,.60,.52)*pow(m,3.))*(.76+.48*n)*exp(uCam.y*.014),F);}
+vec3 waterFog(vec3 col,vec3 P,float L){vec3 T=exp(-L*vec3(.0330,.0112,.0074)),d=P-uCam;float D=max(length(d),.01);d/=D;return milk(col*T+seaGlow(d)*(1.-T),d,D);}
 /** metres of the way from the eye to P that lie in the water; the eye sits in the dry inside the tube */
 float wetPath(vec3 P){vec3 d=P-uCam;float L=length(d),f=uCam.y>0.?sat(-P.y/max(uCam.y-P.y,1e-3)):1.;return max(0.,L*f-14.);}
 // Aerial perspective: exponential-height haze that converges on the real horizon colour of the sky photo.
-vec4 fogAt(vec3 P){vec3 d=P-uCam;float L=length(d);d/=max(L,1e-3);float b=uFog.y,y0=max(uCam.y,0.),k=d.y*L*b;float f=abs(k)<1e-3?1.:(1.-exp(-k))/k;float od=uFog.x*exp(-y0*b)*f*L;if(uRefl>.5)od=uFog.x*exp(-max(P.y,0.)*b*.5)*L*sat(P.y/max(P.y-uCam.y,.01));
-  vec3 c=horizonColor(d)*vec3(.84,.945,1.10);float m=sat(dot(d,uSunDir));c+=uSunE*(.023*pow(m,6.)+.065*pow(m,64.));return vec4(c,od*uFog.z);}
+vec4 fogAt(vec3 P){vec3 d=P-uCam;float L=length(d);d/=max(L,1e-3);float hi=0.;if(uOrb.w>0.){/* high up: haze by the kilometre, by how much air lies on the way */float h0=uOrb.x,h1=max(h0+d.y*L*.001,0.),dh=max(abs(h0-h1),.02);hi=L*.001*(.0135*8.*abs(exp(-h1/8.)-exp(-h0/8.))+.022*1.4*abs(exp(-h1/1.4)-exp(-h0/1.4)))/dh*uFog.z;}float m=sat(dot(d,uSunDir));vec3 hc=uHaze*(1.+1.6*pow(m,5.));if(uOrb.w>.999)return vec4(hc,hi);float b=uFog.y,y0=max(uCam.y,0.),k=clamp(d.y*L*b,-40.,40.);float f=abs(k)<1e-3?1.:(1.-exp(-k))/k;float od=uFog.x*exp(-y0*b)*f*L;if(uRefl>.5)od=uFog.x*exp(-max(P.y,0.)*b*.5)*L*sat(P.y/max(P.y-uCam.y,.01));
+  vec3 c=horizonColor(d)*vec3(.84,.945,1.10);c+=uSunE*(.023*pow(m,6.)+.065*pow(m,64.));od*=uFog.z;if(uOrb.w>0.){od*=1.-uOrb.w;hi*=uOrb.w;c=mix(c,hc,hi/max(od+hi,1e-6));od+=hi;}return vec4(c,od);}
 `;
 export const GLSL_SHADOW = /* glsl */`
 // what the big cloud puts between the eye and something L metres away: four stored distances, and Beer's law in between
@@ -61,7 +70,7 @@ uniform sampler2D uClT;uniform vec4 uClD;uniform vec3 uClR;uniform vec2 uClE;uni
 vec4 clQ(vec2 u,float i){return textureLod(uClT,(clamp(u,uClE,1.-uClE)+vec2(mod(i,2.),floor(i*.5)))*.5,0.);}
 vec3 veil(vec3 c,float L){if(uClR.z<.5||L<=uClD.x)return c;vec2 u=gl_FragCoord.xy*uClR.xy;vec4 a=vec4(0,0,0,1),b;float f;if(L<uClD.y){b=clQ(u,0.);f=(L-uClD.x)/(uClD.y-uClD.x);}else if(L<uClD.z){a=clQ(u,0.);b=clQ(u,1.);f=(L-uClD.y)/(uClD.z-uClD.y);}else if(L<uClD.w){a=clQ(u,1.);b=clQ(u,2.);f=(L-uClD.z)/(uClD.w-uClD.z);}else{a=clQ(u,2.);b=clQ(u,3.);f=sat((L-uClD.w)/(uClF-uClD.w));}
   float T=exp(mix(log(max(a.a,1e-4)),log(max(b.a,1e-4)),f)),w=a.a-b.a>1e-4?(a.a-T)/(a.a-b.a):0.;return c*T+mix(a.rgb,b.rgb,w);}
-vec3 applyFog(vec3 col,vec3 P){if(P.y<-2.5&&uRefl<.5)return waterFog(col,P,max(0.,length(P-uCam)-110.)*.8);/* road, craft and sparks down here stand in the same dry air as the eye, until the tube bends away */vec4 f=fogAt(P);vec3 T=exp(-f.w*vec3(.86,1.,1.22));return veil(col*T+f.rgb*(1.-T),length(P-uCam));}
+vec3 applyFog(vec3 col,vec3 P){if(P.y<-2.5&&uRefl<.5)return waterFog(col,P,max(0.,length(P-uCam)-110.)*.8);/* road, craft and sparks down here stand in the same dry air as the eye, until the tube bends away */float L=length(P-uCam);/* how far it is from the height the eye stands for: that is what the cloud's distances were taken from */P.y+=gSk;vec4 f=fogAt(P);vec3 T=exp(-f.w*vec3(.86,1.,1.22));return veil(col*T+f.rgb*(1.-T),L);}
 uniform highp sampler2DShadow uShadowS,uShadow0,uShadow1;uniform mat4 uShadowMS,uShadowM0,uShadowM1;uniform vec4 uShadowTS,uShadowT0,uShadowT1; // T: 1/w,1/h, texel metres, bias
 float pcf(highp sampler2DShadow t,vec3 p,vec2 px){ // 9-tap bilinear tent (Castano)
   vec2 uv=p.xy/px-.5,b=floor(uv),f=uv-b;vec2 w0=3.-2.*f,w1=1.+2.*f;vec2 o0=(2.-f)/w0-1.,o1=f/w1+1.;b=(b+.5)*px;o0*=px;o1*=px;
@@ -87,7 +96,7 @@ export const GLSL_SHADE = /* glsl */`
 #define REFLECT_HOOK(R,P,r,c) c
 #endif
 vec3 shade(Surf s,vec3 P){
-  vec3 V=normalize(uCam-P),N=s.N;float nv=max(dot(N,V),1e-3);bool deep=P.y<0.;vec3 L=deep?uSunW:uSunDir,wt=sub(P);float r=clamp(s.rough,.045,1.);
+  vec3 V=normalize(uCam-P-vec3(0,gSk,0)),N=s.N;float nv=max(dot(N,V),1e-3);bool deep=P.y<0.;vec3 L=deep?uSunW:uSunDir,wt=sub(P);float r=clamp(s.rough,.045,1.);
   // a normal that turns within one pixel spreads its highlight instead of sparkling
   vec3 nx=dFdx(s.Ng),ny=dFdy(s.Ng);float kn=min(.20,.6*(dot(nx,nx)+dot(ny,ny)));r=sqrt(sqrt(min(1.,r*r*r*r+kn*kn+kn*.12)));
   float sh=s.shadow*uSunK;if(sh>.001&&(dot(s.Ng,L)>-.15||s.trans>0.))sh*=sunShadow(P,s.Ng);
@@ -116,7 +125,7 @@ export function material({ vs, fs, uniforms = {}, defines = {}, vlib = '', ...re
 export function litMaterial({ surf, decl = '', vdecl = '', vmain = '', uniforms, defines = {}, hook, ...rest }) {
   return material({
     uniforms, defines, hook, ...rest,
-    vs: /* glsl */`out vec3 vW;centroid out vec3 vN;out vec2 vUv;
+    vs: /* glsl */`out vec4 vWS;centroid out vec3 vN;out vec2 vUv;
 #ifdef USE_C
 in vec4 color;out vec4 vC;
 #endif
@@ -131,8 +140,15 @@ vC=color;
 #endif
 vec4 w=M*vec4(pos,1);vN=normalize(mat3(M)*nor);
 ${vmain}
-vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
-    pre: /* glsl */`in vec3 vW;centroid in vec3 vN;in vec2 vUv;
+#ifndef STAY
+float y0=w.y;w.xyz=sink(w.xyz);vWS=vec4(w.x,y0,w.z,w.y-y0);
+#else
+vWS=vec4(w.xyz,0.);
+#endif
+gl_Position=projectionMatrix*viewMatrix*w;}`,
+    pre: /* glsl */`in vec4 vWS;
+#define vW vWS.xyz
+centroid in vec3 vN;in vec2 vUv;
 #ifdef USE_C
 in vec4 vC;
 #endif
@@ -140,7 +156,7 @@ ${decl}
 `,
     fs: /* glsl */`void surf(inout Surf s){${surf}
 }
-void main(){if(vW.y<uClipY)discard;vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N;Surf s=newSurf(N);surf(s);s.rough=specAA(s.N,s.rough);
+void main(){if(vW.y<uClipY)discard;gSk=vWS.w;vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N;Surf s=newSurf(N);surf(s);s.rough=specAA(s.N,s.rough);
 vec3 em=s.emissive;s.emissive=vec3(0);vec3 c=min(shade(s,vW),vec3(uMaxL))+em;
 #ifdef SEA
 c=waterFog(c,vW,wetPath(vW));

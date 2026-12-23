@@ -6,7 +6,7 @@
 
 export class Track {
   constructor(d) {
-    Object.assign(this, { name: d.name, length: d.length, n: d.n, start: d.start, gap: d.gap, tunnel: d.tunnel, corkscrew: d.corkscrew, sections: d.sections, pads: d.pads, charge: d.charge, loop: d.loop, tube: d.tube, sea: d.sea, sky: d.sky });
+    Object.assign(this, { name: d.name, length: d.length, n: d.n, start: d.start, gap: d.gap, tunnel: d.tunnel, corkscrew: d.corkscrew, sections: d.sections, pads: d.pads, charge: d.charge, loop: d.loop, tube: d.tube, sea: d.sea, sea2: d.sea2, sky: d.sky });
     this.step = d.length / d.n;
     this.P = Float64Array.from(d.pos); this.T = Float64Array.from(d.tan); this.U = Float64Array.from(d.up);
     this.HW = Float64Array.from(d.hw); this.CUP = Float64Array.from(d.cup); this.K = Float64Array.from(d.k);
@@ -25,8 +25,14 @@ export class Track {
   frameHW(s) { const x = this.wrap(s) / this.step, i = Math.floor(x) % this.n, t = x - Math.floor(x); return this.HW[i] * (1 - t) + this.HW[(i + 1) % this.n] * t; }
   /** how steeply the road falls (+) or climbs (-) where that is steep enough to matter: 0 on every ordinary slope, 1 straight down */
   steep(t) { const g = -t[1], x = Math.min(1, Math.max(0, (Math.abs(g) - .42) / .5)); return Math.sign(g) * x * x * (3 - 2 * x); }
-  /** below the waterline */
-  under(s) { return s > this.sea[0] - 90 && s < this.sea[1] + 90; }
+  /** below the waterline: in the glass of the Undertow, or in the open sea at the foot of the Fall */
+  under(s) { return s > this.sea[0] - 90 && s < this.sea[1] + 90 || this.plunge(s); }
+  plunge(s) { return s > this.sea2[0] - 90 && s < this.sea2[1] + 90; }
+  /** the Skyway: the launch rail pulls from the foot of the ramp to the top of the great turn, then lets go. 0..1 */
+  rail(s) { const q = this.sky, e = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }; return e((s - q.a - 40) / 420) * (1 - e((s - q.turn1 - 150) / 620)); }
+  /** over the top there is no air to push against. 0..1 */
+  thin(s) { const q = this.sky, e = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }; return e((s - q.turn1 - 150) / 620) * (1 - e((s - q.over0 - 300) / 600)); }
+  aloft(s) { return s > this.sky.a && s < this.sky.b; }
   /** signed way across the road from b to a: in the tube, the short way round */
   across(a, b, s) { let d = a - b; if (this.closed(s)) { const w = this.HW[Math.floor(this.wrap(s) / this.step) % this.n] * 2; d -= Math.round(d / w) * w; } return d; }
   inTunnel(s) { return s > this.tunnel[0] && s < this.tunnel[1]; }

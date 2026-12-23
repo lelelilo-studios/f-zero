@@ -110,25 +110,42 @@ def loop():
     R, E, D = LOOP['r'], LOOP['ease'], LOOP['drift']; n = int(round(2*np.pi*R+E)); s = np.arange(n)+.5; kv = np.minimum(ramp(s, 0, E), 1-ramp(s, n-E, n)); th = np.cumsum(kv); th *= 2*np.pi/th[-1]; th -= th[0]*.5
     return np.cumsum(np.cos(th)), np.cumsum(np.sin(th)), D*ramp(s, .10*n, .90*n), th
 
-# ---- the Ladder: the road pulls up to the vertical, climbs through the cloud and out of the air, goes over the top and drops straight into the sea.
-# It stands on the straight that used to run down to the water, in one vertical plane but for a lazy weave, so nothing else on the map has to move.
-SKY = dict(r1=215., r2=285., r3=112., e1=90., e2=230., e3=70., up=1010., weave=22., fall=13.)
-def ladder(F, y0, y1):
-    """1 m samples of: metres forward, height, metres to the right, pitch. F: metres forward from one end to the other. The two free numbers, how far past
-    the vertical the walls lean and how long the way down is, are solved so that both ends meet the road"""
-    def arc(ang, r, e):                                                    # turn through ang, easing in and out over e metres
-        n = int(round(abs(ang)*r+e)); s = np.arange(n)+.5; kv = np.minimum(ramp(s, 0, e), 1-ramp(s, n-e, n)); return kv*ang/kv.sum()
-    def go(d, dn):
-        a = np.pi/2+d; k = np.concatenate([arc(a, SKY['r1'], SKY['e1']), np.zeros(int(SKY['up'])), arc(-2*a, SKY['r2'], SKY['e2']), np.zeros(int(dn)), arc(a, SKY['r3'], SKY['e3'])]); th = np.cumsum(k)-k/2; g = dn/int(dn); w = np.ones(len(k)); m = len(arc(a, SKY['r3'], SKY['e3'])); w[len(k)-m-int(dn):len(k)-m] = g
-        return np.cumsum(np.cos(th)*w), y0+np.cumsum(np.sin(th)*w), th, m
-    def f(q): x, y, _, _ = go(q[0], q[1]*1000); return [(x[-1]-F)/100, (y[-1]-y1)/100]
-    q = np.array([.25, 1.2])
+# ---- the Skyway. It is an insertion, not a replacement: it leaves the end of Long Reach upwards, climbs in one great banked turn round the whole map, goes over
+# the top, falls straight down the sky into open water beside Long Reach and comes up underneath it, at the very spot and heading it left from. Nothing else moves.
+SKY = dict(p1=58., r1=420., hold=560., p2=35., turn=240., bank=54., r3=900., p4=85., r4=620., r5=400., flat=230., rise=21.5, r7=250., r8=205., side=-130., y1=16.)
+def skyway(h0, y0, g0):
+    """1 m samples of position (metres north-ish x, up, z from where it leaves), up vector and marks. The radius of the great turn, the length of the float over the
+    top and the length of the fall are solved so that it ends where it began"""
+    A = SKY; arc = lambda ang, r, e: (lambda s, n: (lambda kv: kv*ang/kv.sum())(np.minimum(ramp(s, 0, e), 1-ramp(s, n-e, n))))(np.arange(int(round(abs(ang)*r+e)))+.5, int(round(abs(ang)*r+e)))
+    vec = lambda h, p: np.stack([np.cos(p)*np.cos(h), np.sin(p), -np.cos(p)*np.sin(h)], -1); D = vec(h0, -A['p4']*D2R)
+    def go(q, full=False):
+        R, lv, ld = q; mk = {}
+        # up the ramp, and round. The turn is not a compass circle: it tightens and opens three times on the way
+        kp = np.concatenate([arc(A['p1']*D2R-g0, A['r1'], 130), np.zeros(int(A['hold'])), arc((A['p2']-A['p1'])*D2R, 700, 160)]); i0 = int(A['p1']*D2R*A['r1'])+int(A['hold'])
+        n = int(2*A['turn']*D2R*R/np.cos(A['p2']*D2R)); kp = np.concatenate([kp, np.zeros(n)]); pt = g0+np.cumsum(kp)-kp/2; w = ramp(np.arange(len(kp)), i0, i0+420); rate = np.cos(pt)/R*w*(1+.42*np.sin((np.arange(len(kp))-i0)/690.*2*np.pi/2.2))
+        c = np.cumsum(rate); T = A['turn']*D2R; j = int(np.searchsorted(c, T*.955)); tail = np.maximum(0, 1-np.arange(len(c)-j)/1.)*0
+        m = int(2*(T-c[j-1])/rate[j-1])+1; out = 1-ramp(np.arange(m)+.5, 0, m); out *= (T-c[j-1])/out.sum(); hd = np.concatenate([c[:j], c[j-1]+np.cumsum(out)]); pt = np.concatenate([pt[:j], np.full(m, pt[j-1])]); mk['turn0'], mk['turn1'] = i0, len(hd)
+        k2 = arc(-pt[-1], A['r3'], 280); p2 = pt[-1]+np.cumsum(k2)-k2/2; ov = 260; hd = np.concatenate([hd, np.full(len(k2)-0, hd[-1])]); pt = np.concatenate([pt, p2]); mk['crest0'] = len(hd)
+        hh = h0-hd; Tn = [vec(hh, pt)]; T0 = vec(hh[-1], 0.); nl = max(1, int(round(lv))); Tn.append(np.repeat(T0[None], nl, 0)*(lv/nl))                       # the float
+        ga = np.arccos(T0@D); B = D-T0*(T0@D); B /= np.linalg.norm(B); a = np.cumsum(arc(ga, A['r4'], 220)); Tn.append(np.cos(a)[:, None]*T0+np.sin(a)[:, None]*B); mk['over0'] = mk['crest0']+nl; mk['over1'] = mk['over0']+len(a)
+        nd = max(1, int(round(ld))); Tn.append(np.repeat(D[None], nd, 0)*(ld/nd)); mk['pull'] = mk['over1']+nd
+        kq = np.concatenate([arc(A['p4']*D2R, A['r5'], 170), np.zeros(int(A['flat'])), arc(A['rise']*D2R, A['r7'], 80), arc((1.5-A['rise'])*D2R, A['r8'], 90)]); Tn.append(vec(np.full(len(kq), h0), -A['p4']*D2R+np.cumsum(kq)-kq/2)); V = np.concatenate(Tn)
+        P = np.cumsum(V, 0); r = np.array([np.sin(h0), 0, np.cos(h0)]); e = P[-1]+r*A['side']; e = np.array([e[0], P[-1][1]+y0-A['y1'], e[2]])
+        return (V, P, mk, r, hh) if full else e
+    q = np.array([1100., 520., 2800.])
     for _ in range(60):
-        e = np.array(f(q)); J = np.stack([(np.array(f(q+[1e-2, 0]))-e)/1e-2, (np.array(f(q+[0, 2e-2]))-e)/2e-2], 1); q = q-.8*np.linalg.solve(J, e)
-        if abs(e).max() < 2e-5: break
-    x, y, th, m = go(q[0], q[1]*1000); n = len(x); i = np.arange(n); a, b = 420, 420+int(SKY['up'])+200; c, d = n-m-int(q[1]*1000), n-m
-    l = SKY['weave']*np.sin(2*np.pi*np.clip((i-a)/(b-a), 0, 1))*ramp(i, a, a+300)*(1-ramp(i, b-300, b))-SKY['fall']*np.sin(2*np.pi*np.clip((i-c)/(d-c), 0, 1))*ramp(i, c, c+300)*(1-ramp(i, d-300, d))
-    print('ladder: walls lean %.1f deg past vertical, %d m of road, top at %.0f m, ends off by %.3f %.3f' % (q[0]/D2R, n, y.max(), x[-1]-F, y[-1]-y1)); return x, y, l, th
+        e = go(q); J = np.stack([(go(q+np.eye(3)[i]*6)-go(q-np.eye(3)[i]*6))/12 for i in range(3)], 1); d = np.linalg.solve(J, e); q = q-np.clip(d, -300, 300)*.8
+        if abs(e).max() < .05: break
+    V, P, mk, r, hh = go(q, True); n = len(P); i = np.arange(n); P -= np.outer(i/(n-1.), go(q)*0+P[-1]+r*A['side']-np.array([0, A['y1']-y0, 0])); P += np.array([0, y0, 0])
+    P += np.outer(A['side']*ramp(i, mk['pull']-40, n-60), r)
+    # a lazy weave down the fall, across the road
+    a, b = mk['over1']-200, mk['pull']-250; wv = 15*np.sin(2*np.pi*2*np.clip((i-a)/(b-a), 0, 1))*ramp(i, a, a+420)*(1-ramp(i, b-420, b)); T = np.gradient(P, axis=0); T /= np.linalg.norm(T, axis=1, keepdims=True)
+    # which way is up: in the vertical plane and then banked, on the way up; carried along over the top; and on the way down the road slowly rolls until its back is to the sea
+    nat = lambda T: (lambda u: u/np.linalg.norm(u, axis=-1, keepdims=True))(np.array([0, 1., 0])-T*T[..., 1:2]); U = nat(T); bk = A['bank']*D2R*ramp(i, mk['turn0']-160, mk['turn0']+560)*(1-ramp(i, mk['turn1']-560, mk['turn1']+260)); Rr = np.cross(T, U); U = U*np.cos(bk)[:, None]+Rr*np.sin(bk)[:, None]
+    c0, c1 = mk['crest0'], mk['pull']; u = U[c0]
+    for j in range(c0+1, c1+1): u = u-T[j]*(u@T[j]); u /= np.linalg.norm(u); U[j] = u
+    goal = nat(T[c1]); ro = np.arctan2(np.cross(U[c1], goal)@T[c1], U[c1]@goal); al = ro*ramp(i[c0:c1+1], mk['over0']+300, c1-160); Q = np.cross(T[c0:c1+1], U[c0:c1+1]); U[c0:c1+1] = U[c0:c1+1]*np.cos(al)[:, None]+Q*np.sin(al)[:, None]
+    P += np.cross(T, U)*wv[:, None]; mk['top'] = int(P[:, 1].argmax()); print('skyway: turn radius %.0f m, float %.0f m, fall %.0f m, %d m of road, top %.0f m, rolls %.0f deg on the way down, ends off by' % (*q, n, P[:, 1].max(), ro/D2R), (P[-1]-[0, A['y1'], 0]).round(2), mk); return P, U, mk
 
 def make():
     p = solve(); k, bank, names, marks = build(p); x, z, h = integrate(k); n0 = len(k)
@@ -152,8 +169,8 @@ def make():
     lip, land = LP+230, LP+385                                              # the gap
     c0, c1 = SU+500, SU+1190                                                # corkscrew
     o0 = I(j2-1)+1+PRE; o1 = o0+nl                                          # loop
-    w0, w1, w2, w3 = BH+520, BH+660, CV-190, CV+10                           # tube: starts to curl, closed, starts to open, open
-    y = prof([(0,25),(300,25),(520,27),(ND,60),(ND+330,70),(ND+640,62),(BH-60,72),(BH-10,73),(BH+20,73),(BH+60,73),(BH+440,-47),(BH+500,-47),(BH+560,-48),(BH+620,-49),(w2-190,-49),(w2-140,-47),(w2+10,9),(CV-40,26),(CV+40,28),(CV+230,19),(LP-20,17),(LP+110,21),
+    w0, w1, w2, w3 = BH+20, BH+212, CV-190, CV+10                           # tube: starts to curl, closed, starts to open, open
+    y = prof([(0,25),(300,25),(520,27),(ND,60),(ND+330,70),(ND+640,62),(BH-40,74),(BH+45,69),(BH+345,-47),(BH+400,-49),(w2-190,-49),(w2-140,-47),(w2+10,9),(CV-40,26),(CV+40,28),(CV+230,19),(LP-20,17),(LP+110,21),
               (lip,37),(land,25),(land+120,20),(KF,22),((KF+OV)//2,54),(OV,84),(OV+130,90),(CO+160,84),(CO+420,70),(SU,60),
               (SU+250,52),(c0,51),(c1,49),(o0-60,46),(o1+60,46),(HW-260,43),(HW,38),(HW+400,28)], n, 14)
     y[o0:o1] = y[o0]+lu; y[o1:o1+40] += 0
@@ -163,20 +180,19 @@ def make():
     # closing the road into a tube: the half-angle goes to 180 degrees while the half-width grows to half the circumference
     i = np.arange(n); up_, dn = ramp(i, w0, w1), 1-ramp(i, w2, w3); a0 = np.where(i < (w0+w3)/2, 0, hw[w3]*cup[w3]); q = np.minimum(up_, dn); zone = (i >= w0) & (i <= w3); base = np.where(i < (w1+w2)/2, 0., .5)
     A = base+(np.pi-base)*q; W = np.where(i < (w1+w2)/2, 15., 17.); W = W+(np.pi*PIPE_R-W)*q; hw = np.where(zone, W, hw); cup = np.where(zone, A/W, np.where((i > w0-80) & (i < w0), 0, cup))
-    # splice the Ladder in: metre by metre over the plan between iA and iB, however often it goes back and forth
-    iA, iB = BH+20, BH+500; lx, ly, ll, lp = ladder(float(iB-iA), y[iA], y[iB]); m = len(lx); g = iA+lx; pd = np.stack([np.gradient(x), np.gradient(z)], 1); pd /= np.linalg.norm(pd, axis=1, keepdims=True); at = lambda v: np.interp(g, np.arange(n), v)
-    ld = np.stack([at(pd[:, 0]), at(pd[:, 1])], 1); mx, mz = at(x)-ld[:, 1]*ll, at(z)+ld[:, 0]*ll; put = lambda a, b: np.concatenate([a[:iA+1], b, a[iB+1:]]); bk = bank[iA+1:iB+1]; bk = np.concatenate([bk, np.zeros(m-len(bk))]) if m > len(bk) else bk[:m]
-    x, y, z, k, bank, roll, hw, cup = put(x, mx), put(y, ly), put(z, mz), put(k, np.zeros(m)), put(bank, bk), put(roll, np.zeros(m)), put(hw, np.full(m, 15.)), put(cup, np.zeros(m)); sh = m-(iB-iA); J = lambda i: i if i <= iA else i+sh
-    M = {q: J(i) for q, i in M.items()}; ND, BH, CV, LP, KF, OV, CO, SU, HW, lip, land, c0, c1, o0, o1, w0, w1, w2, w3 = [J(i) for i in (ND, BH, CV, LP, KF, OV, CO, SU, HW, lip, land, c0, c1, o0, o1, w0, w1, w2, w3)]; n = len(x); q0, q1 = iA+1, iA+1+m
+    # splice the Skyway in at the end of Long Reach. What follows starts lower than it used to: the road comes back in under itself
+    iA = HW-130; sp, su, mk = skyway(h2, y[iA], (y[iA+1]-y[iA-1])/2); m = len(sp)-1; y1 = sp[-1, 1]; i = np.arange(n); y = np.where(i > iA, y+(y1-y[iA])*(1-ramp(i, iA-60, iA+420))/(1-ramp(0, -60, 420)), y); mk = {q: iA+1+v for q, v in mk.items()}; put = lambda a, b: np.concatenate([a[:iA+1], b, a[iA+1:]])
+    x, y, z, k, bank, roll, cup = put(x, x[iA]+sp[:-1, 0]), put(y, sp[:-1, 1]), put(z, z[iA]+sp[:-1, 2]), put(k, np.zeros(m)), put(bank, np.zeros(m)), put(roll, np.full(m, roll[iA])), put(cup, np.zeros(m)); hw = put(hw, prof([(0, hw[iA]), (500, 17), (m-700, 17), (m-1, hw[iA+1])], m, 1)); q0, q1 = iA+1, iA+1+m; HW += m; M['Homeward'] = HW; n = len(x); JW = lambda i: i if i <= iA else i+m
     P = np.stack([x, y, z], 1)
     T = np.roll(P, -1, 0)-np.roll(P, 1, 0); T /= np.linalg.norm(T, axis=1, keepdims=True)
-    U0 = np.tile([0, 1., 0], (n, 1)); U0[o0:o1] = np.cos(lth)[:, None]*[0, 1., 0]-np.sin(lth)[:, None]*[d2[0], 0, d2[1]]; U0[q0:q1] = np.cos(lp)[:, None]*[0, 1., 0]-np.sin(lp)[:, None]*np.stack([ld[:, 0], 0*lp, ld[:, 1]], 1)
+    U0 = np.tile([0, 1., 0], (n, 1)); U0[o0:o1] = np.cos(lth)[:, None]*[0, 1., 0]-np.sin(lth)[:, None]*[d2[0], 0, d2[1]]
     U = U0-T*(T*U0).sum(1, keepdims=True); U /= np.linalg.norm(U, axis=1, keepdims=True)
     R = np.cross(T, U)                                                       # right-hand side of travel
-    dT = (np.roll(T, -1, 0)-np.roll(T, 1, 0))/np.linalg.norm(np.roll(P, -1, 0)-np.roll(P, 1, 0), axis=1, keepdims=True); k[o0-20:o1+20] = -(dT*R).sum(1)[o0-20:o1+20]; k[o0-40:o1+40] = gaussian_filter1d(k, 8)[o0-40:o1+40]; k[q0:q1] = gaussian_filter1d(-(dT*R).sum(1), 8)[q0:q1]
+    dT = (np.roll(T, -1, 0)-np.roll(T, 1, 0))/np.linalg.norm(np.roll(P, -1, 0)-np.roll(P, 1, 0), axis=1, keepdims=True); k[o0-20:o1+20] = -(dT*R).sum(1)[o0-20:o1+20]; k[o0-40:o1+40] = gaussian_filter1d(k, 8)[o0-40:o1+40]
     a = -(bank) + roll                                                       # +bank = left turn = raise the right side
     c, si = np.cos(a)[:, None], np.sin(a)[:, None]
     U2 = U*c + R*si
+    U2[q0:q1] = su[:-1]; e = np.arange(q0-30, q1+30); U2[e] = gaussian_filter1d(U2, 6, axis=0)[e]; U2 -= T*(T*U2).sum(1, keepdims=True); U2 /= np.linalg.norm(U2, axis=1, keepdims=True); k[q0-20:q1+20] = gaussian_filter1d(-(dT*np.cross(T, U2)).sum(1), 9)[q0-20:q1+20]
     ds = np.linalg.norm(np.roll(P, -1, 0)-P, axis=1); S = np.concatenate([[0], np.cumsum(ds)[:-1]]); L = ds.sum()
     # resample uniformly in true 3-D arc length, ~2 m
     N = int(round(L/2)); q = np.arange(N)*L/N
@@ -185,11 +201,12 @@ def make():
     PP, TT, UU = F(P), F(T), F(U2)
     TT /= np.linalg.norm(TT, axis=1, keepdims=True); UU -= TT*(TT*UU).sum(1, keepdims=True); UU /= np.linalg.norm(UU, axis=1, keepdims=True)
     sm = lambda i: float(np.interp(i, np.arange(n), S))
-    gap = [sm(lip), sm(land)]; W = np.pi*PIPE_R; top = q0+int(np.argmax(ly))
-    pads = [(sm(140),-9.5),(sm(M['Gannet Sweep']+470),8),(sm(ND+300),-7),(sm(BH-10),0),(sm(q0+250),-6),(sm(q0+250),6),(sm(q0+560),0),(sm(q0+900),-7),(sm(q0+1230),7),(sm(w1+170),0),(sm(w1+330),24),(sm(w1+330),-24),(sm(w1+520),W-1),(sm(LP+120),-6),(sm(LP+120),6),(sm(KF+430),9),(sm(OV+60),-7),(sm(SU+70),-10),(sm(SU+330),-10),(sm(c1+90),0),(sm(o0-90),-6),(sm(o0-90),6),(sm(o1+300),-13),(sm(o1+300),13),(sm(HW+330),9)]
-    charge = [[sm(SU+130), sm(SU+430), 5.5, 15.0], [sm(land+110), sm(land+230), -14.0, -7.0], [sm(w1+400), sm(w1+640), 14.0, 23.0], [sm(o1+420), sm(o1+640), -5.0, 5.0]]
-    sec = sorted([[ {'Blowhole Drop': 'The Plunge'}.get(m, m), sm(i)] for m, i in M.items() if m != 'Blowhole Drop']+[['The Undertow', sm(w1)], ['The Ladder', sm(iA)], ['Zenith', sm(top-420)], ['The Fall', sm(top+500)], ['The Halo', sm(o0-40)], ['Long Reach', sm(o1+60)]], key=lambda q: q[1])
-    wet = np.flatnonzero(y < 0); d = dict(name='Saltglass Strait', length=L, n=N, start=sm(330), gap=gap, tunnel=[sm(CV+30), sm(LP+30)], sky=[sm(q0), sm(q0+290), sm(top), sm(q1-230), sm(q1)], corkscrew=[sm(c0), sm(c1)], loop=[sm(o0), sm(o1)], tube=[sm(w0), sm(w1), sm(w2), sm(w3)], sea=[sm(wet[0]), sm(wet[-1])], north=[round(float(V1[0]), 4), 0, round(float(V1[1]), 4)],
+    gap = [sm(lip), sm(land)]; W = np.pi*PIPE_R
+    pads = [(sm(140),-9.5),(sm(M['Gannet Sweep']+470),8),(sm(ND+300),-7),(sm(BH-10),0),(sm(w1+170),0),(sm(w1+330),24),(sm(w1+330),-24),(sm(w1+520),W-1),(sm(LP+120),-6),(sm(LP+120),6),(sm(KF+430),9),(sm(OV+60),-7),(sm(SU+70),-10),(sm(SU+330),-10),(sm(c1+90),0),(sm(o0-90),-6),(sm(o0-90),6),(sm(o1+300),-13),(sm(o1+300),13),(sm(HW+330),9)]
+    t0, t1, top = mk['turn0'], mk['turn1'], q0+int(np.argmax(P[q0:q1, 1])); TL = t1-t0; pads += [(sm(q0+130),-6),(sm(q0+130),6),(sm(q0+560),0)]+[(sm(t0+TL*f), u) for f, u in ((.06, 8), (.24, -8), (.42, 7), (.60, -7), (.78, 8), (.95, 0))]+[(sm(mk['over1']+500),-7),(sm(mk['over1']+1500),7),(sm(q1-90),0)]
+    charge = [[sm(SU+130), sm(SU+430), 5.5, 15.0], [sm(land+110), sm(land+230), -14.0, -7.0], [sm(w1+400), sm(w1+640), 14.0, 23.0], [sm(o1+420), sm(o1+640), -5.0, 5.0], [sm(mk['crest0']+20), sm(mk['over0']+140), -6.0, 6.0]]
+    sec = sorted([[ {'Blowhole Drop': 'The Plunge'}.get(m, m), sm(i)] for m, i in M.items()]+[['The Undertow', sm(w1)], ['The Halo', sm(o0-40)], ['Long Reach', sm(o1+60)], ['Skyway', sm(q0)], ['The Great Turn', sm(t0)], ['Zenith', sm(mk['crest0']-380)], ['The Fall', sm(mk['over0']+420)]], key=lambda q: q[1])
+    wet = np.flatnonzero(y < 0); w1st, w2nd = wet[wet < q0], wet[wet >= q0]; d = dict(name='Saltglass Strait', length=L, n=N, start=sm(330), gap=gap, tunnel=[sm(CV+30), sm(LP+30)], corkscrew=[sm(c0), sm(c1)], loop=[sm(o0), sm(o1)], tube=[sm(w0), sm(w1), sm(w2), sm(w3)], sea=[sm(w1st[0]), sm(w1st[-1])], sea2=[sm(w2nd[0]), sm(w2nd[-1])], sky=dict(a=sm(q0), turn0=sm(t0), turn1=sm(t1), crest0=sm(mk['crest0']), top=sm(top), over0=sm(mk['over0']), over1=sm(mk['over1']), pull=sm(mk['pull']), b=sm(q1)), north=[round(float(V1[0]), 4), 0, round(float(V1[1]), 4)],
              sections=sec, pads=[[a, b] for a, b in pads], charge=charge,
              pos=PP.round(3).ravel().tolist(), tan=TT.round(5).ravel().tolist(), up=UU.round(5).ravel().tolist(), hw=f(hw).round(3).tolist(), cup=f(cup).round(6).tolist(), k=f(k).round(6).tolist())
     print('S-bend %.2f deg, run %.1f m, loop %.0f m of road, %.0f m tall, net forward %.1f; north block moved' % (ang/D2R, run, nl, lu.max(), lf[-1]), V1.round(1)); return d
@@ -198,11 +215,11 @@ if __name__ == '__main__':
     d = make(); os.makedirs(OUT, exist_ok=True); json.dump(d, open(os.path.join(OUT, 'track.json'), 'w'), separators=(',', ':'))
     P = np.array(d['pos']).reshape(-1, 3); N = d['n']
     seg = np.linalg.norm(np.roll(P,-1,0)-P,axis=1); print('L', d['length'], 'n', N, 'seg', seg.min(), seg.max(), 'gap', d['gap'], 'tunnel', d['tunnel'])
-    print({k: d[k] for k in ('sky','tube','sea','loop','corkscrew','start','north')}); T = np.array(d['tan']).reshape(-1,3); print('max slope %.3f min %.3f'%(T[:,1].max(), T[:,1].min()), 'min R', 1/np.abs(d['k']).max())
+    print({k: d[k] for k in ('sky','sea2','tube','sea','loop','corkscrew','start','north')}); T = np.array(d['tan']).reshape(-1,3); print('max slope %.3f min %.3f'%(T[:,1].max(), T[:,1].min()), 'min R', 1/np.abs(d['k']).max())
     ky = np.gradient(np.arcsin(T[:,1]), 2); print('vertical R min crest/sag', 1/ky.min(), 1/ky.max())
     # clearance between non-adjacent decks
-    i, j = np.triu_indices(N//4, 30); A = P[::4]; dd = np.linalg.norm(A[i][:, [0,2]]-A[j][:, [0,2]], axis=1); w = (j-i) < N//4-30
-    m = dd[w].argmin(); print('closest decks (plan)', dd[w][m], 's', i[w][m]*8, j[w][m]*8, 'dy', A[i[w][m]][1]-A[j[w][m]][1]); print(d['sections'])
+    i, j = np.triu_indices(N//4, 30); A = P[::4]; dd = np.linalg.norm(A[i]-A[j], axis=1); w = (j-i) < N//4-30
+    m = dd[w].argmin(); print('closest decks', dd[w][m], 's', i[w][m]*8, j[w][m]*8, 'dy', A[i[w][m]][1]-A[j[w][m]][1]); print(d['sections'])
     if len(sys.argv) > 1:
         import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt
         f, ax = plt.subplots(1, 2, figsize=(16, 6)); ax[0].scatter(P[:,0], P[:,2], c=P[:,1], s=2, cmap='turbo'); ax[0].invert_yaxis(); ax[0].axis('equal'); ax[0].grid()

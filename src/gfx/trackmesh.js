@@ -132,11 +132,11 @@ function deckMaterial(track) {
     float gx=gs-10.;float gi=floor(gx/11.);float gq=mod(gi,4.),gy=gq<.5?-7.5:gq<1.5?2.5:gq<2.5?-2.5:7.5;if(gi>=0.&&gi<12.){vec2 b=vec2(gx-gi*11.,u-gy);float box=bar(b.x,2.9,.09)*step(abs(b.y),2.1)+bar(abs(b.y),2.05,.09)*step(2.9,b.x)*step(b.x,5.2);paint=max(paint,sat(box));}
     float wear=smoothstep(.20,.52,gr*.9+mac2*.55-.22*rl);paint*=mix(.45,1.,wear)*(.80+.2*mac);alb=mix(alb,pc*(.82+.18*gr*2.),paint);rough=mix(rough,.42,paint);
     // induction rails: recessed brushed strips either side of centre
-    float rail=smoothstep(.21+px*.5,.21-px*.5,lane),lip=smoothstep(.29+px,.24,lane)*(1.-rail);if(rail+lip>0.){float br=vnoise(vec2(u*160.,S*1.2));vec3 mc=vec3(.52,.51,.49)*(.75+.35*br*exp(-d*.03));float jn=bar(rep(S,8.),0.,.03);alb=mix(alb*(1.-.75*lip),mc*(1.-.8*jn),rail);s.metal=rail*mix(.25,.95,smoothstep(.05,.6,s.sky));rough=mix(rough,.30+.12*mac2,rail);/* under rock there is nothing bright to mirror, so the brushed face has to carry its own tone */wet*=1.-rail*.6;}
+    float rail=smoothstep(.21+px*.5,.21-px*.5,lane),lip=smoothstep(.29+px,.24,lane)*(1.-rail);if(rail+lip>0.){float br=vnoise(vec2(u*160.,S*1.2));vec3 mc=vec3(.52,.51,.49)*(.75+.35*br*exp(-d*.03));float jn=bar(rep(S,8.),0.,.03);alb=mix(alb*(1.-.75*lip),mc*(1.-.8*jn),rail);s.metal=rail*mix(.25,mix(.95,.40,uOrb.w),smoothstep(.05,.6,s.sky));rough=mix(rough,.30+.12*mac2,rail);/* under rock there is nothing bright to mirror, so the brushed face has to carry its own tone */wet*=1.-rail*.6;}
     alb*=1.-.75*seam;float comb=smoothstep(.26+fS*.6,.26-min(fS*.6,.2),abs(rep(S,96.)))*min(1.,.5/max(fS,.5));if(comb>0.){vec3 a0=alb;float r0=rough;float tf=abs(fract(u*3.2+step(0.,rep(S,96.))*.5)-.5)*2.,tw=min(px*6.4,1.),tooth=mix(smoothstep(.5-tw,.5+tw,tf),.5,smoothstep(.25,.7,tw));alb=mix(vec3(.085),vec3(.03),tooth*.7);alb=mix(a0,alb,comb);s.metal=.12*comb;rough=mix(r0,.66,comb);}
     // boost pads and charge strips
     vec3 em=vec3(0);{Plate p=plates(S,u,vW,px,d);if(p.on>0.){alb=mix(alb,p.alb,p.on);rough=mix(rough,p.rough,p.on);s.metal=mix(s.metal,p.metal,p.on);paint*=1.-p.on;wet*=1.-p.on;}em=p.em;}
-    alb*=mix(vec3(.86,1.,1.20),vec3(1),paint);wet*=1.-paint*.25;alb*=1.-.45*wet;rough=mix(rough,.13,wet);
+    alb*=mix(vec3(.86,1.,1.20),vec3(1),paint);/* where the low sun stands square on the road */alb*=mix(vec3(1),vec3(.46,.55,.68),smoothstep(.30,.85,dot(N,uSunDir))*(1.-.45*paint));wet*=1.-paint*.25;alb*=1.-.45*wet;rough=mix(rough,.13,wet);
     vec3 Nn=normalize(N+(Rt*nm.x+T*nm.y)*.55*(1.-wet*.92)*(1.-rail)*(1.-.5*paint)*exp(-d*.02));s.N=Nn;
     // contact occlusion under each craft; thruster light on the deck
     float occ=1.;vec3 gl=vec3(0);for(int i=0;i<8;i++){vec3 b=vW-uBlob[i].xyz;float r2=dot(b,b);if(r2<400.){float ax=dot(b,T),ay=dot(b,Rt);occ*=1.-.86*uBlob[i].w*exp(-sq(sq(ax/3.15))-sq(sq(ay/1.85)));float bx=ax+3.4;gl+=mix(uGlow[i].rgb,vec3(dot(uGlow[i].rgb,vec3(.33))),.25)*uGlow[i].a*.62/(1.+bx*bx*(bx>0.?1.5:.22)+ay*ay*1.9);}}
@@ -152,7 +152,7 @@ function deckMaterial(track) {
     float lp=smoothstep(uLoop.x+60.,uLoop.x+150.,S)*smoothstep(uLoop.y-60.,uLoop.y-150.,S);s.extra+=vec3(1.,.90,.74)*lp*(.36+.14*cos(u/hw*3.));float ho=halo(S);if(ho>0.){float bw=5.4,on=smoothstep(bw+.06,bw-.06,e)*ho;if(on>0.){vec2 q=vec2(S/3.3,(u<0.?e:-e)/1.75+(u<0.?0.:40.));vec2 c=shards(q);/* every shard lies a little crooked, so each catches a different piece of the sky */vec2 tl=vec2(hash12(vec2(c.y*913.,3.)),hash12(vec2(c.y*571.,8.)))-.5;s.N=normalize(mix(s.N,normalize(N+(Rt*tl.x+T*tl.y)*.34),on*smoothstep(3.,.8,max(fS*.55,fwidth(u)))));float m=c.x*2.2,px=max(fS*.55,fwidth(u)),w=max(.030,px*.8),cr=smoothstep(w,w*.25,m)*min(1.,.045/w),gw=woken(S,vW),rim=smoothstep(.10+px,.04,abs(e-bw))*min(1.,.08/max(px,.08)),far=smoothstep(.5,3.,px);
         cr=mix(cr,.06,far);vec3 pc=nacre(S*.021+c.y*.35+u*.05-uTime*.08);float run=.35+.65*pow(.5+.5*sin(S*.09-uTime*3.1+c.y*2.),4.);
         alb=mix(alb,vec3(.006,.007,.010)+.012*c.y,on);rough=mix(rough,.07+.05*c.y,on);em=mix(em,vec3(0.),on*.8);/* light wells up inside the glass, more in some shards than others, and seeps out of the cracks */em+=pc*on*(cr*(.34*run+1.5*gw)+rim*(.20+.25*gw)+exp(-m*3.6)*(.05*run+gw*.10)+(.03+gw*.60)*sq(smoothstep(.30,1.,c.y))*(.45+.55*vnoise(q*3.1+c.y*20.)));}}}
-    s.albedo=alb;s.rough=clamp(rough,.06,1.);s.emissive=em*mix(.3,1.,occ);gS=S;gIn=smoothstep(.55,1.,smoothstep(uTube.x,uTube.y,S)*smoothstep(uTube.w,uTube.z,S));gT=T;gR=Rt;gN=N;gHW=hw;gK=k;gWall=vec3(.42,.43,.45)*(irradiance(-Rt*sign(u))*s.sky*.8+.02)+vec3(.02);`,
+    /* up there the only soft light comes from the Earth itself, and it finds its way under everything */s.extra+=vec3(.30,.38,.50)*uOrb.y*.55;s.albedo=alb;s.rough=clamp(rough,.06,1.);s.emissive=em*mix(.3,1.,occ);gS=S;gIn=smoothstep(.55,1.,smoothstep(uTube.x,uTube.y,S)*smoothstep(uTube.w,uTube.z,S));gT=T;gR=Rt;gN=N;gHW=hw;gK=k;gWall=vec3(.42,.43,.45)*(irradiance(-Rt*sign(u))*s.sky*.8+.02)+vec3(.02);`,
   });
 }
 function shellMaterial(track) {
@@ -161,7 +161,7 @@ function shellMaterial(track) {
     surf: `float S=vS.x,v=vS.y,sd=vS.z;vec4 tr=textureLod(tTrack,vec2(S/uLen,.5),0.);float k=tr.g*.01;s.sky=tr.b;float inner=step(v,1.05)*step(.28,v)*step(.5,abs(sd)),d=length(uCam-vW);
     float mac=fbm(vec2(S*.07,v*.8+sd*9.)),grime=fbm(vec2(S*1.3,v*.35+sd*5.));
     // hull: porcelain lacquer over composite, panelled every 6 m
-    vec3 alb=mix(vec3(.70,.70,.68),vec3(.60,.61,.61),mac);float pan=hash12(vec2(floor(S/6.),floor(sd*3.+v/1.4)));alb*=.93+.10*pan;s.rough=.30+.15*mac;s.coat=.7;s.coatRough=.10+.08*grime;
+    vec3 alb=mix(vec3(.70,.70,.68),vec3(.60,.61,.61),mac)*mix(1.,.62,uOrb.w);float pan=hash12(vec2(floor(S/6.),floor(sd*3.+v/1.4)));alb*=.93+.10*pan;s.rough=.30+.15*mac;s.coat=.7;s.coatRough=.10+.08*grime;
     float jx=bar(rep(S,6.),0.,.014),jy=bar(v,2.35,.012)+bar(v,4.6,.012);float J=sat(jx+jy*step(.5,abs(sd)));alb*=1.-.82*J;s.coat*=1.-J;
     if(abs(sd)<.5){alb=vec3(.30,.31,.33)*(.85+.3*mac);s.coat=0.;s.rough=.55;alb*=1.-.5*bar(rep(S,12.),0.,.10);}
     if(v<.30&&abs(sd)>.5){alb=vec3(.055);s.coat=0.;s.rough=.55;}

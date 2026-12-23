@@ -48,7 +48,7 @@ export class Craft {
     this.abL += (inp.abL - this.abL) * (1 - Math.exp(-14 * dt)); this.abR += (inp.abR - this.abR) * (1 - Math.exp(-14 * dt));
     const hs = Math.min(1, v / 165), ab = this.abR - this.abL, abSum = Math.max(this.abL, this.abR); this.slide += (abSum - this.slide) * (1 - Math.exp(-(abSum > this.slide ? 14 : 5) * dt));
     let yaw = this.steer * lerp(1.75, .66, hs) * spec.turn * (v < 12 ? v / 12 : 1) + ab * lerp(.95, .52, hs) * spec.turn * (v < 25 ? v / 25 : 1);
-    const vmaxB = 168 * spec.top * (1 + .06 * this.draft) * (this.tune || 1), G = this.grounded ? track.steep(sf.t) : 0, wet = pos[1] < -1.5 && track.under(this.s) ? 1 : 0, lift = (1 + (G > 0 ? .42 : .02) * G - .035 * wet) * (this.surgeT > 0 ? 1.34 * (.94 + .06 * spec.surge) * (this.linkT > 0 ? 1.06 : 1) : this.padT > 0 ? 1.34 : this.kick > 0 ? 1.16 : 1);
+    const vmaxB = 168 * spec.top * (1 + .06 * this.draft) * (this.tune || 1), G = this.grounded ? track.steep(sf.t) : 0, wet = pos[1] < -1.5 && track.under(this.s) ? 1 : 0, high = track.aloft(this.s), rail = high ? track.rail(this.s) : 0, lift = (1 + (G > 0 ? .62 : .02) * G + (high ? .74 * rail + .16 * track.thin(this.s) : 0) - .035 * wet) * (this.surgeT > 0 ? 1.34 * (.94 + .06 * spec.surge) * (this.linkT > 0 ? 1.06 : 1) : this.padT > 0 ? 1.34 : this.kick > 0 ? 1.16 : 1);
     const vmax = vmaxB * lift, th = inp.thrust * (this.stall > 0 ? .25 : 1); if (this.stall > 0) this.stall -= dt;
     this.thrustVis += ((this.surgeT > 0 ? 1.8 : this.padT > 0 || this.kick > 0 ? 1.4 : th) - this.thrustVis) * (1 - Math.exp(-10 * dt));
     if (this.grounded) {
@@ -70,7 +70,7 @@ export class Craft {
         this.charge = 0;
       }
       // ---- straight down the road is a fall, and the sea takes back what the fall gave
-      vf += (G > 0 ? 26 : 5) * G * dt; if (wet && !this.wet && v > 60) { this.emit('dive', v); this.push -= v * .10 * clamp((v - 170) / 100, 0, 1); } else if (!wet && this.wet && v > 60) this.emit('breach', v); if (wet) vf -= Math.max(0, vf - 200) * .9 * dt; this.wet = wet;
+      vf += ((G > 0 ? 30 : 5) * G + 58 * rail * Math.max(0, 1 - vf / (vmaxB * 1.8))) * dt; if (wet && !this.wet && v > 60) { this.emit('dive', v); this.push -= v * .10 * clamp((v - 170) / 100, 0, 1); } else if (!wet && this.wet && v > 60) this.emit('breach', v); if (wet) vf -= Math.max(0, vf - 200) * .9 * dt; this.wet = wet;
       [vf, vl] = this.engine(dt, vf, vl, vmax, th, v);
       a = vf * c - vl * z; b = vf * z + vl * c;
       // ---- air cushion: with assist on, the rail pushes back before you reach it
@@ -186,7 +186,7 @@ export function racingLine(track, margin = 3.8) {
 /** speed each metre of the line will bear for this craft, braking zones included */
 const yawMax = (v, turn, ab) => (lerp(1.75, .66, Math.min(1, v / 165)) + (ab ? .42 * lerp(.95, .52, Math.min(1, v / 165)) : 0)) * turn;
 export function speedProfile(L, spec) {
-  const key = '_v' + spec.id; if (L[key]) return L[key]; const V = new Float64Array(L.N); for (let i = 0; i < L.N; i++) { let k = 0; for (let j = -2; j <= 2; j++) k += Math.abs(L.k[(i + j + L.N) % L.N]) / 5; let v = 340; while (v > 40 && k * v > yawMax(v, spec.turn, 1) * (.76 + .10 * spec.grip)) v -= 2; V[i] = v; }
+  const key = '_v' + spec.id; if (L[key]) return L[key]; const V = new Float64Array(L.N); for (let i = 0; i < L.N; i++) { let k = 0; for (let j = -2; j <= 2; j++) k += Math.abs(L.k[(i + j + L.N) % L.N]) / 5; let v = 360; while (v > 40 && k * v > yawMax(v, spec.turn, 1) * (.76 + .10 * spec.grip)) v -= 2; V[i] = v; }
   for (let p = 0; p < 2; p++) for (let i = L.N - 1; i >= 0; i--) { const n = V[(i + 1) % L.N]; V[i] = Math.min(V[i], Math.sqrt(n * n + 2 * 48 * L.h)); } return L[key] = V;
 }
 

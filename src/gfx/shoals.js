@@ -2,8 +2,9 @@
 import { THREE, U, litMaterial, material } from './lib.js';
 import { rng } from '../sim.js';
 import { LAYER } from './pipeline.js';
+import { pass, draw } from './fullscreen.js';
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (x, a, b) => x < a ? a : x > b ? b : x;
-export const BU = { tBed: { value: null }, uBedR: { value: new THREE.Vector4(0, 0, 1, 0) } };
+export const BU = { tBed: { value: null }, tFar: { value: null }, uBedR: { value: new THREE.Vector4(0, 0, 1, 0) } };
 /** how far up the beach the last wave has run, in metres above the still sea. Sand and sea shaders both use it, so the film on one meets the foam on the other */
 export const SWASH = `float swash(vec2 p){float n=vnoise(p*.045)*6.28+vnoise(p*.012)*11.,k=.5+.5*sin(uTime*.62+n);return -.10+.42*k*k*(.55+.7*vnoise(p*.13+4.));}`;
 
@@ -15,6 +16,19 @@ export function readBed(img, shore, [x0, z0, W]) {
   const t = new THREE.DataTexture(half, n, n, THREE.RGFormat, THREE.HalfFloatType); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; BU.tBed.value = t; BU.uBedR.value.set(x0, z0, 1 / W, 1);
   const s = px(shore), K = W / n, at = (A, x, z) => { const a = clamp((x - x0) / K - .5, 0, n - 1.001), b = clamp((z - z0) / K - .5, 0, n - 1.001), i = a | 0, j = b | 0, p = a - i, q = b - j, o = j * n + i; return lerp(lerp(A(o), A(o + 1), p), lerp(A(o + n), A(o + n + 1), p), q); };
   return { n, K, x0, z0, W, H, height: (x, z) => at(i => H[i], x, z), rock: (x, z) => at(i => s[i * 4] / 255 * 64, x, z) };
+}
+
+/** the far islands have shallows too. They are seen from above on the way up, and need no more than a soft ring: the outline of the rock, spread by a hundred metres or two */
+export function farShallows(gl, group, half = 13000, n = 1024) {
+  const O = { type: THREE.HalfFloatType, format: THREE.RGFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }, a = new THREE.WebGLRenderTarget(n, n, O), b = new THREE.WebGLRenderTarget(n, n, { ...O, depthBuffer: false }), cam = new THREE.OrthographicCamera(-half, half, half, -half, 1, 2000), sw = [];
+  const m = material({ side: THREE.DoubleSide, vs: `void main(){mat4 M=modelMatrix;
+#ifdef USE_INSTANCING
+M=M*instanceMatrix;
+#endif
+gl_Position=projectionMatrix*viewMatrix*M*vec4(position,1);}`, fs: 'void main(){oCol=vec4(1);}' }); group.traverse(o => { if (o.isMesh) { sw.push([o, o.material]); o.material = m; } });
+  cam.up.set(0, 0, 1); cam.position.set(0, 1000, 0); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(true); gl.setRenderTarget(a); gl.setClearColor(0, 0); gl.clear(true, true, false); group.updateMatrixWorld(true); gl.render(group, cam); for (const [o, k] of sw) o.material = k; m.dispose();
+  const q = pass(`uniform sampler2D t;uniform vec2 d;uniform float uCut;void main(){vec2 s=vec2(0),w=vec2(0);for(int i=-24;i<=24;i++){float x=float(i);vec2 k=vec2(exp(-x*x/22.),exp(-x*x/150.));s+=k*textureLod(t,vUv+d*x,0.).rg;w+=k;}s/=w;/* the city's waterfront is dredged */if(uCut>.5){vec2 p=(vUv-.5)*${(2 * half).toFixed(1)};p.x=-p.x;s*=1.-smoothstep(2700.,2400.,abs(p.x-100.))*smoothstep(-2330.,-2180.,p.y)*smoothstep(-1700.,-1900.,p.y);}o=vec4(s,0,1);}`, { uCut: { value: 0 }, t: { value: null }, d: { value: new THREE.Vector2() } });
+  q.uniforms.t.value = a.texture; q.uniforms.d.value.set(1 / n, 0); draw(gl, q, b); q.uniforms.t.value = b.texture; q.uniforms.d.value.set(0, 1 / n); q.uniforms.uCut.value = 1; draw(gl, q, a); b.dispose(); q.dispose(); gl.setRenderTarget(null); BU.tFar.value = a.texture; BU.FAR = half;
 }
 
 const sandMaterial = tex => litMaterial({

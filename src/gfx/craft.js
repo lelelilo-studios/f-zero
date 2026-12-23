@@ -4,7 +4,7 @@ import { decode, inflate } from '../meshpack.js';
 import { LAYER } from './pipeline.js';
 import { makeLiveries, digitAtlas, PALETTES, RIVAL_PALETTES, LV, LS, LZ, LX } from './livery.js';
 import { SHIPS, SCALE } from '../ships.js';
-import { NP, DMG_V, DMG_F, DMG_S, WRECK_V, WRECK_M, WRECK_F, WRECK_0, WRECK_S, damageUniforms, fitParts, Damage, gaugeGeometry, gaugeMaterial } from './damage.js';
+import { NP, DMG_V, DMG_F, DMG_S, WRECK_V, WRECK_M, WRECK_F, WRECK_0, WRECK_S, damageUniforms, fitParts, Damage } from './damage.js';
 export const ORIGIN_Y = -.56 * SCALE;                                          // hull floor relative to the simulated hover point
 const f1 = x => (+x).toFixed(4);
 const HOOK = `uniform vec3 uDP,uDN,uDT,uDR,uDCol;uniform vec4 uDW;uniform vec2 uRing; // deck point, normal, tangent, right, colour; half width, lateral, sky, rail on
@@ -84,7 +84,7 @@ const depthMat = material({ vs: 'void main(){gl_Position=projectionMatrix*viewMa
 export async function loadShips(metaP, bufP, partsP) {
   const meta = await metaP, buf = await bufP, parts = await partsP, out = {}; const liv = await makeLiveries(SHIPS.map(s => s.id)), dig = digitAtlas();
   await Promise.all(SHIPS.map(async s => { const m = meta[s.id]; const lods = await Promise.all(m.lods.map(async L => { const d = decode(L, await inflate(buf, L.off, L.len)), g = new THREE.BufferGeometry(); const sc = L.hi.map((h, i) => h - L.lo[i]), P = new Float32Array(L.nv * 3); for (let i = 0; i < L.nv; i++) for (let a = 0; a < 3; a++) P[i * 3 + a] = L.lo[a] + d.pos[i * 4 + a] / 65535 * sc[a];
-    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(d.nor, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(d.col, 4, true)); g.setIndex(new THREE.BufferAttribute(d.idx, 1)); g.computeBoundingSphere(); return g; })); const e = out[s.id] = { lods, hinge: m.hinge, liv: liv[s.id], dig }; fitParts(e, parts[s.id]); e.gauge = gaugeGeometry(s.id, e); }));
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(d.nor, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(d.col, 4, true)); g.setIndex(new THREE.BufferAttribute(d.idx, 1)); g.computeBoundingSphere(); return g; })); const e = out[s.id] = { lods, hinge: m.hinge, liv: liv[s.id], dig }; fitParts(e, parts[s.id]); }));
   return out;
 }
 const v3 = () => new THREE.Vector3(), damp = (r, dt) => 1 - Math.exp(-r * dt);
@@ -105,7 +105,6 @@ export class CraftVisual {
     const L = lib[spec.id]; this.spec = spec; this.seed = seed; this.root = new THREE.Group(); this.root.name = 'craft'; this.root.matrixAutoUpdate = false; this.lib = L; this.pal = pal; this.num = num; this.mat = craftMaterial(spec, L.hinge, L.liv, L.dig, pal, num, L.cuts); this.dmg = new Damage(this, L); this.lods = L.lods.map(g => { const m = new THREE.Mesh(g, this.mat); m.visible = false; this.root.add(m); return m; });
     this.shadow = new THREE.Mesh(L.lods[1], this.mat); this.shadow.layers.set(LAYER.DYNAMIC); this.shadow.userData.depthMat = depthMat; this.root.add(this.shadow);
     this.aura = new THREE.Mesh(L.lods[1], auraMaterial()); this.aura.visible = false; this.aura.renderOrder = 43; this.root.add(this.aura);
-    this.gauge = new THREE.Mesh(L.gauge, gaugeMaterial(L.gauge.userData.n)); this.root.add(this.gauge); this.gf = 0;
     this.roll = 0; this.rollV = 0; this.pitchV = 0; this.yawV = 0; this.yawVV = 0; this.hit0 = 0; this.pos = v3(); this.fwd = v3(); this.up = v3(); this.right = v3(); this.flap = [0, 0]; this.bob = 0; this.spin = 0; this.vis = { pos: this.pos, fwd: v3(), up: v3(), right: v3(), vel: v3(), s: 0, u: 0, h: 0, head: 0, steer: 0, slip: 0, grounded: true }; this.thr = 0; this.hidden = false; this.spinDir = 1;
   }
   /** c: sim craft; a: interpolation 0..1 between previous and current sim state */
@@ -122,8 +121,8 @@ export class CraftVisual {
     const s = this.seed, bob = ((Math.sin(t * 2.1 + s) * .035 + Math.sin(t * 3.7 + s * 2.) * .018) * (1.15 - Math.min(1, sp)) + Math.sin(t * 41 + s) * .004 * sp) * SCALE;
     const yaw = this.yawV + (c.spinT > 0 ? this.spinDir * 12.56637 * (1 - (1 - c.spinA) ** 2.2) : 0), f = this.fwd.copy(V.fwd).multiplyScalar(Math.cos(yaw)).addScaledVector(V.right, Math.sin(yaw)), r0 = v3().crossVectors(f, V.up), u0 = V.up; f.multiplyScalar(Math.cos(this.pitchV)).addScaledVector(u0, Math.sin(this.pitchV)); const u1 = v3().crossVectors(r0, f), cr = Math.cos(this.roll), sr = Math.sin(this.roll);
     this.up.copy(u1).multiplyScalar(cr).addScaledVector(r0, sr); this.right.crossVectors(f, this.up); const o = this.pos.clone().addScaledVector(V.up, ORIGIN_Y + bob + Math.abs(sr) * .62); const back = v3().copy(f).negate(), M = this.root.matrix.makeBasis(this.right, this.up, back); this.mat.uniforms.uRot.value.setFromMatrix4(M); M.scale(v3().setScalar(SCALE)).setPosition(o); this.root.matrixWorldNeedsUpdate = true; this.origin = o;
-    const dist = cam.position.distanceTo(o), fovK = Math.tan(cam.fov * Math.PI / 360) / .75, ld = dist * fovK < 19 ? 0 : dist * fovK < 60 ? 1 : 2; const show = !this.hidden && !(c.dead > 0) && !(c.invuln > 0 && Math.sin(t * 40) > .4); this.lods.forEach((m, i) => m.visible = show && i === ld); this.shadow.visible = show; this.gauge.visible = show && dist * fovK < 150;
-    const u = this.mat.uniforms, k = damp(12, dt); this.flap[0] += (Math.max(c.abL, c.in.brake * .8) - this.flap[0]) * k; this.flap[1] += (Math.max(c.abR, c.in.brake * .8) - this.flap[1]) * k; u.uFlap.value.set(...this.flap); this.thr += (c.thrustVis - this.thr) * damp(14, dt); u.uThr.value = this.thr; u.uHeat.value += (Math.max(.25 * this.thr, this.thr - .55) - u.uHeat.value) * damp(1.4, dt); { const h = c.hull / c.spec.hull; if (h < this.dmg.hull - .012) this.gf = 1; this.dmg.update(dt, h); this.gf *= Math.exp(-dt * 6); this.gauge.material.uniforms.uB.value.set(h, this.dmg.lag, c.charging > .3 && h < 1 ? 1 : 0, this.gf); }
+    const dist = cam.position.distanceTo(o), fovK = Math.tan(cam.fov * Math.PI / 360) / .75, ld = dist * fovK < 19 ? 0 : dist * fovK < 60 ? 1 : 2; const show = !this.hidden && !(c.dead > 0) && !(c.invuln > 0 && Math.sin(t * 40) > .4); this.lods.forEach((m, i) => m.visible = show && i === ld); this.shadow.visible = show;
+    const u = this.mat.uniforms, k = damp(12, dt); this.flap[0] += (Math.max(c.abL, c.in.brake * .8) - this.flap[0]) * k; this.flap[1] += (Math.max(c.abR, c.in.brake * .8) - this.flap[1]) * k; u.uFlap.value.set(...this.flap); this.thr += (c.thrustVis - this.thr) * damp(14, dt); u.uThr.value = this.thr; u.uHeat.value += (Math.max(.25 * this.thr, this.thr - .55) - u.uHeat.value) * damp(1.4, dt); this.dmg.update(dt, c.hull / c.spec.hull);
     u.uEye.value.copy(cam.position).applyMatrix4(M.clone().invert());
   }
   /** where the deck is, so the bodywork can reflect it */

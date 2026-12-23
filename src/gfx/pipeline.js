@@ -1,12 +1,13 @@
 // Frame graph: shadows -> sea reflection -> HDR scene (MSAA) -> motion blur -> bloom -> exposure -> grade -> FXAA
 import { THREE, U, material } from './lib.js';
 import { pass, draw } from './fullscreen.js';
-export const LAYER = { MAIN: 0, STATIC: 1, DYNAMIC: 2, REFLECT: 3, NEARCAST: 4 };
+import { altitude, OU, AIR } from './orbit.js';
+export const LAYER = { MAIN: 0, STATIC: 1, DYNAMIC: 2, REFLECT: 3, NEARCAST: 4, LOW: 5 };   // LOW: sea, islands and everything near sea level, drawn first and from the height the road stands for
 export const QUALITY = {
-  low:    { lite: true, cloud: [.22, 34], scale: .72, msaa: 0, near: 1024, refl: .25, mb: 6,  bloom: 5, foliage: .45, shadowS: [4096, 1024], aniso: 4 },
-  medium: { cloud: [.25, 46], scale: .9,  msaa: 2, near: 1536, refl: .33, mb: 10,  bloom: 6, foliage: .75, shadowS: [8192, 2048], aniso: 8 },
-  high:   { wreck: 1, cloud: [.34, 60], scale: 1,   msaa: 4, near: 2048, refl: .5,  mb: 16, bloom: 6, foliage: 1,   shadowS: [8192, 2048], aniso: 12 },
-  ultra:  { wreck: 1, cloud: [.4, 76], scale: 1.25, msaa: 4, near: 3072, refl: .6, mb: 16, bloom: 6, foliage: 1.2, shadowS: [8192, 3072], aniso: 16 },
+  low:    { lite: true, heaps: [.34, 26], cloud: [.22, 34], scale: .72, msaa: 0, near: 1024, refl: .25, mb: 6,  bloom: 5, foliage: .45, shadowS: [4096, 1024], aniso: 4 },
+  medium: { heaps: [.40, 36], cloud: [.25, 46], scale: .9,  msaa: 2, near: 1536, refl: .33, mb: 10,  bloom: 6, foliage: .75, shadowS: [8192, 2048], aniso: 8 },
+  high:   { wreck: 1, heaps: [.5, 52], cloud: [.34, 60], scale: 1,   msaa: 4, near: 2048, refl: .5,  mb: 16, bloom: 6, foliage: 1,   shadowS: [8192, 2048], aniso: 12 },
+  ultra:  { wreck: 1, heaps: [.6, 72], cloud: [.4, 76], scale: 1.25, msaa: 4, near: 3072, refl: .6, mb: 16, bloom: 6, foliage: 1.2, shadowS: [8192, 3072], aniso: 16 },
 };
 const depthDefault = material({ vs: `void main(){mat4 M=modelMatrix;
 #ifdef USE_INSTANCING
@@ -18,7 +19,7 @@ export class Pipeline {
   constructor(canvas, q = 'high') {
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: true });
     const gl = this.gl; gl.autoClear = false; gl.info.autoReset = false; gl.outputColorSpace = THREE.LinearSRGBColorSpace; gl.toneMapping = THREE.NoToneMapping; gl.shadowMap.enabled = false;
-    this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = true; this.cam = new THREE.PerspectiveCamera(75, 16 / 9, .5, 42000); this.scene.add(this.cam); this.vcam = new THREE.PerspectiveCamera();
+    this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = true; this.cam = new THREE.PerspectiveCamera(75, 16 / 9, .5, 42000); this.scene.add(this.cam); this.vcam = new THREE.PerspectiveCamera(); this.fcam = new THREE.PerspectiveCamera(); this.low = [];
     this.casters = []; this.q = { ...QUALITY[q] }; this.qname = q; this.dyn = 1; this.prevVP = new THREE.Matrix4(); this.first = true; this.exposureBias = 1; this.fade = 0; this.staticDirty = true; this.blurScale = 1; this.lens = { ca: 1, grain: 1, vig: 1, scrim: [0, 1, 0, 1] };
     this.initShadows(); this.initPost();
   }
@@ -125,18 +126,22 @@ export class Pipeline {
       ivec2 i=ivec2(c-.5),m=ivec2(R)-1;vec3 k0=texelFetch(t,clamp(i,ivec2(0),m),0).rgb,k1=texelFetch(t,clamp(i+ivec2(1,0),ivec2(0),m),0).rgb,k2=texelFetch(t,clamp(i+ivec2(0,1),ivec2(0),m),0).rgb,k3=texelFetch(t,clamp(i+1,ivec2(0),m),0).rgb;o=vec4(clamp(q,min(min(k0,k1),min(k2,k3)),max(max(k0,k1),max(k2,k3))),1.);}`, { t: S(null) });
   }
   renderReflection() {
-    if (U.uOrb.value.z > .5) return false; const { cam, vcam, gl, scene } = this; const e = cam.matrixWorld.elements, p = new THREE.Vector3(e[12], e[13], e[14]); if (p.y < .5) return false;
+    const { cam, vcam, gl, scene } = this, on = 1 - Math.min(1, Math.max(0, (cam.position.y - AIR + 90) / 80)); this.ocean.uni.uReflOn.value = 0; if (U.uOrb.value.z > .5 || on <= 0) return false; const e = cam.matrixWorld.elements, p = new THREE.Vector3(e[12], e[13], e[14]); if (p.y < .5) return false;
     const f = new THREE.Vector3(-e[8], -e[9], -e[10]), u = new THREE.Vector3(e[4], e[5], e[6]); f.y *= -1; u.y *= -1; p.y *= -1;
     vcam.position.copy(p); vcam.up.copy(u); vcam.lookAt(p.clone().add(f)); vcam.projectionMatrix.copy(cam.projectionMatrix); vcam.projectionMatrixInverse.copy(cam.projectionMatrixInverse); vcam.updateMatrixWorld(true);
     this.clouds?.render(vcam, 'mirror', this.refl.width, this.refl.height, .3, 26); vcam.layers.set(LAYER.REFLECT); const c0 = U.uCam.value.clone(); U.uCam.value.copy(p); U.uRefl.value = 1; U.uClipY.value = -.4;
     gl.setRenderTarget(this.refl); gl.setClearColor(0, 0); gl.clear(true, true, false); gl.render(scene, vcam); U.uCam.value.copy(c0); U.uRefl.value = 0; U.uClipY.value = -1e4;
-    this.ocean.uni.uReflM.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(vcam.projectionMatrix).multiply(vcam.matrixWorldInverse); this.ocean.uni.tRefl.value = this.refl.texture; this.ocean.uni.uReflOn.value = 1; return true;
+    this.ocean.uni.uReflM.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(vcam.projectionMatrix).multiply(vcam.matrixWorldInverse); this.ocean.uni.tRefl.value = this.refl.texture; this.ocean.uni.uReflOn.value = on; return true;
   }
   render(dt, t, focus, at = -1e9) {
     const { gl, cam, scene } = this; this.alloc(); gl.info.reset(); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); U.uTime.value = t; U.uCam.value.setFromMatrixPosition(cam.matrixWorld); scene.updateMatrixWorld(); if (this.staticDirty) this.world?.(this.cam, -1e9);
-    if (this.staticDirty) this.cull?.(null); this.renderShadows(focus); this.cull?.(cam); this.world?.(cam, at); this.ocean?.update(t); if (this.ocean && this.q.refl > 0) this.renderReflection();
-    const VP = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), iVP = VP.clone().invert(); if (this.sky) this.sky.material.uniforms.uInvVP.value.copy(iVP);
-    this.clouds?.render(cam, 'main', this.rw, this.rh, ...this.q.cloud); cam.layers.set(LAYER.MAIN); gl.setRenderTarget(this.hdr); gl.setClearColor(0, 0); gl.clear(true, true, false); gl.render(scene, cam);
+    // the eye as the ground sees it: the same place on the map, but as high up as this piece of road stands for
+    const far = this.fcam, y = cam.getWorldPosition(new THREE.Vector3()), vy = altitude(y.y); far.copy(cam, false); far.matrixAutoUpdate = far.matrixWorldAutoUpdate = false; far.near = y.y > 430 ? Math.min(300, (y.y - 420) * .7) : cam.near; far.updateProjectionMatrix(); far.matrixWorld.copy(cam.matrixWorld); far.matrixWorld.elements[13] = vy; far.matrix.copy(far.matrixWorld); far.position.set(y.x, vy, y.z); far.matrixWorldInverse.copy(far.matrixWorld).invert();
+    const dirty = this.staticDirty; if (dirty) this.cull?.(null); this.renderShadows(focus); if (dirty && this.air && !this.air.ready) { this.ocean?.update(t); this.air.capture(this, this.q.lite ? 1024 : 2048); } this.cull?.(far); this.world?.(cam, at); this.ocean?.update(t); if (this.ocean && this.q.refl > 0) this.renderReflection();
+    const VP = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), iVP = VP.clone().invert(); { const v = far.matrixWorldInverse.clone().setPosition(0, 0, 0); OU.uRay.value.multiplyMatrices(cam.projectionMatrix, v).invert(); }
+    this.clouds?.render(far, 'main', this.rw, this.rh, ...this.q.cloud); cam.layers.set(LAYER.MAIN); gl.setRenderTarget(this.hdr); gl.setClearColor(0, 0); gl.clear(true, true, false);
+    if (U.uOrb.value.z > .5) { const g = this.air.mesh, L = this.low, on = L.map(o => o.visible), u = U.uCam.value.clone(); this.air.uVP.value.multiplyMatrices(far.projectionMatrix, far.matrixWorldInverse); U.uCam.value.copy(far.position); this.cumulus.render(this.rw, this.rh, ...this.q.heaps); gl.setRenderTarget(this.hdr); far.layers.set(LAYER.LOW); g.visible = true; gl.render(scene, far); g.visible = false;
+      U.uCam.value.copy(u); U.uSink.value = 1; L.forEach(o => o.visible = false); this.sky.visible = false; gl.clear(false, true, false); gl.render(scene, cam); this.sky.visible = true; L.forEach((o, i) => o.visible = on[i]); U.uSink.value = 0; } else gl.render(scene, cam);
     const px = [1 / this.rw, 1 / this.rh]; let src = this.hdr; if (this.first) this.prevVP.copy(VP);
     if (this.q.mb && this.blurScale > 0) { const v = this.pVel.uniforms, u = this.pMB.uniforms, K = this.tileK; v.tC.value = this.hdr.texture; v.tD.value = this.hdr.depthTexture; v.uInv.value.copy(iVP); v.uPrev.value.copy(this.prevVP); v.uPx.value.set(...px); v.uAmt.value = this.blurScale * .5 * (1 - .5 * this.pComp.uniforms.uWet.value.z) /* the web of light on the road has to stay readable under water */ * Math.min(2.2, (1 / 60) / Math.max(dt, 1 / 400)); v.uMax.value = Math.min(K * 1.9, this.q.mb * 4.6 + 6);
       draw(gl, this.pVel, this.vel); this.pTile.uniforms.t.value = this.vel.texture; this.pTile.uniforms.uK.value = K; draw(gl, this.pTile, this.tile); this.pNbr.uniforms.t.value = this.tile.texture; draw(gl, this.pNbr, this.nbr);
@@ -144,7 +149,7 @@ export class Pipeline {
     this.prevVP.copy(VP);
     let s = src; this.bl.forEach((b, i) => { const u = this.pDown.uniforms; u.t.value = s.texture; u.uPx.value.set(1 / s.width, 1 / s.height); u.uFirst.value = i === 0 ? 1 : 0; draw(gl, this.pDown, b); s = b; });
     let up = this.bl[this.bl.length - 1]; for (let i = this.bl.length - 2; i >= 0; i--) { const u = this.pUp.uniforms; u.t.value = up.texture; u.u.value = this.bl[i].texture; u.uPx.value.set(1 / up.width, 1 / up.height); u.uW.value = 1; draw(gl, this.pUp, this.bu[i]); up = this.bu[i]; }
-    { const u = this.pExp.uniforms, k = Math.min(3, this.bl.length - 1); u.t.value = this.bl[k].texture; u.p.value = this.exp[0].texture; u.uDt.value = dt; u.uFirst.value = this.first ? 1 : 0; u.uKey.value.z = 4.5 - 3.4 * (this.space || 0); draw(gl, this.pExp, this.exp[1]); this.exp.reverse(); }
+    { const u = this.pExp.uniforms, k = Math.min(3, this.bl.length - 1); u.t.value = this.bl[k].texture; u.p.value = this.exp[0].texture; u.uDt.value = dt; u.uFirst.value = this.first ? 1 : 0; u.uKey.value.z = (4.5 - 1.3 * U.uOrb.value.w - 2.1 * (this.space || 0)) * (1 - .45 * (this.fall || 0)); draw(gl, this.pExp, this.exp[1]); this.exp.reverse(); }
     const u = this.pComp.uniforms; u.tC.value = src.texture; u.tB.value = up.texture; u.tE.value = this.exp[0].texture; u.uPx.value.set(...px); u.uT.value = t; u.uBias.value = this.exposureBias * (1 + (this.gleam || 0)); u.uFade.value = this.fade; u.uCA.value = this.lens.ca; u.uGrain.value = this.lens.grain; u.uVig.value = this.lens.vig; u.uScr.value.set(...this.lens.scrim);
     const L = U.uSunDir.value.clone().multiplyScalar(1e4).add(U.uCam.value).applyMatrix4(VP), fw = new THREE.Vector3(0, 0, -1).transformDirection(cam.matrixWorld).dot(U.uSunDir.value); u.uSun.value.set(L.x * .5 + .5, L.y * .5 + .5, fw > 0 ? (this.sunVis ?? 1) * Math.max(0, 1 - Math.max(Math.abs(L.x), Math.abs(L.y)) * .75) : 0);
     draw(gl, this.pComp, this.ldr); this.pFX.uniforms.t.value = this.ldr.texture; this.pFX.uniforms.uPx.value.set(...px); this.pFX.uniforms.uStar.value = this.q.msaa && U.uOrb.value.y > .3 ? 1 : 0; gl.setViewport(0, 0, this.W, this.H); if (this.rw < this.W * .98) { draw(gl, this.pFX, this.ldr2); this.pBig.uniforms.t.value = this.ldr2.texture; draw(gl, this.pBig, null); } else draw(gl, this.pFX, null); this.first = false;
