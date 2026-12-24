@@ -257,6 +257,11 @@ impl Gfx {
     }
     /// what is there under this name
     pub fn val(&self, s: impl Into<Owner>, name: &str) -> &[f32] { let s = self.owner(s.into()); match self.names.get(name).and_then(|i| self.sets[s.0 as usize].names.get(i)) { Some(Ref::Val(o, n)) => &self.vals[*o as usize..(*o + *n) as usize], _ => &[] } }
+    /// for the tests: what everybody shares and a material has a value of its own for, so that the shared one never reaches it
+    #[cfg(feature = "tools")]
+    pub fn hidden(&self) -> String {
+        let all = &self.sets[SH.0 as usize].names; let mut o = String::new(); for m in &self.mats { for s in std::iter::once(&m.set).chain(&m.uses) { for (n, i) in &self.names { if let (true, Some(_)) = (all.contains_key(i), self.sets[s.0 as usize].names.get(i)) { o += &format!("{} {n} own {:?} shared {:?}\n", m.name, self.val(*s, n), self.val(SH, n)); } } } } o
+    }
     pub fn pic_of(&self, s: impl Into<Owner>, name: &str) -> Option<Tex> { let s = self.owner(s.into()); match self.names.get(name).and_then(|i| self.sets[s.0 as usize].names.get(i)) { Some(Ref::Pic(o)) => Some(self.pics[*o as usize]), _ => None } }
     fn owner(&self, o: Owner) -> Set { match o { Owner::Set(s) => s, Owner::Mat(m) => self.mats[m.0 as usize].set, Owner::Node(n) => self.nodes[n.0 as usize].set.expect("this node has no values of its own: give it a set") } }
     /// a material on a program of the shader pack, with its #defines: "rock LITE"

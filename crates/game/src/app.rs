@@ -69,6 +69,10 @@ pub fn jump(s: f64, v: f64) { with(|m| { m.go(s); m.race.me_mut().speed = v; let
 /// let the race run on for so many seconds with the player's craft flown for them, unseen
 #[wasm_bindgen]
 pub fn skip(t: f64, skill: f64) { with(|m| { m.race.autopilot(skill); let end = m.race.time + t; while m.race.time < end { m.race.step(); } m.race.auto = None; m.settle(); }); }
+/// see Gfx::hidden
+#[cfg(feature = "tools")]
+#[wasm_bindgen]
+pub fn hidden() -> String { with(|m| m.g.hidden()).unwrap_or_default() }
 /// how much hull the player has left
 #[wasm_bindgen]
 pub fn hull(h: f64) { with(|m| m.race.me_mut().hull = h); }
