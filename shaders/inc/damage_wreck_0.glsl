@@ -1,0 +1,1 @@
+int ck=int(vCk.x+.5);vec4 cq=uCq[ck];uRot=mat3(qrot(cq,vec3(1,0,0)),qrot(cq,vec3(0,1,0)),qrot(cq,vec3(0,0,1)));uEye=qrot(vec4(-cq.xyz,cq.w),uCam-uCp[ck].xyz)/0.64+uCc[ck].xyz;if(uFade<.999&&hash12(gl_FragCoord.xy)>uFade)discard;

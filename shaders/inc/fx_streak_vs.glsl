@@ -1,0 +1,4 @@
+in vec4 iP,iV,iK;in vec3 iC;uniform vec3 uCV;uniform float uShut;out vec2 vQ;out vec4 vK;out vec3 vC,vW;out float vA;
+        void main(){float t=uTime-iP.w,l=iV.w;vA=t/l;if(t<0.||t>l){gl_Position=vec4(2.,2.,2.,1.);return;}float dr=iK.z,k=dr>0.?(1.-exp(-dr*t))/dr:t;vec3 P=iP.xyz+iV.xyz*k;P.y-=.5*iK.y*t*t;vec3 v=iV.xyz*exp(-dr*t);v.y-=iK.y*t;vec3 V=normalize(uCam-P);float sz=iK.x,nf=1.;vec3 q;
+        if(iK.w<.5){vec3 rv=(v-uCV)*uShut*(iK.w<-.5?.45:1.)+v*(iK.w<-.5?0.:.004);float L=length(rv);vec3 d=rv/max(L,1e-4),x=normalize(cross(d,V));float w=max(sz,PX(length(uCam-P))*.95);nf=smoothstep(2.5,8.,length(uCam-P))*mix(.45,1.,min(1.,sz/(PX(length(uCam-P))*.95)));q=P+d*position.y*(L*.5+w)+x*position.x*w;}
+        else{sz*=(1.+iK.w*vA);vec3 r=normalize(cross(V,vec3(0,1,0)+1e-4)),u=cross(r,V);float a=iP.w*17.+t*.7;q=P+(r*cos(a)+u*sin(a))*position.x*sz+(u*cos(a)-r*sin(a))*position.y*sz;}vQ=position.xy;vK=iK;vC=iC*nf;vW=q;gl_Position=projectionMatrix*viewMatrix*vec4(q,1);}

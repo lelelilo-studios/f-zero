@@ -361,7 +361,7 @@ impl<'a> Stage<'a> {
             "==" | "!=" if matches!(ta, Ty::Vec(..)) => (format!("{}({l} {op} {r})", if op == "==" { "all" } else { "any" }), Ty::Bool, 20),
             "==" | "!=" | "<" | ">" | "<=" | ">=" | "&&" | "||" => (format!("{l} {op} {r}"), Ty::Bool, p),
             "^^" => (format!("({l}) != ({r})"), Ty::Bool, 7),
-            "<<" | ">>" => (format!("{l} {op} u32({sb})"), ta, 9),
+            "<<" | ">>" => (match &ta { Ty::Vec(_, n) => format!("{l} {op} vec{n}u(u32({sb}))"), _ => format!("{l} {op} u32({sb})") }, ta, 9),
             "*" => {
                 let t = match (&ta, &tb) {
                     (Ty::Mat(c, _), Ty::Mat(c2, r2)) if c == r2 => Ty::Mat(*c2, if let Ty::Mat(_, r) = ta { r } else { 0 }),

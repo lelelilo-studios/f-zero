@@ -1,0 +1,20 @@
+[package]
+name = "overtide"
+version = "0.1.0"
+edition = "2024"
+description = "OVERTIDE: a racing game for the browser, on WebGPU"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+m3 = { path = "../m3" }
+sim = { path = "../sim" }
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = [
+  "Window", "Document", "Element", "HtmlElement", "Navigator", "HtmlCanvasElement", "console", "Performance", "Response", "Request", "RequestInit", "Blob",
+  "Gpu", "GpuAdapter", "GpuDevice", "GpuQueue", "GpuCanvasContext", "GpuTexture", "GpuTextureView", "GpuTextureFormat", "GpuSampler", "GpuShaderModule", "GpuBindGroup", "GpuBindGroupLayout", "GpuPipelineLayout", "GpuRenderPipeline", "GpuBuffer",
+  "GpuCommandEncoder", "GpuCommandBuffer", "GpuRenderPassEncoder", "GpuIndexFormat", "GpuRequestAdapterOptions", "GpuDeviceDescriptor", "GpuTexelCopyTextureInfo", "GpuTexelCopyBufferLayout", "GpuExtent3dDict", "GpuRenderPassDescriptor", "GpuRenderPipelineDescriptor", "GpuBufferDescriptor",
+] }

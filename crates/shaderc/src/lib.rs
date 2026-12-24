@@ -1,5 +1,6 @@
 pub mod emit;
 pub mod lex;
+pub mod pack;
 pub mod parse;
 use emit::*;
 use parse::*;
@@ -58,12 +59,12 @@ pub fn fields(list: &[(String, Ty)]) -> (Vec<Field>, u32) {
 fn block(name: &str, l: &[(String, Ty)]) -> String {
     format!("struct {name} {{\n{}}}\n", l.iter().map(|(n, t)| format!("  {}: {},\n", safe(n), block_ty(t))).collect::<String>())
 }
-fn tex_decl(o: &mut String, group: u32, t: &Tex) {
+fn tex_decl(o: &mut String, t: &Tex) {
     let n = safe(&t.name);
     let w = if t.depth { "texture_depth_2d".into() } else { wty(&Ty::Sampler(t.dim)) };
-    writeln!(o, "@group({group}) @binding({}) var {n}: {w};", t.bind).unwrap();
+    writeln!(o, "@group(1) @binding({}) var {n}: {w};", t.bind).unwrap();
     if let Some(s) = t.samp {
-        writeln!(o, "@group({group}) @binding({s}) var {n}_s: {};", if t.dim == Dim::Shadow { "sampler_comparison" } else { "sampler" }).unwrap();
+        writeln!(o, "@group(1) @binding({s}) var {n}_s: {};", if t.dim == Dim::Shadow { "sampler_comparison" } else { "sampler" }).unwrap();
     }
 }
 
@@ -73,17 +74,12 @@ pub fn frame_of(src: &str) -> Result<Frame, String> {
     let mut f = Frame::default();
     for g in u.globals {
         match g.var.ty {
-            Ty::Sampler(d) => f.tex.push((g.var.name, d)),
+            Ty::Sampler(_) => return Err("textures do not belong in the frame block".into()),
             t => f.uni.push((g.var.name, t)),
         }
     }
     Ok(f)
 }
-/// binding of the frame's textures: block at 0, then texture and sampler by turns
-pub fn frame_tex(f: &Frame) -> Vec<Tex> {
-    f.tex.iter().enumerate().map(|(i, (n, d))| Tex { name: n.clone(), dim: *d, depth: false, bind: 1 + 2 * i as u32, samp: Some(2 + 2 * i as u32) }).collect()
-}
-
 /// one program from finished GLSL. depth: names of plain samplers that will be given a depth texture
 pub fn compile(frame: &Frame, vs: &str, fs: &str, depth: &[&str]) -> Result<Program, String> {
     let unit = |s: &str, k: &str| -> Result<Unit, String> { Parser::new(lex::preprocess(s).map_err(|e| format!("{k}: {e}"))?).unit().map_err(|e| format!("{k}: {e}")) };
@@ -116,12 +112,11 @@ pub fn compile(frame: &Frame, vs: &str, fs: &str, depth: &[&str]) -> Result<Prog
     }
     list.sort_by_key(|q| std::cmp::Reverse(lay(&q.1).1));
     let (fields, size) = fields(&list);
-    let ft = frame_tex(frame);
     let (mut tex, mut bind) = (Vec::new(), 1);
     for u in [&uv, &uf] {
         for g in &u.globals {
             let (Ty::Sampler(dim), n) = (&g.var.ty, &g.var.name) else { continue };
-            if !(sv.texs.contains(n) || sf.texs.contains(n)) || ft.iter().any(|t| t.name == *n) || tex.iter().any(|t: &Tex| t.name == *n) {
+            if !(sv.texs.contains(n) || sf.texs.contains(n)) || tex.iter().any(|t: &Tex| t.name == *n) {
                 continue;
             }
             let samp = (sv.sampled.contains(n) || sf.sampled.contains(n)).then_some(bind + 1);
@@ -129,7 +124,7 @@ pub fn compile(frame: &Frame, vs: &str, fs: &str, depth: &[&str]) -> Result<Prog
             bind += 1 + samp.is_some() as u32;
         }
     }
-    let mut p = Program { frame: sv.frames || sf.frames || ft.iter().any(|t| sv.texs.contains(&t.name) || sf.texs.contains(&t.name)), obj: !sv.objs.is_empty() || !sf.objs.is_empty(), fields, size: if list.is_empty() { 0 } else { size }, tex, ..Default::default() };
+    let mut p = Program { frame: sv.frames || sf.frames, obj: !sv.objs.is_empty() || !sf.objs.is_empty(), fields, size: if list.is_empty() { 0 } else { size }, tex, ..Default::default() };
     let head = |s: &Stage| {
         let mut o = String::from("diagnostic(off, derivative_uniformity);\n");
         if s.frames {
@@ -144,11 +139,8 @@ pub fn compile(frame: &Frame, vs: &str, fs: &str, depth: &[&str]) -> Result<Prog
             o += &block("Obj", &OBJ.iter().map(|q| (q.0.to_string(), q.1.clone())).collect::<Vec<_>>());
             o += "@group(2) @binding(0) var<uniform> obj: Obj;\n";
         }
-        for t in ft.iter().filter(|t| s.texs.contains(&t.name)) {
-            tex_decl(&mut o, 0, t);
-        }
         for t in p.tex.iter().filter(|t| s.texs.contains(&t.name)) {
-            tex_decl(&mut o, 1, t);
+            tex_decl(&mut o, t);
         }
         o
     };

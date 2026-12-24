@@ -21,5 +21,3 @@ uniform vec2 uClE;
 uniform float uClF;
 uniform mat4 uShadowMS, uShadowM0, uShadowM1;
 uniform vec4 uShadowTS, uShadowT0, uShadowT1;        // 1/w, 1/h, metres a texel, bias
-uniform sampler2D tNz, uEnv, uHorizon, uClT;
-uniform sampler2DShadow uShadowS, uShadow0, uShadow1;

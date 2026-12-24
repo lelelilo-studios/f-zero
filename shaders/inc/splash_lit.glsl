@@ -1,0 +1,1 @@
+vec3 wet(vec3 P,float thick,float sp){vec3 V=normalize(uCam-P);float ph=.55+1.6*pow(sat(dot(-V,uSunDir)),4.);vec3 E=irradiance(vec3(0,1,0))*.85+uSunE*.17*ph*(P.y>-2.?1.:.45);E=mix(E,vec3(dot(E,vec3(.3,.5,.2))),.72);return mix(vec3(.42,.72,.76),vec3(.94,.98,1.),thick)*E*(1.+.5*sp);}

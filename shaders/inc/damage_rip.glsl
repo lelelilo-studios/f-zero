@@ -1,0 +1,1 @@
+float ripAt(vec3 p,float ax,float cut){vec2 q=ax<1.?p.zy:vec2(p.x,p.y*1.4);float s=(ax<1.?p.x:p.z)-cut;return s+(vnoise(q*3.1+cut*7.)-.5)*.46+(abs(vnoise(q*8.7+cut*3.)-.5)-.25)*.26+(vnoise(q*31.)-.5)*.05;}

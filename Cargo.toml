@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/m3", "crates/shaderc"]
+members = ["crates/m3", "crates/shaderc", "crates/sim", "crates/game"]
 
 [profile.release]
 opt-level = 3

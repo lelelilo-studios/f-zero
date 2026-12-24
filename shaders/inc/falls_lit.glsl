@@ -1,0 +1,1 @@
+vec3 lit(vec3 P,float sh,float th){vec3 V=normalize(uCam-P);float ph=.55+1.3*pow(sat(dot(-V,uSunDir)),4.);return mix(vec3(.60,.76,.82),vec3(.95,.98,1.),th)*(irradiance(vec3(0,1,0))*.50+uSunE*.125*ph*sh);}

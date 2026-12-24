@@ -6,3 +6,4 @@ description = "Turns the game's GLSL into WGSL ahead of time, and tells the rend
 
 [dependencies]
 naga = { version = "31", features = ["wgsl-in"] }
+miniz_oxide = "0.8"
