@@ -5,13 +5,22 @@
 //! variant USE_INSTANCING
 //! decl
 uniform sampler2D tR,tRN;
+#ifdef USE_INSTANCING
+#define RP .04
+#else
+#define RP .22
+#endif
 //! surf
 vec3 P=vW,N=s.N,w=pow(abs(N),vec3(4.));w/=w.x+w.y+w.z;vec3 q=P*.085;vec3 c=texture(tR,q.zy).rgb*w.x+texture(tR,q.xz).rgb*w.y+texture(tR,q.xy).rgb*w.z;vec2 a=texture(tRN,q.zy).xy*2.-1.,b=texture(tRN,q.xz).xy*2.-1.,e=texture(tRN,q.xy).xy*2.-1.;float d=length(uCam-P);
   float n1=fbm(P.xz*.045+P.y*.03),n2=fbm(P.xz*.21+P.y*.17+5.),slope=smoothstep(.90,.70,N.y+(n2-.5)*.25);vec3 rk=c*vec3(.95,.92,.86)*(.6+.7*n1),sand=vec3(.60,.53,.40)*(.72+.4*n2);
   float rp=sin((P.x*.8+P.z*.55)*2.6+n1*22.+n2*5.),lod=exp(-d*.018);sand*=1.+.16*rp*lod;
   // living crust: ochre, rose and violet patches, and dark weed on the tops
-  float pt=smoothstep(.50,.66,fbm(P.xz*.13+P.y*.11+30.)),hu=vnoise(P.xz*.035+P.y*.05+60.);vec3 cr=hu<.34?vec3(.46,.17,.11):hu<.6?vec3(.44,.31,.07):vec3(.30,.13,.33);cr=mix(cr,vec3(.10,.17,.05),smoothstep(.4,.7,n2));rk=mix(rk,cr*(.5+.9*dot(c,vec3(.33))*2.),pt*.75);
-  s.albedo=mix(sand,rk,slope);s.rough=.9;s.N=normalize(N+(vec3(0,a.y,a.x)*w.x+vec3(b.x,0,b.y)*w.y+vec3(e,0)*w.z)*.9*slope+vec3(.8,0,.55)*cos((P.x*.8+P.z*.55)*2.6+n1*22.+n2*5.)*.22*lod*(1.-slope));s.ao=mix(.55,1.,smoothstep(-70.,-40.,P.y))*mix(1.,.75,slope);
+  float n3=fbm(vec2(P.x+P.y*.6,P.z-P.y*.5)*.95+9.),pt=smoothstep(.50,.66,fbm(P.xz*.13+P.y*.11+30.)*.8+n3*.22)*smoothstep(.22,.5,n3),hu=vnoise(P.xz*.035+P.y*.05+60.);vec3 cr=hu<.34?vec3(.46,.17,.11):hu<.6?vec3(.40,.29,.08):vec3(.36,.17,.20);cr=mix(cr,vec3(.10,.17,.05),smoothstep(.4,.7,n2));rk=mix(rk,cr*(.5+.9*dot(c,vec3(.33))*2.),pt*.75);
+  #ifdef USE_INSTANCING
+  // a rock that stands clear of the bottom keeps no clean sand: turf and short weed on its shoulders, with silt only in the hollows
+  float silt=smoothstep(.56,.74,n2+.25*(n3-.5));vec3 turf=mix(vec3(.050,.066,.020),vec3(.155,.120,.045),smoothstep(.30,.68,n3))*(.6+.8*dot(c,vec3(.6)))+vec3(.05,.012,.014)*smoothstep(.55,.7,n1);sand=mix(turf,sand*.42,silt*.7);N=normalize(N+vec3(n3-.5,0.,n2-.5)*1.1*lod*(1.-slope));
+  #endif
+  s.albedo=mix(sand,rk,slope);s.rough=.9;s.N=normalize(N+(vec3(0,a.y,a.x)*w.x+vec3(b.x,0,b.y)*w.y+vec3(e,0)*w.z)*.9*slope+vec3(.8,0,.55)*cos((P.x*.8+P.z*.55)*2.6+n1*22.+n2*5.)*RP*lod*(1.-slope));s.ao=mix(.55,1.,smoothstep(-70.,-40.,P.y))*mix(1.,.75,slope);
 
 //! program kelp lit
 //! world wet
@@ -20,7 +29,7 @@ vec3 P=vW,N=s.N,w=pow(abs(N),vec3(4.));w/=w.x+w.y+w.z;vec3 q=P*.085;vec3 c=textu
 //! vdecl
 in vec4 iP;in vec2 iR;out float vH;
 //! vmain
-float t=position.y,c=cos(iR.x),q=sin(iR.x),k=.8+.5*iR.y;vec3 o=vec3(position.x*c-position.z*q,0.,position.x*q+position.z*c)*k;float y=t*iP.w;vec2 sw=vec2(sin(uTime*.55+iP.x*.045+y*.07),cos(uTime*.43+iP.z*.05+y*.06))*(t*t*3.4)+vec2(1.9,.9)*t*t*t*3.;float al=max(uv.x*2.-1.,0.);if(uv.x>.25){/* a blade hangs from its stalk, ripples, and streams with the current */float ph=y*1.7+iR.x;o.y+=uv.y*.085+al*(.16-.62*al)+sin(uTime*1.3+ph)*.14*al+sin(al*8.-uTime*2.1+ph*2.)*.045*al;o.xz+=vec2(.62,.30)*al*al*(.7+.3*sin(uTime*.7+ph));}w=vec4(iP.xyz+vec3(sw.x,y,sw.y)+o,1.);vN=uv.x>.25?normalize(vec3(normal.x*c-normal.z*q,normal.y+.5*al,normal.x*q+normal.z*c)):vec3(-q,.1,c);vH=t;vUv=uv;
+float t=position.y,c=cos(iR.x),q=sin(iR.x),k=.8+.5*iR.y;vec3 o=vec3(position.x*c-position.z*q,0.,position.x*q+position.z*c)*k;float y=t*iP.w;vec2 sw=vec2(sin(uTime*.55+iP.x*.045+y*.07),cos(uTime*.43+iP.z*.05+y*.06))*(t*t*3.4)+vec2(1.9,.9)*t*t*t*3.;float al=max(uv.x*2.-1.,0.);if(uv.x>.25){/* a blade hangs from its stalk, ripples, and streams with the current */float ph=y*1.7+iR.x,hang=.55+.9*fract(sin(floor(t*54.7)*12.99+iR.x*7.)*437.6);o.xz*=1.-.30*al*al;o.y+=uv.y*.085+al*(.16-1.15*al*hang)+sin(uTime*1.3+ph)*.14*al+sin(al*8.-uTime*2.1+ph*2.)*.045*al;o.xz+=vec2(1.05,.50)*al*al*(.75+.35*sin(uTime*.7+ph*.35));}w=vec4(iP.xyz+vec3(sw.x,y,sw.y)+o,1.);vN=uv.x>.25?normalize(vec3(normal.x*c-normal.z*q,normal.y+.5*al,normal.x*q+normal.z*c)):vec3(-q,.1,c);vH=t;vUv=uv;
 //! decl
 in float vH;
 //! surf
