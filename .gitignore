@@ -3,3 +3,5 @@ __pycache__/
 *.pyc
 build/
 /target
+# working copies of helpers
+/.claude/worktrees/
