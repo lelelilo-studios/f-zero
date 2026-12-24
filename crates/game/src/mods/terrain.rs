@@ -44,8 +44,9 @@ impl Terrain {
     }
     /// keep only the islands the camera, or its mirror image in the sea, can see. None draws every one, for the baked sun shadow
     pub fn cull(&mut self, g: &mut Gfx, cam: Option<&Cam>) {
+        // the sun map is drawn from the finest meshes: a coarse rock in it lays patches of shade on the fine one that is seen
         // near and far: the step back to the finer mesh comes a little later than the step away from it, so nothing flips to and fro
-        for t in &mut self.towers { let d = cam.map_or(1e4, |c| c.pos.dist(t.c)); let mut k = 0; for (i, at) in [300., 800.].into_iter().enumerate() { if d >= if t.at > i { at * 0.94 } else { at } { k = i + 1; } } if k != t.at { t.at = k; for (i, n) in t.lods.iter().enumerate() { g.show(*n, i == k); } } }
+        for t in &mut self.towers { let d = cam.map_or(0., |c| c.pos.dist(t.c)); let mut k = 0; for (i, at) in [300., 800.].into_iter().enumerate() { if d >= if t.at > i { at * 0.94 } else { at } { k = i + 1; } } if k != t.at { t.at = k; for (i, n) in t.lods.iter().enumerate() { g.show(*n, i == k); } } }
         for p in &mut self.packs {
             for l in &mut p.lods { l.n.clear(); } let last = p.lods.len() - 1;
             match cam {

@@ -53,7 +53,7 @@ pub fn trace(s: &Hull) -> (Vec<f32>, Vec<f32>) {
         else if k > 0.56 {
             // along the flanks, following the outline
             let e = (r() >= 0.5) as usize; let d = e as f64 * 2. - 1.; let j = (r() * sn as f64 * 0.45).floor() as usize; let Some(q) = s.side[e][j] else { continue }; let z = s.z0 + (j as f64 + 0.5) / sn as f64 * (s.z1 - s.z0); let h = 0.22 + 0.45 * r(); lay(&mut out, &mut n, &mut r, q.x + 0.05 * d, h, z, &hull, -5.);
-            let b = (n - 1) * K; for i in 0..K { let zz = out[(b + i) * 4 + 2] as f64; if let (true, true, Some(o)) = (zz < s.z1, i > 0, s.side[e][along(zz)]) { let was = out[(b + i - 1) * 4] as f64; out[(b + i) * 4] = (was * 0.55 + 0.45 * ((o.x.abs() + 0.05).max(was.abs() - 0.05) * d)) as f32; } out[(b + i) * 4 + 1] = h as f32; }
+            let b = (n - 1) * K; for i in 0..K { let zz = out[(b + i) * 4 + 2] as f64; if let (true, true, Some(o)) = (zz < s.z1, i > 0, s.side[e][along(zz)]) { let was = out[(b + i - 1) * 4] as f64; out[(b + i) * 4] = (was * 0.55 + 0.45 * ((o.x.abs() + 0.05).max(was.abs() - 0.05) * d)) as f32; } else if i > 0 { /* off the tail: on from where it left the hull */ let (was, z0) = (out[(b + i - 1) * 4] as f64, out[(b + i - 1) * 4 + 2] as f64); out[(b + i) * 4] = (was * (1. - 0.035 * (zz - z0))) as f32; } out[(b + i) * 4 + 1] = h as f32; }
         } else if let Some((z, y)) = hull.first(x) { lay(&mut out, &mut n, &mut r, x, y + 0.025, z, &hull, 0.035); }
     }
     for n in n..N { out.copy_within(0..K * 4, n * K * 4); }

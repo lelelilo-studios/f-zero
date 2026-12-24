@@ -331,9 +331,9 @@ impl Gfx {
         self.views.extend_from_slice(bytes(std::slice::from_ref(&u))); self.views.resize((off + sz) as usize, 0); let vp = *proj * *view; View { off, vp, frustum: Frustum::of(&vp), layers }
     }
     pub fn pass(&mut self, t: &Target) -> Pass {
-        self.begin(); self.room(); let mut into = Into_ { color: [None; 4], depth: t.depth.is_some(), samples: 1, screen: false }; let cs = js_sys::Array::new(); let mut wh = (0, 0);
+        self.begin(); self.room(); let mut into = Into_ { color: [None; 4], depth: t.depth.is_some(), samples: 1, screen: false }; let cs = js_sys::Array::new();
         for (i, (c, l, m)) in t.color.iter().enumerate() {
-            let q = &self.gpu.texs[c.0 as usize]; into.color[i] = Some(q.d.fmt); into.samples = q.d.samples as u8; into.screen |= *c == Tex::SCREEN; wh = (q.d.w >> m, q.d.h >> m);
+            let q = &self.gpu.texs[c.0 as usize]; into.color[i] = Some(q.d.fmt); into.samples = q.d.samples as u8; into.screen |= *c == Tex::SCREEN;
             let v = if *c == Tex::SCREEN { self.gpu.screen_view() } else { self.gpu.view_of(*c, if q.d.dim == Dim::D3 { 0 } else { *l }, *m) };
             let o = jo! { "view": &v, "storeOp": if t.drop_color { "discard" } else { "store" }, "loadOp": if t.clear.is_some() { "clear" } else { "load" } }; if let Some(c) = t.clear { set(&o, "clearValue", &ja![c[0], c[1], c[2], c[3]]); } if q.d.dim == Dim::D3 { set(&o, "depthSlice", &(*l).into()); } if let (0, Some(r)) = (i, t.resolve) { set(&o, "resolveTarget", &self.gpu.view_of(r, 0, 0)); } cs.push(&o);
         }

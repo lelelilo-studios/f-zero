@@ -7,6 +7,8 @@ precision highp float;in vec3 position;out vec2 vUv;void main(){vUv=position.xy*
 #include "clouds_h"
 layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;layout(location=2) out vec4 o2;layout(location=3) out vec4 o3;
 
+/* the haze before the front is the one for great heights, which gives back no light of its own here: that is what keeps its folds dark */
+#undef DRY
 #include "common"
 uniform sampler3D tN3;uniform mat4 uInv;uniform int uSteps;uniform float uOut,uGrain;uniform vec4 uBolt,uGl[4];uniform vec3 uGlC[4];uniform vec4 uClD;
       const vec3 LO=vec3(-60.0,205.0,-8240.0),HI=vec3(1850.0,960.0,-3180.0);
@@ -62,7 +64,7 @@ vec3 lit(vec3 P,float sh,vec3 E){vec3 V=normalize(uCam-P);float ph=.40+1.5*pow(s
 //! vs
 in vec4 iR;uniform vec3 uV;uniform float uAmt;out vec2 vQ;out float vA;void main(){const vec3 W=vec3(26.,1.5,-15.);vec3 B=vec3(70.,34.,70.);vec3 c=(fract(iR.xyz+W*uTime/B+vec3(sin(iR.w*40.+uTime*1.3),cos(iR.w*50.+uTime),0.)*.02-uCam/B)-.5)*B;vec3 rel=W-uV;vec3 a=uCam+c,b=a+rel*.011;vec4 p0=projectionMatrix*viewMatrix*vec4(a,1.),p1=projectionMatrix*viewMatrix*vec4(b,1.);vec2 s=normalize((p1.xy/max(p1.w,.1)-p0.xy/max(p0.w,.1))*vec2(projectionMatrix[1][1]/projectionMatrix[0][0],1.)+1e-5),q=vec2(-s.y,s.x)*vec2(projectionMatrix[0][0]/projectionMatrix[1][1],1.);vec4 p=mix(p0,p1,position.x);float L=length(c);p.xy+=q*position.y*(.022+.03*iR.w)*projectionMatrix[1][1];vQ=position.xy;vA=step(iR.w*.999,uAmt)*smoothstep(35.,20.,L)*smoothstep(3.,8.,L);if(p0.w<.5||p1.w<.5||vA<=0.)p=vec4(2,2,2,1);gl_Position=p;}
 //! fs
-in vec2 vQ;in float vA;uniform vec3 uTint;void main(){float a=vA*(1.-vQ.y*vQ.y)*sin(vQ.x*3.1416)*.55;oCol=vec4(uTint*a,a);}
+in vec2 vQ;in float vA;uniform vec3 uTint;void main(){float a=max(0.,vA*(1.-vQ.y*vQ.y)*sin(vQ.x*3.1416)*.55);oCol=vec4(uTint*a,a);}
 
 //! program beam scene
 //! world dry

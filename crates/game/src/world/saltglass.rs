@@ -58,7 +58,7 @@ impl Saltglass {
         // where the open road goes through the surface: the place, which way it runs down, how steeply and how wide it is
         let (mut ramp, mut steep) = (vec![], vec![]); for c in track.sea2 { let s = (0..160).map(|i| c - 40. + i as f64 * 0.5).min_by(|a, b| track.frame(*a).p.y.abs().total_cmp(&track.frame(*b).p.y.abs())).unwrap_or(c); let f = track.frame(s); let l = f.t.x.hypot(f.t.z); let k = if f.t.y < 0. { 1. / l } else { -1. / l }; ramp.extend([f.p.x, f.p.z, f.t.x * k, f.t.z * k]); steep.extend([f.hw + 0.9, f.t.y.abs() / l]); } g.put(SH, "uRamp", &ramp); g.put(SH, "uRampB", &steep);
         let n = shore.0; for list in [&st.foam, &falls.foam] { stamp_foam(&mut shore.2, n as usize, list, at); } let map = g.gpu.texture(TexDesc::new(n, n, Fmt::Rgba8, Samp::EDGE), Some(&shore.2)); g.pic(SH, "tShore", map); g.put(SH, "uShoreR", &[at[0], at[1], 1. / at[2], 1.]);
-        p.bounds = [-1450., 1450., -1400., 2560., 0., 235.]; ter.cull(g, None); shoals.cull(g, None); shoals::far_shallows(g, &[ter.near, ter.far], vec![(st.land.node, st.land.mask)]);
+        p.bounds = [-1450., 1450., -1400., 2560., 0., 235.]; ter.cull(g, None); shoals.cull(g, None); shoals::far_shallows(g, &[ter.near, ter.far, st.land.node], vec![(st.land.node, st.land.mask)]);
         Ok(Saltglass { track: track.clone(), base, air, ocean, clouds, heaps, road, ter, shoals, st, light, ground, climb, sea, pit, gone: false, wide: false })
     }
 }

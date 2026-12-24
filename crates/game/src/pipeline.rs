@@ -154,7 +154,7 @@ impl Pipeline {
         self.alloc(g); g.begin(); self.cam.project(); self.cam.place(); let cam = self.cam.clone(); let eye = cam.pos; g.u.uTime = t as f32; g.u.uCam = eye.f32(); let root = g.scene; world.focus(g, self, at); g.update_world(root); if self.static_dirty { world.place(g, self, -1e9); }
         // the eye as the ground sees it: the same place on the map, but as high up as this piece of road stands for
         let vy = orbit::altitude(&g.u, eye.y); let mut far = cam.clone(); if eye.y > 430. && self.planet.is_some() { far.near = ((eye.y - 420.) * 0.7).min(300.); far.project(); } far.world.0[13] = vy; far.pos = v3(eye.x, vy, eye.z); far.inv = far.world.inv(); self.far = far.clone();
-        if self.static_dirty { world.cull(g, None); } self.shadows(g, focus); world.capture(g, self); world.cull(g, Some(&far)); world.place(g, self, at); world.sea(g, t); g.update_world(root); if world.has_sea() && self.q.refl > 0. { self.reflection(g, world); }
+        let map = self.static_dirty; if map { world.cull(g, None); g.update_world(root); } self.shadows(g, focus); if map { g.submit(); } /* what is swapped for a coarser or finer mesh below may stand elsewhere, and the card sees a thing's last place in all that is handed over at once */ world.capture(g, self); world.cull(g, Some(&far)); world.place(g, self, at); world.sea(g, t); g.update_world(root); if world.has_sea() && self.q.refl > 0. { self.reflection(g, world); }
         let vp = cam.vp(); let ivp = vp.inv(); { let mut v = far.inv; v = v.pos(ZERO); g.putm(SH, "uRay", &(cam.proj * v).inv()); }
         world.clouds(g, &far, false, (self.rw, self.rh), self.q.cloud.0, self.q.cloud.1); let tg = self.scene_target();
         if g.u.uOrb[2] > 0.5 {

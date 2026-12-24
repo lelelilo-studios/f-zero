@@ -64,7 +64,7 @@ impl Floor {
     fn at(&self, x: f64, z: f64) -> f64 { let (a, b) = (clamp((x - self.x0) / self.st, 0., self.nx as f64 - 0.001), clamp((z - self.z0) / self.st, 0., self.nz as f64 - 0.001)); let (i, j) = (a as usize, b as usize); let (p, q, w) = (a - i as f64, b - j as f64, self.nx + 1); let h = |i: usize, j: usize| self.h[j * w + i] as f64; lerp(lerp(h(i, j), h(i + 1, j), p), lerp(h(i, j + 1), h(i + 1, j + 1), p), q) }
 }
 
-/// far: the islands, whose meshes the rocks down there borrow. sa..sb: where the road is under water; piles: x, z, radius of what stands in this sea
+/// far: the islands, whose meshes the rocks down there borrow. sa..sb: where the road is under water; piles: x, z, radius of what stands in this sea. The fish keep away from `uFlee`: where the player is, and by how many metres
 #[allow(clippy::too_many_arguments)]
 pub fn build(g: &mut Gfx, track: &Track, meta: &J, t: &Paint, far: Node, lite: bool, [sa, sb]: [f64; 2], o: &Life, piles: &[[f64; 4]]) -> Node {
     let scene = g.scene; let top = g.node(scene); g.style(top).name = "undersea".into(); let mut rng = Mulberry::new(o.seed); let mut r = || rng.next(); let rich = if lite { 0.5 } else { 1. } * o.fill; let many = |n: f64| round(n * rich) as usize; let lattice = LazyCell::new(Lattice::new);
@@ -104,7 +104,7 @@ pub fn build(g: &mut Gfx, track: &Track, meta: &J, t: &Paint, far: Node, lite: b
     // ---- shoals
     let p: Vec<f32> = [[0., 0., -0.62], [0.10, 0.02, -0.18], [0., 0.19, -0.12], [-0.10, 0.02, -0.18], [0., -0.17, -0.12], [0.045, 0., 0.34], [0., 0.07, 0.34], [-0.045, 0., 0.34], [0., -0.07, 0.34], [0., 0.22, 0.66], [0., -0.22, 0.66], [0., 0., 0.50]].concat(); let i = [[0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 1], [1, 5, 2], [5, 6, 2], [2, 6, 3], [6, 7, 3], [3, 7, 4], [7, 8, 4], [4, 8, 1], [8, 5, 1], [6, 9, 11], [8, 11, 10]].concat();
     let per = many(210.); let (mut a, mut b): (Vec<f32>, Vec<f32>) = (vec![], vec![]); for [q, u, h, w] in o.sch { let (x, z, y) = beside(lerp(sa, sb, *q), *u); for _ in 0..per { a.extend(v3(x, y + h + 6., z).w(w * (0.5 + 0.7 * r())).f32()); b.extend([r() * 6.28, (r() + r() + r() - 1.5) * 7., r(), 0.55 + 0.6 * r()].map(|x| x as f32)); } }
-    let m = g.mat("fish"); let n = smooth(&p, &i); add(g, Shape::new().f("position", 3, &p).f("normal", 3, &n).index(i).inst("iP", 4, &a).inst("iQ", 4, &b), m, "fish", false);
+    g.put(SH, "uFlee", &[0.; 4]); let m = g.mat("fish"); let n = smooth(&p, &i); add(g, Shape::new().f("position", 3, &p).f("normal", 3, &n).index(i).inst("iP", 4, &a).inst("iQ", 4, &b), m, "fish", false);
     // ---- the big ones: rays that beat their wings, and a whale that takes the whole lap to go by
     for (shell, big, list) in [(ray(), false, o.ray), (whale(), true, o.whale)] {
         let (mut a, mut b): (Vec<f32>, Vec<f32>) = (vec![], vec![]); for (i, [q, u, h, size, way]) in list.iter().enumerate() { let s = lerp(sa, sb, *q); let (x, z, y) = beside(s, *u); let t = track.frame(s).t; a.extend(v3(x, y + h, z).w(*size).f32()); b.extend([-t.x * way, -t.z * way, i as f64 * 2.1, if big { 1.7 } else { 2.6 }].map(|x| x as f32)); }
