@@ -35,7 +35,7 @@ function look(lib, P) {
 function pilotMaterial(lib, P, share, pane = false) {
   const { C, K } = look(lib, P), L = P.look, pat = L.plaid ? 1 : L.panels ? 2 : 0, p2 = (L.plaid || L.panels || ['#000', '#000']).map(h => new THREE.Vector3(...lin(h))), is = (...m) => m.map(k => `vMat==${K[k]}`).join('||');
   return litMaterial({
-    defines: { USE_C: 1 }, side: THREE.DoubleSide, ...(pane ? { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor } : {}),
+    defines: { USE_C: 1, LOCAL: 1 }, side: THREE.DoubleSide, ...(pane ? { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor } : {}),
     uniforms: { ...share, tCloth: { value: lib.cloth }, uMC: { value: C }, uPat: { value: pat }, uP1: { value: p2[0] }, uP2: { value: p2[1] }, uGlow: { value: L.glow ? 1 : 0 }, uEyes: { value: new THREE.Vector3(...P.eyes[0]) }, uSway: { value: new THREE.Vector4() }, uPose: { value: new THREE.Vector4() }, uAirP: { value: new THREE.Vector4(0, 0, 0, 0) }, uFace: { value: new THREE.Vector4() }, uRotP: { value: new THREE.Matrix3() }, uWet: { value: 0 }, uClear: { value: L.clear ? 1 : 0 } },
     vdecl: `uniform vec4 uSway,uPose,uAirP,uFace;uniform vec3 uEyes;out vec3 vP,vPN;flat out int vMat;
       // uSway: how far the top leans (x, z), squash, bounce; uPose: head turn, body turn, nod, tilt; uAirP: wind 0..1, clock, seed, hands off; uFace: which mouth, eyes shut 0..1, squint, look`,

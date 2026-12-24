@@ -1,6 +1,6 @@
 // Estimates how a person fares: keyboard-only on/off inputs, reaction delay, imperfect line, the game's own steering ramp and assist.
 import fs from 'fs'; import { Track } from '../src/track.js'; import { Race, DT, KMH } from '../src/sim.js';
-const t = new Track(JSON.parse(fs.readFileSync(new URL('../assets/track.json', import.meta.url))));
+const t = new Track(JSON.parse(fs.readFileSync(new URL(process.env.TRACK === 'redwake' ? '../assets/ochra/track.json' : '../assets/track.json', import.meta.url))));
 export function run({ level = 1, seed = 3, ship = 0, delay = .16, look = .42, slide = true, surge = true, assist = .55, laps = 3, skill = .8, fight = false }) {
   const r = new Race(t, { level, seed, ship, laps, assist }), P = r.player, q = [], st = { walls: 0, falls: 0, wrecks: 0, kicks: 0, hits: 0, taken: 0, kos: 0, koed: 0 }; let k = { l: 0, r: 0, a: 0, th: 1 }, n = 0, wait = 0, near = 0, all = 0, swaps = 0, pl = 0;
   while (!(P.finished && r.craft.some(c => c !== P && c.finished)) && r.time < 330) {

@@ -1,7 +1,7 @@
 // Walks the real screens and photographs each at several window shapes. node tools/layout.cjs out_prefix [WxH ...]
 const { open } = require('./shot.cjs'); (async () => {
   const [, , pre, ...sz] = process.argv, V = (sz.length ? sz : ['844x390', '720x480', '1024x600', '760x900', '390x844']).map(s => s.split('x').map(Number));
-  const s = await open({ w: V[0][0], h: V[0][1], q: 'low', dev: false, args: 'nopace' }), p = s.p; await p.evaluate(() => { window.__manual = true; });
+  const s = await open({ w: V[0][0], h: V[0][1], q: 'low', dev: false, args: 'nopace' + (process.env.TRACK ? '&track=' + process.env.TRACK : '') }), p = s.p; await p.evaluate(() => { window.__manual = true; });
   const ff = t => p.evaluate(t => { const g = __game, r = g.pipe.render; g.pipe.render = () => { }; for (let i = 0; i < t * 60; i++) g.frame(1 / 60); g.pipe.render = r; }, t), key = async k => { await p.keyboard.press(k); await ff(.05); };
   const shoot = async n => { for (const [w, h] of V) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(350); await p.evaluate(() => { __game.pipe.first = true; __game.frame(1 / 60); }); await p.waitForTimeout(350);
     const over = await p.evaluate(() => { const W = innerWidth, H = innerHeight, vis = e => { for (let q = e; q && q.id !== 'ui'; q = q.parentElement) { const c = getComputedStyle(q); if (c.display === 'none' || +c.opacity < .05 || c.visibility === 'hidden') return 0; } return 1; }, out = [], R = [];

@@ -11,6 +11,15 @@ const VS = 'precision highp float;in vec3 position;out vec2 vUv;void main(){vUv=
 const raw = (fs, uniforms, outs = 'layout(location=0) out vec4 o;') => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, uniforms, depthTest: false, depthWrite: false, vertexShader: VS, fragmentShader: H + outs + fs });
 const S = value => ({ value }), V4 = () => new THREE.Vector4();
 
+const forms = gl => { const mk = (w, h, d, wrap) => { const t = new THREE.WebGL3DRenderTarget(w, h, d, { depthBuffer: false, format: THREE.RGBAFormat, type: THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }); t.texture.wrapS = t.texture.wrapT = t.texture.wrapR = wrap; return t; }, slices = (m, t, d) => later(m, () => { for (let z = 0; z < d; z++) { m.uniforms.uZ.value = (z + .5) / d; draw(gl, m, t, z); } }); return { mk, slices }; };
+/** a tile of billows, 64 a side: every thing here that is made of smoke, dust or cloud takes its shape from it */
+export function billowNoise(gl) {
+    // a tile of billows: cells at three scales, and a softer rolling field in the first channel
+    const { mk, slices } = forms(gl), n = mk(NT, NT, NT, THREE.RepeatWrapping); slices(raw(`uniform float uZ;vec3 h3(vec3 p){uvec3 q=uvec3(ivec3(p))*uvec3(1597334673u,3812015801u,2798796415u);uint n=(q.x^q.y^q.z);uvec3 r=n*uvec3(1597334673u,3812015801u,2798796415u);r=r^(r>>15);r*=2246822519u;r^=r>>13;return vec3(r)*(1./4294967295.);}
+      float cell(vec3 p,float f){p*=f;vec3 i=floor(p),q=p-i;float d=1.;for(int x=-1;x<2;x++)for(int y=-1;y<2;y++)for(int z=-1;z<2;z++){vec3 o=vec3(x,y,z),r=o+h3(mod(i+o,f)+f*7.)-q;d=min(d,dot(r,r));}return 1.-min(sqrt(d),1.);}
+      float val(vec3 p,float f){p*=f;vec3 i=floor(p),q=p-i;q=q*q*q*(q*(q*6.-15.)+10.);float s=0.;for(int k=0;k<8;k++){vec3 o=vec3(k&1,(k>>1)&1,k>>2),w=mix(1.-q,q,o);s+=h3(mod(i+o,f)+f*13.).x*w.x*w.y*w.z;}return s;}
+      void main(){vec3 p=vec3(vUv,uZ);float a=cell(p,4.),b=cell(p,8.),c=cell(p,15.);o=vec4(val(p,4.)*.5+val(p,8.)*.27+val(p,16.)*.15+val(p,31.)*.08,a*.60+b*.28+c*.12,b*.66+c*.34,c);}`, { uZ: S(0) }), n, NT); return n;
+}
 export class Clouds {
   constructor(gl, track) {
     this.gl = gl; this.track = track; const { a, turn1 } = track.sky; this.on = true;
@@ -23,12 +32,7 @@ export class Clouds {
     this.bake(); this.box = new THREE.Box3(new THREE.Vector3(C.x - HALF, Y0, C.z - HALF), new THREE.Vector3(C.x + HALF, Y0 + YH, C.z + HALF)); this.fr = new THREE.Frustum(); this.initMarch();
   }
   bake() {
-    const { gl } = this, mk = (w, h, d, wrap) => { const t = new THREE.WebGL3DRenderTarget(w, h, d, { depthBuffer: false, format: THREE.RGBAFormat, type: THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }); t.texture.wrapS = t.texture.wrapT = t.texture.wrapR = wrap; return t; }, slices = (m, t, d) => later(m, () => { for (let z = 0; z < d; z++) { m.uniforms.uZ.value = (z + .5) / d; draw(gl, m, t, z); } });
-    // a tile of billows: cells at three scales, and a softer rolling field in the first channel
-    const n = this.n3 = mk(NT, NT, NT, THREE.RepeatWrapping); slices(raw(`uniform float uZ;vec3 h3(vec3 p){uvec3 q=uvec3(ivec3(p))*uvec3(1597334673u,3812015801u,2798796415u);uint n=(q.x^q.y^q.z);uvec3 r=n*uvec3(1597334673u,3812015801u,2798796415u);r=r^(r>>15);r*=2246822519u;r^=r>>13;return vec3(r)*(1./4294967295.);}
-      float cell(vec3 p,float f){p*=f;vec3 i=floor(p),q=p-i;float d=1.;for(int x=-1;x<2;x++)for(int y=-1;y<2;y++)for(int z=-1;z<2;z++){vec3 o=vec3(x,y,z),r=o+h3(mod(i+o,f)+f*7.)-q;d=min(d,dot(r,r));}return 1.-min(sqrt(d),1.);}
-      float val(vec3 p,float f){p*=f;vec3 i=floor(p),q=p-i;q=q*q*q*(q*(q*6.-15.)+10.);float s=0.;for(int k=0;k<8;k++){vec3 o=vec3(k&1,(k>>1)&1,k>>2),w=mix(1.-q,q,o);s+=h3(mod(i+o,f)+f*13.).x*w.x*w.y*w.z;}return s;}
-      void main(){vec3 p=vec3(vUv,uZ);float a=cell(p,4.),b=cell(p,8.),c=cell(p,15.);o=vec4(val(p,4.)*.5+val(p,8.)*.27+val(p,16.)*.15+val(p,31.)*.08,a*.60+b*.28+c*.12,b*.66+c*.34,c);}`, { uZ: S(0) }), n, NT); this.uni.tN3.value = n.texture;
+    const { gl } = this, { mk, slices } = forms(gl), n = this.n3 = billowNoise(gl); this.uni.tN3.value = n.texture;
     // ---- shape: a crowd of domes on a flat base, thickest round the road, split by a canyon a third of the way up where the sun gets in
     const r = rng(41), C = this.C, SP = []; const dome = (x, z, R, y0, top) => { let y = y0 + R * .55, q = R; while (y < top && SP.length < 96) { SP.push(new THREE.Vector4(x + (r() - .5) * q * .7, y, z + (r() - .5) * q * .7, q)); y += q * .78; q *= .80 + r() * .10; } }, puff = (x, y, z, R, n) => { for (let i = 0; i < n && SP.length < 96; i++) { const a = r() * 6.28, k = i ? .5 + r() * .7 : 0; SP.push(new THREE.Vector4(x + Math.cos(a) * R * k, y + (r() - .35) * R * .5 * (i > 0), z + Math.sin(a) * R * k * .8, R * (i ? .42 + r() * .3 : 1))); } };
     dome(30, 210, 185, 262, 760); dome(-10, -40, 190, 262, 930); dome(-60, -270, 175, 262, 960); dome(-250, 90, 165, 262, 690); dome(250, 20, 165, 262, 740); dome(170, -330, 150, 262, 640); dome(-290, -230, 150, 262, 640); dome(-420, 220, 125, 262, 470); dome(405, 230, 130, 262, 480); dome(410, -230, 125, 262, 500); dome(130, 420, 130, 262, 450); dome(-150, 430, 115, 262, 430); dome(-80, -500, 125, 262, 520); dome(110, -140, 145, 560, 940); dome(-170, -90, 140, 560, 880); /* its children, drifting off by themselves */ puff(600, 372, -430, 66, 5); puff(-585, 452, 360, 60, 5); puff(560, 560, 330, 44, 4); puff(-600, 640, -240, 40, 4); puff(300, 420, 640, 50, 4);

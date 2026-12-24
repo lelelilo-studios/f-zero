@@ -9,6 +9,7 @@ export function decode(m, b) {
   if (fine) o += nv * 4;
   for (let i = 0; i < nv; i++) { let x = O[0][i] / Q - 1, z = O[1][i] / Q - 1; const y = 1 - Math.abs(x) - Math.abs(z); if (y < 0) { const t = x; x = (1 - Math.abs(z)) * (t >= 0 ? 1 : -1); z = (1 - Math.abs(t)) * (z >= 0 ? 1 : -1); } const l = K / Math.hypot(x, y, z); nor[i * 4] = Math.round(x * l); nor[i * 4 + 1] = Math.round(y * l); nor[i * 4 + 2] = Math.round(z * l); }
   for (let a = 0; a < 4; a++) { let p = 0; for (let i = 0; i < nv; i++) { const z = b[o++]; p = (p + ((z >> 1) ^ -(z & 1))) & 255; col[i * 4 + a] = p; } }
+  if (m.w) { let p = 0; for (let i = 0; i < nv; i++) { const z = b[o++]; p = (p + ((z >> 1) ^ -(z & 1))) & 255; nor[i * 4 + 3] = p >> 1; } }
   let hw = 0; for (let i = 0; i < ni; i++) { const v = hw - (b[o + i] | b[o + ni + i] << 8 | b[o + 2 * ni + i] << 16); idx[i] = v; if (v >= hw) hw = v + 1; }
   return { pos, nor, col, idx };
 }

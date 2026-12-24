@@ -18,11 +18,11 @@ def octa(n):
 def octa16(n):
     n = n/(np.abs(n).sum(1, keepdims=True)+1e-9); p = np.where(n[:, 1:2] >= 0, n[:, [0, 2]], (1-np.abs(n[:, [2, 0]]))*np.where(n[:, [0, 2]] >= 0, 1, -1)); return np.round((p*.5+.5)*65535).astype('u2')
 def encode(v, n, f, c, fine=False):
-    """v float positions, n unit normals, f faces, c (nv,4) 0..1 -> dict(meta), bytes"""
+    """v float positions, n unit normals, f faces, c (nv,4) 0..1 -> dict(meta), bytes. A fifth column of c travels in the spare byte of the normal"""
     o, f = reorder(v, f); v, n, c = v[o], n[o], c[o]; lo, hi = v.min(0), v.max(0); q = np.round((v-lo)/(hi-lo+1e-9)*65535).astype('u2')
     x = f.ravel(); hw = np.maximum.accumulate(np.concatenate([[-1], x]))[:-1]+1; code = (hw-x).astype('u4'); assert code.max() < 2**24
     raw = planes(delta16(q))+(planes(delta16(octa16(n))) if fine else planes(delta8(octa(n))))+planes(delta8(np.round(np.clip(c, 0, 1)*255).astype('u1')))+planes(code.astype('<u4'))[:3*len(x)]
-    z = zlib.compress(raw, 9); return dict(**({'n16': 1} if fine else {}), nv=len(v), ni=len(x), lo=lo.round(3).tolist(), hi=hi.round(3).tolist(), raw=len(raw)), z
+    z = zlib.compress(raw, 9); return dict(**({'n16': 1} if fine else {}), **({'w': 1} if c.shape[1] > 4 else {}), nv=len(v), ni=len(x), lo=lo.round(3).tolist(), hi=hi.round(3).tolist(), raw=len(raw)), z
 
 def save(path, data, chunk=786432):
     """One file of base64 lines inside JSON: the page host serves JSON to everyone but .bin only to signed-in members."""

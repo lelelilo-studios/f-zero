@@ -26,7 +26,7 @@ export class ChaseCam {
     this.lat = lerp(this.lat, -(vis.steer * .30 + (c.abR - c.abL) * .32), k || damp(6, dt));                    // it leads a hand's breadth into the turn
     // out of the sky into the sea: over the last of the fall the view drops back a little, so that there is time to see the water open, and it goes in through the same hole. All
     // of it hangs on the place on the road, so it is one unbroken movement at any speed
-    const q0 = this.track.delta(vis.s, this.track.sea2[0]), e0 = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * x * (x * (x * 6 - 15) + 10); }, hang = e0(-260, 20, q0) * (1 - e0(20, 210, q0));
+    const q0 = this.track.delta(vis.s, this.track.sea2[0]), e0 = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * x * (x * (x * 6 - 15) + 10); }, hang = this.track.sea2[0] < 0 ? 0 : e0(-260, 20, q0) * (1 - e0(20, 210, q0));
     if (this.mode === 1) { this.pos.copy(P).addScaledVector(F, 1.7).addScaledVector(vis.up, .78); this.look.copy(this.pos).addScaledVector(F, 20).addScaledVector(vis.up, -.9); }
     else {
       const far = this.mode === 2 ? 1.45 : 1, s = back ? -1 : 1, pitch = Math.atan(HORIZON * th), d = (6.1 + this.boost * .9 + this.air * .8 + punch * 2.1) * far / th + hang * 4, H = Math.min(d, d - hang * 2.4) * Math.tan(pitch + Math.atan(SEAT * th)), g = 1 - this.air;

@@ -42,7 +42,7 @@ export class Pipeline {
     });
   }
   /** build what was only noted, one after another. breath: how to let the picture move on in between */
-  async rest(breath) { this.warm(this.air, this.cumulus); await breath(); for (const f of this.wait.splice(0)) { f(); await breath(); } this.rested = true; }
+  async rest(breath) { this.warm(...[this.air, this.cumulus].filter(Boolean)); await breath(); for (const f of this.wait.splice(0)) { f(); await breath(); } this.rested = true; }
   /** are the shaders of just these materials ready? */
   ready(mats) { return mats.every(m => this.gl.properties.get(m).currentProgram?.isReady() ?? true); }
   /** how much of what warm() began is finished, 0..1 */
@@ -69,6 +69,7 @@ export class Pipeline {
     this.casters.forEach((m, i) => m.material = sw[i]); U.uShadowS.value = this.sS.depthTexture; U.uShadow0.value = this.s0.depthTexture; U.uShadow1.value = this.s1.depthTexture;
   }
   renderShadows(focus) {
+    if (this.staticDirty && this.sunBox) { /* a world too long for one sun map: the map covers the stretch ahead, and whoever moved sunBox asked for a new one */ const b = this.sunBox; this.aim(b.x, b.y, b.z, b.w, b.h, -b.d, b.d, this.sS, U.uShadowMS, U.uShadowTS, .22, true); this.depthPass(this.sS, [LAYER.STATIC]); this.staticDirty = false; }
     if (this.staticDirty) { const B = this.bounds || [-1500, 1500, -1500, 1500, 0, 190], L = U.uSunDir.value, r = new THREE.Vector3(0, 1, 0).cross(L).normalize(), u = L.clone().cross(r); let a = [1e9, -1e9], b = [1e9, -1e9], z = [1e9, -1e9], p = new THREE.Vector3(); for (const x of [B[0], B[1]]) for (const y of [B[4], B[5]]) for (const zz of [B[2], B[3]]) { p.set(x, y, zz); for (const [q, v] of [[a, p.dot(r)], [b, p.dot(u)], [z, p.dot(L)]]) { q[0] = Math.min(q[0], v); q[1] = Math.max(q[1], v); } }
       const c = new THREE.Vector3().addScaledVector(r, (a[0] + a[1]) / 2).addScaledVector(u, (b[0] + b[1]) / 2).addScaledVector(L, z[1] + 10); this.aim(c.x, c.y, c.z, (a[1] - a[0]) / 2, (b[1] - b[0]) / 2, 0, z[1] - z[0] + 20, this.sS, U.uShadowMS, U.uShadowTS, .5, false); this.depthPass(this.sS, [LAYER.STATIC]); this.staticDirty = false; }
     this.aim(focus.x, focus.y, focus.z, 26, 26, -120, 160, this.s0, U.uShadowM0, U.uShadowT0, .035, true); this.depthPass(this.s0, [LAYER.DYNAMIC, LAYER.NEARCAST]);
@@ -165,7 +166,7 @@ export class Pipeline {
   render(dt, t, focus, at = -1e9) {
     const { gl, cam, scene } = this; this.alloc(); gl.info.reset(); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); U.uTime.value = t; U.uCam.value.setFromMatrixPosition(cam.matrixWorld); scene.updateMatrixWorld(); if (this.staticDirty) this.world?.(this.cam, -1e9);
     // the eye as the ground sees it: the same place on the map, but as high up as this piece of road stands for
-    const far = this.fcam, y = cam.getWorldPosition(new THREE.Vector3()), vy = altitude(y.y); far.copy(cam, false); far.matrixAutoUpdate = far.matrixWorldAutoUpdate = false; far.near = y.y > 430 ? Math.min(300, (y.y - 420) * .7) : cam.near; far.updateProjectionMatrix(); far.matrixWorld.copy(cam.matrixWorld); far.matrixWorld.elements[13] = vy; far.matrix.copy(far.matrixWorld); far.position.set(y.x, vy, y.z); far.matrixWorldInverse.copy(far.matrixWorld).invert();
+    const far = this.fcam, y = cam.getWorldPosition(new THREE.Vector3()), vy = altitude(y.y); far.copy(cam, false); far.matrixAutoUpdate = far.matrixWorldAutoUpdate = false; far.near = y.y > 430 && this.air ? Math.min(300, (y.y - 420) * .7) : cam.near; far.updateProjectionMatrix(); far.matrixWorld.copy(cam.matrixWorld); far.matrixWorld.elements[13] = vy; far.matrix.copy(far.matrixWorld); far.position.set(y.x, vy, y.z); far.matrixWorldInverse.copy(far.matrixWorld).invert();
     const dirty = this.staticDirty; if (dirty) this.cull?.(null); this.renderShadows(focus); if (this.air && !this.air.ready && y.y > AIR - 260) { /* the ground from above is only photographed when it is about to be seen from there */ if (!dirty) { this.world?.(cam, -1e9); this.cull?.(null); } this.ocean?.update(t); this.air.capture(this, this.q.lite ? 1024 : 2048); } this.cull?.(far); this.world?.(cam, at); this.ocean?.update(t); if (this.ocean && this.q.refl > 0) this.renderReflection();
     const VP = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), iVP = VP.clone().invert(); { const v = far.matrixWorldInverse.clone().setPosition(0, 0, 0); OU.uRay.value.multiplyMatrices(cam.projectionMatrix, v).invert(); }
     this.clouds?.render(far, 'main', this.rw, this.rh, ...this.q.cloud); cam.layers.set(LAYER.MAIN); gl.setRenderTarget(this.hdr); gl.setClearColor(0, 0); gl.clear(true, true, false);

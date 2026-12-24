@@ -1,6 +1,12 @@
 # Overtide
 
-An anti-gravity racer that runs in the browser. One circuit, Saltglass Strait: 26 km of suspended road through a karst archipelago at golden hour: down a glass tube along the sea floor, through a mountain, down a stretched corkscrew, over a loop as tall as a tower, then half a minute's climb through a thundercloud to the edge of space and one long fall back into the open sea. Twelve craft, three laps of a little under two minutes each.
+An anti-gravity racer that runs in the browser. Two circuits, on two planets. Twelve craft, three laps.
+
+**Saltglass Strait**, on Tidewater: 26 km of suspended road through a karst archipelago at golden hour: down a glass tube along the sea floor, through a mountain, down a stretched corkscrew, over a loop as tall as a tower, then half a minute's climb through a thundercloud to the edge of space and one long fall back into the open sea. A lap is a little under two minutes.
+
+**Redwake Rift**, on Ochra, a ringed desert world whose seas dried up: 16 km down a slot canyon where the light comes in shafts, over dunes in two long jumps, through the ribs of something that once swam there, into the wall of a dust storm, round the outside of an old water main hung over a gorge, down a helix cut into a sinkhole, and through a cave lined with crystals, then up a crack in the cliff and home between the sails. A lap is about a minute and a half.
+
+Choose under Circuits in the menu, or with `?track=redwake` in the address.
 
 ```
 npm start        # serves the folder on http://localhost:8080
@@ -31,6 +37,7 @@ There is no build step. It needs a browser with WebGL2 and a real graphics card.
 - **Read the hull.** The bar beside the speed is what is left of it. Blows leave dents, bare metal and holes where they fell, and pieces come off. Repairs put them back.
 - **They hit back.** A rival's flank glows red just before it rams, and that edge of the screen with it. Lift, dodge or spin.
 - **Use the whole tube.** The road under the sea goes all the way round: two pads and a charging strip are up on the walls, and another pad is on the ceiling.
+- **Go round the outside.** On Redwake's Old Main the road is the outside of the pipe: its pads and its charging strip are on the sides and underneath.
 - **Tuck in.** Drafting is faster and mends the hull.
 - **Mind the one behind.** The field races as a pack around you. The arrow at the bottom of the screen shows who is closing in, on which side and by how much. Win easily and the results screen offers a harder field.
 
@@ -48,10 +55,14 @@ Twelve pillows race, each cut from its own cloth: felt, chunky knit, velvet, cor
 | `src/audio.js` | The mix: drive, wind, water and rivals as loops that follow the race, blows and signals from one sound bank, the score in two stems, the pilots' voices |
 | `src/pilots.js`, `src/gfx/pilot.js` | The twelve pillows who race: who they are, their cloth, how they lean, look round, cheer and bail out |
 | `src/sew.js` | Icons, keycaps, faces and the stitched line of the lap for menus and loading screen |
+| `src/circuit.js`, `src/worlds/` | The circuits, which one this page flies, and what Ochra is put together from. Only one world is ever loaded |
+| `src/gfx/rift.js`, `riftworks.js`, `ringsky.js`, `storm.js` | Ochra: its rock and sand, everything built on it, the ring and moons, the dust storm |
 | `src/gfx/` | Renderer: ocean, sea floor and sandbanks, waterfalls, sky, the big cloud, fair-weather cloud, the air and the planet from any height, rock, plants, villages and boats, track, craft, damage and wrecks, effects, post |
 | `tools/` | Everything that made the assets, plus test drivers |
 
-`tools/keybot.mjs` flies with on/off keys, reaction delay and a wobbly line to judge difficulty. `tools/play.cjs` drives the real page with real key events. `tools/clear.cjs` tests every solid object against the space the craft fly through and fails if anything stands in the road. `tools/build_city.py` draws the city plan (streets, roofs, hills) the town is raised from. `?dev` in the address loads a harness for stills.
+`tools/keybot.mjs` flies with on/off keys, reaction delay and a wobbly line to judge difficulty. `tools/play.cjs` drives the real page with real key events. `tools/clear.cjs` tests every solid object against the space the craft fly through and fails if anything stands in the road. `tools/build_city.py` draws the city plan (streets, roofs, hills) the town is raised from. `?dev` in the address loads a harness for stills. Most of them take `redwake` or `TRACK=redwake` for the second circuit.
+
+`tools/build_rift.py` lays out Redwake's road. `tools/build_ochra.py` carves the world round it (layered rock, canyon, sinkhole and cave as one volume), meshes it, and bakes its light: sun and sky over many bounces, the lamps, and every crystal in the cave. `tools/build_bones.py` sculpts the skull and the backbone, `tools/build_ochra_sky.py` the sky.
 
 `tools/bl_pilots.py` sews the pilots in Blender and photographs their portraits, `tools/build_cloth.py` weaves the cloth. `tools/make_sfx.py` builds every sound effect and `tools/make_music.py` the score, both from nothing; `tools/audiocheck.cjs` renders the sound of any stretch of the race to a file.
 

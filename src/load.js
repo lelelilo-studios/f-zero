@@ -1,6 +1,6 @@
 // Everything the game fetches goes through here, so that the loading screen counts what has really arrived, and so that nothing is unpacked or decoded where it would hold up the picture.
-import { THREE } from './gfx/lib.js'; import { FIRST } from './manifest.js'; import { decode, inflate } from './meshpack.js';
-const all = Object.values(FIRST).reduce((a, b) => a + b, 0); let got = 0, hear = null;
+import { THREE } from './gfx/lib.js'; import { FIRST as LISTS } from './manifest.js'; import { HERE } from './circuit.js'; import { decode, inflate } from './meshpack.js';
+const FIRST = LISTS[HERE.id], all = Object.values(FIRST).reduce((a, b) => a + b, 0); let got = 0, hear = null;
 export const listen = f => { hear = f; f(got / all); };
 /** one file as bytes. late: it is not needed for the title, so it gives way to everything else and is not counted */
 export async function get(url, late = false) {

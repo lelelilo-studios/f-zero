@@ -1,5 +1,6 @@
 import { THREE, U } from './gfx/lib.js';
-import { loadWorld } from './world.js';
+import { DRY } from './circuit.js';
+const { loadWorld } = await import(DRY ? './worlds/ochra.js' : './world.js');
 import { Race, DT, KMH } from './sim.js';
 import { ChaseCam, CineCam } from './camera.js';
 import { Stage } from './stage.js';

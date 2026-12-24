@@ -1,4 +1,4 @@
-"""Original score for OVERTIDE, synthesised from nothing: python3 tools/make_music.py race|title out.wav [beat.wav tune.wav]
+"""Original score for OVERTIDE, synthesised from nothing: python3 tools/make_music.py race|rift|title out.wav [beat.wav tune.wav]
 The race comes as two loops that add up to the whole: drums and bass, and everything that sings. Up in space the game lets the first one go.
 Everything is written below as (step, length, note) in sixteenths. No samples."""
 import sys, os, json, numpy as np, scipy.signal as ss
@@ -205,6 +205,88 @@ def race():
         if sec in ('I', 'K'): S.put('fx', S.t(bar + L - 4, 0), riser(64 * S.st), .40)
         bar += L
     return S, np.array(kicks), dict(loopStart=S.t(10, 0), loopEnd=S.t(90, 0))
+# ---- the other world: a tune over a drone, in the scale that has the step and a half in it, plucked by hand; big skins instead of a drum machine until the refrain opens up
+CD = {'D': (['D3', 'F#3', 'A3', 'D4', 'A4'], 'D'), 'Eb': (['Eb3', 'G3', 'Bb3', 'D4', 'G4'], 'D#'), 'Cm7': (['Eb3', 'G3', 'Bb3', 'C4', 'Eb4'], 'C'), 'Gm9': (['D3', 'G3', 'Bb3', 'D4', 'A4'], 'G'), 'Bb': (['D3', 'F3', 'Bb3', 'D4', 'F4'], 'A#'), 'F': (['C3', 'F3', 'A3', 'C4', 'G4'], 'F'), 'D5': (['D3', 'A3', 'D4', 'Eb4', 'A4'], 'D')}
+C_CH = ['D5', 'Eb', 'D', 'Cm7', 'Gm9', 'Eb', 'Cm7', 'D']; D_CH = ['Gm9', 'Eb', 'Bb', 'F', 'Gm9', 'Eb', 'Cm7', 'D']
+C_ME = [[(0, 3, 'D5'), (3, 3, 'Eb5'), (6, 2, 'F#5'), (8, 6, 'G5'), (14, 2, 'F#5')], [(0, 6, 'Eb5'), (6, 2, 'D5'), (8, 4, 'Eb5'), (12, 4, 'Bb4')], [(0, 3, 'A4'), (3, 3, 'D5'), (6, 2, 'F#5'), (8, 6, 'A5'), (14, 2, 'G5')], [(0, 4, 'G5'), (4, 2, 'Eb5'), (6, 2, 'D5'), (8, 7, 'C5')],
+        [(0, 3, 'D5'), (3, 3, 'G5'), (6, 2, 'A5'), (8, 4, 'Bb5'), (12, 4, 'A5')], [(0, 6, 'G5'), (6, 2, 'Eb5'), (8, 4, 'Bb4'), (12, 4, 'Eb5')], [(0, 4, 'Eb5'), (4, 4, 'G5'), (8, 4, 'C6'), (12, 4, 'Bb5')], [(0, 6, 'A5'), (6, 2, 'G5'), (8, 4, 'F#5'), (12, 4, 'Eb5')]]
+D_ME = [[(0, 6, 'D5'), (6, 6, 'G5'), (12, 4, 'Bb5')], [(0, 8, 'Bb5'), (8, 4, 'A5'), (12, 4, 'G5')], [(0, 6, 'F5'), (6, 6, 'Bb5'), (12, 4, 'D6')], [(0, 10, 'C6'), (10, 2, 'Bb5'), (12, 4, 'A5')], [(0, 6, 'Bb5'), (6, 6, 'D6'), (12, 4, 'G5')], [(0, 6, 'G5'), (6, 2, 'F5'), (8, 8, 'Eb5')], [(0, 4, 'Eb5'), (4, 4, 'G5'), (8, 4, 'Bb5'), (12, 4, 'C6')], [(0, 8, 'D6'), (8, 4, 'C6'), (12, 4, 'F#5')]]
+C_LO = [[(0, 12, 'D3'), (12, 4, 'A3')], [(0, 12, 'Bb3'), (12, 4, 'G3')], [(0, 10, 'F#3'), (10, 6, 'A3')], [(0, 8, 'G3'), (8, 8, 'Eb3')], [(0, 10, 'G3'), (10, 6, 'D3')], [(0, 10, 'Eb3'), (10, 6, 'G3')], [(0, 8, 'C4'), (8, 8, 'G3')], [(0, 8, 'A3'), (8, 8, 'F#3')]]
+D_LO = [[(0, 8, 'G3'), (8, 8, 'D3')], [(0, 8, 'G3'), (8, 8, 'Eb3')], [(0, 8, 'D3'), (8, 8, 'F3')], [(0, 8, 'A3'), (8, 8, 'F3')], [(0, 8, 'G3'), (8, 8, 'Bb3')], [(0, 8, 'Bb3'), (8, 8, 'G3')], [(0, 8, 'G3'), (8, 8, 'C4')], [(0, 12, 'A3'), (12, 4, 'F#3')]]
+def lute(m, dur, seed, vel=1., grace=0):                     # gut strings in pairs over a round wooden belly; now and then a note is hammered down from the one above it
+    n = int((dur + .5) * SR); t = np.arange(n) / SR; o = np.zeros((2, n))
+    for c in (0, 1):
+        x = pluck(hz(m) * (1 + (c - .5) * .0021), n, .9958, seed * 17 + c, .34 + .30 * vel)
+        if grace: k = int(.052 * SR); y = pluck(hz(m + grace) * (1 + (c - .5) * .0021), k, .985, seed * 23 + c, .5); x = np.concatenate([y * np.linspace(1, .35, k), x[:-k]])
+        x = filt(x, 110, 'high'); x = peak(peak(peak(x, 260, 5, 1.6), 1050, 3.5, 1.1), 3100, 2.5, 1.); o[c] = np.tanh(x * 2.1)
+    o += .22 * filt(rng.normal(size=n), [900, 4200], 'band') * np.exp(-t / .005) * vel; return o * env(n, .001, 1.1, .5, .22, dur) * .62 * vel
+def skin(f, d=.34, v=1.):                                    # a big frame drum: the hand, the skin, the wood
+    n = int(d * 3.2 * SR); t = np.arange(n) / SR; x = np.sin(2 * np.pi * np.cumsum(f * (1 + .55 * np.exp(-t / .022))) / SR) * np.exp(-t / d) + .42 * np.sin(2 * np.pi * f * 1.59 * t + .4) * np.exp(-t / (d * .42)) + .22 * np.sin(2 * np.pi * f * 2.14 * t) * np.exp(-t / (d * .25)); return np.tanh((x + .34 * filt(rng.normal(size=n), [300, 3400], 'band') * np.exp(-t / .010)) * 1.7) * .62 * v
+def slap(v=1.):
+    n = int(.16 * SR); t = np.arange(n) / SR; return np.tanh((filt(rng.normal(size=n), [900, 5200], 'band') * np.exp(-t / .016) + .5 * np.sin(2 * np.pi * 410 * t) * np.exp(-t / .03)) * 1.6) * .5 * v
+def shaker(v=1.):
+    n = int(.12 * SR); t = np.arange(n) / SR; return filt(rng.normal(size=n), [4600, 11000], 'band') * np.minimum(1, t / .018) * np.exp(-t / .030) * .34 * v
+def rift():
+    S = Song(160, 91, .10); form = [('I', 8), ('A', 16), ('B', 16), ('K', 16), ('A2', 16), ('B2', 16), ('T', 3)]; bar = 0; prev = midi('D4'); plo = midi('D3'); kicks = []; K = kick(); SN = [snare(1.), snare(.95), snare(1.)]; sk = [skin(62, .46), skin(88, .34), skin(124, .24)]
+    def kk(b, s, g=1.): S.put('drum', S.t(b, s), K, g); kicks.append(S.t(b, s))
+    for sec, L in form:
+        for i in range(L):
+            b = bar + i; T = i % 8; ref = sec[0] == 'B'; ch, root = CD[(D_CH if ref else C_CH)[T]]; R = bassroot(root); st = S.st; notes = [midi(x) for x in ch]; full = sec in ('A', 'B', 'A2', 'B2', 'T'); dr = midi('D2')
+            cut = {'I': 420 + i * 170, 'A': 1300, 'B': 3900, 'K': 800 + 130 * i, 'A2': 2100, 'B2': 4900, 'T': 1300}[sec]; S.put('pad', S.t(b, 0), supersaw([m + (12 if ref else 0) for m in notes[1:]], 16 * st, cut, a=.08 if ref else .5), .30 if ref else .17)
+            if not ref: S.put('cello', S.t(b, 0), cello(dr, dr, 16.4 * st), .34, .1)                                         # the drone
+            if ref:
+                for s_, l_ in [(0, 3), (3, 3), (6, 2), (8, 3), (11, 3), (14, 2)]: S.put('stab', S.t(b, s_), supersaw([notes[2] + 12, notes[3] + 12, notes[4] + 12], l_ * st * .5, 4600, a=.004, r=.12, d=.12, s=.35), .17)
+            # a second lute runs under the tune: three, three, two
+            if sec != 'K' or i >= 8:
+                for s_ in range(16):
+                    if s_ % 8 in (1, 4) and not ref: continue
+                    acc = s_ % 8 in (0, 3, 6); m = notes[[0, 1, 2, 3, 2, 1, 4, 3, 0, 2, 1, 3, 4, 2, 3, 1][s_]] + 12; q = {'I': .10 + .03 * i, 'K': .08 + .025 * (i - 8)}.get(sec, .26)
+                    if ref: S.play('arp', S.t(b, s_), arp(m, st * .8, 2900 + 1300 * np.sin((b * 16 + s_) * .09)), .17 * (1 if acc else .66), .45 * (-1) ** s_)
+                    else: S.play('keys', S.t(b, s_), lute(m, st * 1.5, b * 16 + s_, .9 if acc else .55), q * (1.1 if acc else .7), .5 * (-1) ** s_, 3., .12)
+            if full or (sec == 'I' and i >= 4):
+                P = [(0, 3, 0), (3, 3, 0), (6, 2, 12), (8, 3, 0), (11, 3, 7), (14, 2, 0)] if not ref else [(0, 5, 0), (6, 2, 0), (8, 2, 12), (10, 3, 0), (14, 2, 7)]
+                for s_, l_, o_ in P: S.put('sub', S.t(b, s_), sub(R, l_ * st * .90), .50); S.put('bass', S.t(b, s_), reese(R + 12 + o_, l_ * st * .86, 240, 1300 if not ref else 2200, 1 / (st * (3 if not ref else 4))), .27)
+            if sec == 'K' and i < 14: S.put('sub', S.t(b, 0), sub(R, 15 * st), .32)
+            # skins: the pattern leans on three, three, two; the drum kit joins for the refrains
+            if full or sec == 'I' or (sec == 'K' and i >= 8):
+                g = {'I': .25 + .08 * i, 'K': .30 + .07 * (i - 8), 'B': .55, 'B2': .62}.get(sec, 1.)
+                for s_, w, v in [(0, 0, 1.), (3, 1, .62), (6, 0, .84), (8, 0, .5), (10, 1, .72), (11, 2, .42), (12, 0, .78), (14, 1, .66), (15, 2, .5)] if T % 2 == 0 else [(0, 0, 1.), (3, 1, .6), (5, 2, .36), (6, 0, .86), (9, 2, .4), (10, 1, .7), (12, 0, .8), (13, 2, .5), (14, 1, .6), (15, 2, .55)]: S.play('drum', S.t(b, s_), sk[w], .50 * v * g, [-.12, .28, -.34][w], 3., .12)
+                for s_ in (4, 7, 13): S.play('hat', S.t(b, s_), slap(), .50 * g * (1 if s_ != 7 else .55), -.25, 3., .15)
+            if full or (sec == 'I' and i >= 4):
+                for s_ in range(16): S.play('hat', S.t(b, s_), shaker(1. if s_ % 8 in (0, 3, 6) else .5), .66, .35, 3.4, .18)
+                for s_ in ([0, 6] if not ref else [0, 10] if T % 4 != 3 else [0, 6, 10]): kk(b, s_, .82 if not ref else 1.)
+                if ref or sec == 'A2':
+                    fill = T == 7
+                    for s_ in ([4, 12] if not fill else [4, 10, 12, 14]): S.put('snare', S.t(b, s_), SN[b % 3], .95 if s_ in (4, 12) else .55)
+                    for s_, v in [(7, .18), (9, .24), (15, .2)]: S.play('snare', S.t(b, s_), snare(.62), v, 0., 3., .18)
+                    for s_ in range(0, 16, 2): S.play('hat', S.t(b, s_), hat(.016 if s_ % 4 == 0 else .055, .85, rng.uniform(.97, 1.03)), .42, -.2, 2.2, .14)
+                elif full: S.put('snare', S.t(b, 8), SN[b % 3], .78)
+            elif sec == 'K' and i >= 12:
+                for s_ in range(0, 16, 2 if i < 14 else 1): S.put('snare', S.t(b, s_), snare(.55), .10 + .07 * (i - 12) + .01 * s_)
+            if ref: S.put('choir', S.t(b, 0), choir(notes[1:4], 15.4 * st, .6 if sec == 'B2' else .3, .12), .66)
+            if sec == 'K' and i < 14: S.put('choir', S.t(b, 0), choir(notes[1:4], 15.6 * st, .05 * i, .5), .62)
+            if sec in ('I', 'A') and T % 2 == 0: S.put('choir', S.t(b, 0), choir([dr + 12, dr + 19], 31 * st, 0., .8), .40)
+            if (sec == 'A' and i >= 8) or sec in ('A2', 'B2', 'B'):
+                for s_, l_, nn in (D_LO if ref else C_LO)[T]: m = midi(nn); S.play('cello', S.t(b, s_), cello(plo if s_ or i else m, m, l_ * st * .97), .50, -.22, 4., .06); plo = m
+            if sec in ('A2', 'B2'):
+                r3 = R + 12 if R + 12 <= 52 else R
+                for s_, l_, mu in [(0, 2, 0), (2, 1, 1), (3, 2, 0), (5, 1, 1), (6, 2, 0), (8, 2, 0), (10, 1, 1), (11, 2, 0), (13, 1, 1), (14, 2, 0)] if sec == 'A2' else [(0, 6, 0), (6, 5, 0), (11, 5, 0)]: S.put('gtr', S.t(b, s_), guitar([r3, r3 + 7, r3 + 12] if not mu else [r3, r3 + 7], l_ * st * .95, mu, b * 16 + s_), .54)
+            M = C_ME[T] if sec in ('A', 'A2', 'T', 'K') and not (sec == 'K' and i >= 8) else D_ME[T] if ref else None
+            if M:
+                low = 12 if sec in ('T', 'K') or sec == 'A' and i < 8 else 0
+                if i in (0, 8): prev = midi(M[0][2]) - low - 1
+                for j, (s_, l_, nn) in enumerate(M):
+                    m = midi(nn) - low
+                    if ref or sec == 'A2': S.play('lead', S.t(b, s_), lead(prev, m, l_ * st * .96, st, 1., False), .55 * (1.06 if s_ % 8 == 0 else .97), 0., 2.5, .04)
+                    if not ref: S.play('keys', S.t(b, s_), lute(m, l_ * st * 1.15, b * 40 + j, 1., 1 if j % 3 == 1 and l_ > 2 else 0), .92 if sec != 'A2' else .55, -.05, 4., .07)
+                    if not ref and l_ >= 6:                       # what is held is kept alive with the plectrum
+                        for q in range(2, l_, 1): S.play('keys', S.t(b, s_ + q), lute(m, st * .8, b * 40 + j * 7 + q, .5 + .05 * q), .34, -.05, 5., .15)
+                    prev = m
+        if sec in ('A', 'B', 'A2', 'B2', 'T'): S.put('crash', S.t(bar, 0), crash(), .55); S.put('drum', S.t(bar, 0), boom(), .66)
+        if sec in ('A', 'A2', 'B', 'B2'): S.put('crash', S.t(bar + 8, 0), crash(.8), .34)
+        if sec in ('I', 'K'): S.put('fx', S.t(bar + L - 4, 0), riser(64 * S.st), .36)
+        bar += L
+    return S, np.array(kicks), dict(loopStart=S.t(10, 0), loopEnd=S.t(90, 0))
 def title():
     S = Song(87, 34); plo = midi('E3')
     for b in range(34):
@@ -235,11 +317,11 @@ def mix(S, kicks, soft):                                     # -> (whole, drums 
     x, y = tone(x), tone(y); p = np.abs(x).max(); x /= p; y /= p; dr = 1.25 if not soft else 1.1; z = np.tanh(x * dr) / np.tanh(dr); z = limiter(z * (1.06 if not soft else .8), .93, 200, .0004); k = np.where(np.abs(x) > 1e-7, z / np.where(np.abs(x) > 1e-7, x, 1), 1.06 * dr / np.tanh(dr)); y = y * k; return z, y, z - y
 if __name__ == '__main__':
     from scipy.io import wavfile
-    which, out = sys.argv[1], sys.argv[2]; S, k, loop = (race if which == 'race' else title)(); A = mix(S, k, which == 'title'); end = int((loop['loopEnd'] + S.st * 6) * SR); X = int(.045 * SR); i0, i1 = round(loop['loopStart'] * SR), round(loop['loopEnd'] * SR); w = np.linspace(0, 1, X)
+    which, out = sys.argv[1], sys.argv[2]; S, k, loop = dict(race=race, rift=rift, title=title)[which](); A = mix(S, k, which == 'title'); end = int((loop['loopEnd'] + S.st * 6) * SR); X = int(.045 * SR); i0, i1 = round(loop['loopStart'] * SR), round(loop['loopEnd'] * SR); w = np.linspace(0, 1, X)
     for y in A: seam = y[:, i1:i1 + 6000].copy(); y[:, i1 - X:i1] = y[:, i1 - X:i1] * np.sqrt(1 - w) + y[:, i0 - X:i0] * np.sqrt(w); y[:, i1:i1 + 6000] = y[:, i0:i0 + 6000]   # comes round without a step
     x = A[0][:, :end]; x[:, -400:] *= np.linspace(1, 0, 400)
     for f, y in zip([a for a in sys.argv[3:5] if a.endswith('.wav')], A[1:]): y = y[:, :end]; y[:, -400:] *= np.linspace(1, 0, 400); wavfile.write(f, SR, (np.clip(y.T * .8, -1, 1) * 32767).astype(np.int16)); print(os.path.basename(f), 'peak', round(float(np.abs(y).max() * .8), 2))   # at .8: apart, either can stand taller than the two together
     wavfile.write(out, SR, (np.clip(x.T, -1, 1) * 32767).astype(np.int16)); print(json.dumps(dict(which=which, seconds=round(x.shape[1] / SR, 2), **loop)), 'rms', [round(float(20 * np.log10(np.sqrt((v ** 2).mean()) + 1e-9)), 1) for v in np.array_split(x.mean(0), 11)])
-    m = x.mean(0)[int(20 * SR):int(60 * SR)] if which == 'race' else x.mean(0); f, P = ss.welch(m, SR, nperseg=16384); print('bands', {c: round(float(10 * np.log10(P[(f > c / 1.414) & (f < c * 1.414)].sum() * (f[1]))), 1) for c in (45, 90, 180, 360, 720, 1440, 2880, 5760, 11520)}, 'crest', round(float(20 * np.log10(np.abs(m).max() / np.sqrt((m ** 2).mean()))), 1))
+    m = x.mean(0)[int(20 * SR):int(60 * SR)] if which != 'title' else x.mean(0); f, P = ss.welch(m, SR, nperseg=16384); print('bands', {c: round(float(10 * np.log10(P[(f > c / 1.414) & (f < c * 1.414)].sum() * (f[1]))), 1) for c in (45, 90, 180, 360, 720, 1440, 2880, 5760, 11520)}, 'crest', round(float(20 * np.log10(np.abs(m).max() / np.sqrt((m ** 2).mean()))), 1))
     if '-s' in sys.argv:
         for q, v in S.bus.items(): print(q, round(float(20 * np.log10(np.sqrt((v ** 2).mean()) + 1e-9)), 1), 'peak', round(float(np.abs(v).max()), 2))

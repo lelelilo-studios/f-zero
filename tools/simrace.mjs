@@ -1,7 +1,7 @@
 // headless race: node tools/simrace.mjs [level] [seed] [ship]
 import fs from 'fs'; import { Track } from '../src/track.js'; import { Race, DT, KMH } from '../src/sim.js';
-const t = new Track(JSON.parse(fs.readFileSync(new URL('../assets/track.json', import.meta.url))));
-const [lv = 1, seed = 7, ship = 0] = process.argv.slice(2).map(Number);
+const RIFT = process.argv.includes('rift'), t = new Track(JSON.parse(fs.readFileSync(new URL(RIFT ? '../assets/ochra/track.json' : '../assets/track.json', import.meta.url))));
+const [lv = 1, seed = 7, ship = 0] = process.argv.slice(2).filter(a => a !== 'rift').map(Number);
 const r = new Race(t, { level: lv, seed, ship }); r.autopilot(true);
 const ev = {}, sec = {}; let vmax = 0, T0 = performance.now(), prev = null, nan = false;
 while (r.time < 260 && !r.craft.every(c => c.finished)) { r.step(DT); for (const c of r.craft) { for (const [e, v] of c.ev) { ev[e] = (ev[e] || 0) + 1; if (e === 'wall' || e === 'fall' || e === 'wreck') { const k = e + ':' + t.sectionAt(c.s); sec[k] = (sec[k] || 0) + 1; } } c.ev.length = 0; if (!(c.speed >= 0)) nan = true; }
