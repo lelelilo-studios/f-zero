@@ -283,7 +283,7 @@ impl Game {
         if st == St::Garage { self.race.time = -9.; self.race.step_by(DT); self.race.me_mut().thrust_vis = 0.12; }
         let me = self.race.player; self.stage.see(&mut self.g, &self.race, &self.p.cam); let vis: Vis = self.stage.fleet[me].vis;
         if st == St::Garage { // the craft stands in the middle of whatever room the figures and the pilot leave
-            let s = 0.55 + (self.t * 0.22).sin() * 0.55; let [l, r, hi, lo] = self.ui.room(); let (w, h) = window_size(); let (up, asp) = (h > w, h / w); let room = (r - l).max(0.2); self.offset(0.5 - (l + r) / 2. - if up { 0. } else { 0.010 }, 0.5 - if up { (hi + lo) * 0.5 } else { hi * 0.40 + lo * 0.60 }); CineCam::orbit(&mut self.p.cam, &vis, 0.42 + s * 0.62, if up { 9.2 * asp } else { 7.1 / room }, 1.9 + 0.5 * (self.t * 0.17).sin(), 36., 0., 0.55);
+            let s = 0.55 + (self.t * 0.22).sin() * 0.55; let [l, r, hi, lo] = self.ui.room(); let (w, h) = window_size(); let (up, asp) = (h > w, h / w); let room = (r - l).max(0.2); self.offset(0.5 - (l + r) / 2. - if up { 0. } else { 0.010 }, 0.5 - if up { (hi + lo) * 0.5 } else { hi * 0.40 + lo * 0.60 }); CineCam::orbit(&mut self.p.cam, &vis, 0.42 + s * 0.62, if up { 11.4 * asp.min(2.) } else { 7.1 / room }, 1.9 + 0.5 * (self.t * 0.17).sin(), 36., 0., 0.55);
         } else { self.p.cam.view = None; }
         if st == St::Intro && (!self.intro_cam() || self.skip && self.t > 0.3) && self.t > 0.1 { self.skip = false; self.ishot = -1; self.begin_grid(); }
         if self.st == St::Race || frozen {

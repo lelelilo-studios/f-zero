@@ -116,15 +116,18 @@ body.touch .map{bottom:auto;top:20rem;width:13rem;height:13rem}body.touch .spd{b
 #results .scrim{background:linear-gradient(90deg,rgba(4,9,13,.72) 0,rgba(4,9,13,.72) 64%,rgba(4,9,13,0) 82%)}#results .sheet{top:1.7rem}.big{gap:1.8rem}.big .x{font-size:5.2rem}.big h3.x{font-size:3.6rem}.big div{padding-bottom:.2rem}.big p{font-size:1.15rem;margin-top:.35rem}table{font-size:1.08rem;margin-top:.8rem}td,th{padding-top:.1rem;padding-bottom:.1rem}#results .menu{margin-top:.7rem}#results .menu button{font-size:1.45rem}#results .foot{display:none}
 .pos{left:3rem;top:2rem}.pos .x{font-size:6.6rem}.pos sup{font-size:2rem}.lap{left:3rem;top:8.3rem;font-size:1.2rem;min-width:13rem}.near{left:3rem;top:10.6rem;min-width:13rem;font-size:1.05rem}
 .tim{right:3rem;top:2.2rem}.tim .t{font-size:3.6rem}.tim p{font-size:1.1rem;margin-top:.45rem}.spd{right:3rem;bottom:2.2rem;width:20rem}.spd .n{font-size:7rem}.map{left:2.4rem;bottom:1.6rem;width:13rem;height:13rem}.sec{bottom:3.5rem;font-size:1.25rem}
-body.touch .map{top:11.4rem;width:11rem;height:11rem}body.touch .spd{top:9.6rem}
+body.touch .map{top:11.4rem;width:11rem;height:11rem}body.touch .spd{top:9.6rem}body.touch .tim p:not(.alt){display:inline-block;margin-left:1.6rem}
 }
 /* ---- narrow windows: a phone held upright */
+@media (max-width:560px) and (max-height:760px){.worlds{gap:1.4rem;margin-top:1.2rem}.world img{aspect-ratio:3/1!important}.world p{display:none}.world h4{font-size:2.8rem!important}.world b{margin-top:.4rem!important}}
+@media (max-width:380px){#garage .opts{column-gap:1rem}.arrows b::after{margin-left:.3em}}
 @media (max-width:560px){
 .pil{right:3rem;left:4rem;bottom:27rem;width:auto;display:grid;grid-template-columns:8rem 1fr;column-gap:1.4rem;align-items:end}.pil img{width:8rem;height:9rem;margin:0;grid-row:1/4}.pil h3{font-size:2.6rem}.pil p{margin-top:.4rem;font-size:1.08rem;min-height:2.9rem}
 .worlds{flex-direction:column;gap:2rem;margin-top:1.6rem}.world{width:auto;max-width:none}.world img{aspect-ratio:21/9}.world small{margin-top:.8rem}.world h4{font-size:3.2rem}.world p{min-height:0;margin-top:.6rem;font-size:1.15rem}.world b{margin-top:.7rem}#fade .now{left:4rem;right:3rem;bottom:4rem}
 .col,.foot,#card .in{left:4rem}.col{width:auto;right:3rem}.sheet,.opts{left:4rem;right:3rem}.menu button::before{left:-2.7rem}.menu button.sel::before{width:1.9rem}.foot{flex-wrap:wrap;gap:.6rem 1.8rem}
-#title h1{font-size:10rem}#garage .col{bottom:18rem;width:auto}#garage .nm{font-size:7.6rem}.opts{flex-wrap:wrap;gap:1.6rem}.opt{min-width:0;flex:1}.opt.go{flex:1 0 100%}#card .x{font-size:5.6rem}#card p{font-size:1.3rem;gap:1.8rem}
+#title h1{font-size:10rem}#garage .col{top:7.4rem;bottom:18rem;width:auto;justify-content:flex-start;margin-top:env(safe-area-inset-top,0px)}#garage .foot{margin-top:env(safe-area-inset-top,0px)}#garage .nm{font-size:7.6rem}#garage .bl{margin-top:1rem;max-width:none;font-size:1.3rem}#garage .stats{margin-top:1.5rem;grid-template-columns:auto 1fr 2rem auto 1fr 2rem;column-gap:.9rem}body.touch #garage .opts{bottom:3rem}body.touch .pil{bottom:21rem}.opt b{white-space:nowrap;font-size:1.6rem}#garage::before{content:"";position:absolute;inset:0 0 auto;height:46%;background:linear-gradient(rgba(4,9,13,.74) 0,rgba(4,9,13,.62) 55%,rgba(4,9,13,0))}.opts{flex-wrap:wrap;gap:1.6rem}.opt{min-width:0;flex:1}.opt.go{flex:1 0 100%}#card .x{font-size:5.6rem}#card p{font-size:1.3rem;gap:1.8rem}
 .panel h3{font-size:4.2rem}.sheet{top:3.4rem}.help{grid-template-columns:1fr;gap:2.4rem;margin-top:2rem}.help dl{font-size:1.2rem;gap:.5rem 1.8rem}.help ul{gap:.9rem}.help li{font-size:1.14rem}.help li b{font-size:1.24rem}
+body.touch #circuits .foot{bottom:auto;left:auto;right:3rem;top:2.4rem;margin:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 0}
 .set .row{grid-template-columns:1fr auto}.set .row small{grid-column:1/-1;margin-top:.2rem}.set .row small:empty{display:none}
 #results .scrim{background:rgba(4,9,13,.6)}table{width:100%;font-size:1.2rem}td:nth-child(3),th:nth-child(3){display:none}td,th{padding-right:.6rem}td:nth-child(n+4),th:nth-child(n+4){padding-left:.6rem}#results .menu{gap:2.2rem}#results .menu button{font-size:1.6rem}
 .pos{left:2rem}.pos .x{font-size:7rem}.lap,.near{left:2rem;min-width:13rem}.tim{right:2rem}.tim .t{font-size:3.8rem}.spd{right:2rem;width:18rem}.spd .n{font-size:7.4rem}.map{left:1.4rem;width:14rem;height:14rem}.tip{white-space:normal;width:32rem;text-align:center;top:41%}.lights{top:33%}.sec{bottom:19rem}
@@ -133,5 +136,5 @@ body.touch .map{top:11.4rem;width:11rem;height:11rem}body.touch .spd{top:9.6rem}
 /* ---- a phone with a notch and round corners: nothing one reads or presses goes under them */
 .pos,.lap,.near,.map,.kos,.col,.foot,#card .in,.sheet,.opts,#fade .now,#touch .st{margin-left:env(safe-area-inset-left,0px)}
 .tim,.spd,.pil,.sheet,.opts,#touch button{margin-right:env(safe-area-inset-right,0px)}
-.foot,.opts,.pil,#card .in,.sheet,#fade .now,#touch .st,#touch button:not(.pa){margin-bottom:env(safe-area-inset-bottom,0px)}
+.foot,.opts,.pil,#card .in,.sheet,#fade .now{margin-bottom:env(safe-area-inset-bottom,0px)}#touch .st,#touch button:not(.pa){margin-bottom:max(0px,env(safe-area-inset-bottom,0px) - 1.6rem)}
 .pos,.lap,.near,.tim,.sheet,body.touch .map,body.touch .spd,body.touch .kos,.lights,.tip,#touch .pa{margin-top:env(safe-area-inset-top,0px)}
