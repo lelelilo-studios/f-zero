@@ -26,7 +26,7 @@ pub fn billow_noise(g: &mut Gfx) -> Tex { let n = g.gpu.texture(TexDesc::target(
 enum Eye { Main, Mirror, Above }
 struct Walk { size: (u32, u32), m: [Tex; 4], p: Tex }
 
-pub struct Clouds { pub n3: Tex, /** where the road goes in and comes out, metres along it */ pub s0: f64, pub s1: f64, /** it has drifted off */ pub away: bool, c: V3, leg: Vec<[f64; 3]>, age: Vec<f64>, open: Tex, half: Vec<f64>, march: Mat, pack: Mat, walk: [Walk; 3], lo: V3, hi: V3 }
+pub struct Clouds { pub n3: Tex, /** where the road goes in and comes out, metres along it */ pub s0: f64, pub s1: f64, /** it has drifted off */ pub away: bool, leg: Vec<[f64; 3]>, age: Vec<f64>, open: Tex, half: Vec<f64>, march: Mat, pack: Mat, walk: [Walk; 3], lo: V3, hi: V3 }
 impl Clouds {
     /// where the road is at each height: x, z, metres along it
     fn legs(track: &Track) -> Vec<[f64; 3]> { let (a, turn1) = (track.sky.a, track.sky.turn1); let mut s = a; (0..LEGS).map(|i| { let y = Y0 + (i as f64 + 0.5) / LEGS as f64 * YH; while s < turn1 && track.frame(s).p.y < y { s += 2.; } let f = track.frame(s).p; [f.x, f.z, s] }).collect() }
@@ -39,7 +39,7 @@ impl Clouds {
         let n3 = billow_noise(g); g.pic(SH, "tN3", n3); let march = g.mat("cloud_march"); let t = g.gpu.texture(d, Some(&half_bytes(leg.iter().flat_map(|q| [q[0] - c.x, q[1] - c.z, 3e4, 3e4])))); g.pic(march, "tLeg", t); let half = vec![0.; LEGS * 4]; let open = g.gpu.texture(d, Some(&half_bytes(half.iter().copied()))); g.pic(march, "tOpen", open);
         g.put3(march, "uC", c); g.put(SH, "uGl", &[0.; 16]); g.put(SH, "uGlC", &[0.; 12]); let vol = Self::bake(g, n3); g.pic(march, "tVol", vol); let pack = g.mat("cloud_soft"); g.put1(pack, "uSoft", 1.);
         let mk = |g: &mut Gfx| { let t = |g: &mut Gfx| g.gpu.texture(TexDesc::target(4, 4, Fmt::Rgba16F, Samp::EDGE), None); Walk { size: (4, 4), m: [(); 4].map(|_| t(g)), p: t(g) } }; let walk = [(); 3].map(|_| mk(g)); g.warm_full(march, &Self::four(&walk[0])); g.warm_full(pack, &Target::to(walk[0].p));
-        let h = v3(HALF, YH / 2., HALF); Clouds { n3, s0: leg[0][2], s1: l[2], away: false, c, leg, age: vec![99.; LEGS], open, half, march, pack, walk, lo: c - h, hi: c + h }
+        let h = v3(HALF, YH / 2., HALF); Clouds { n3, s0: leg[0][2], s1: l[2], away: false, leg, age: vec![99.; LEGS], open, half, march, pack, walk, lo: c - h, hi: c + h }
     }
     fn four(w: &Walk) -> Target { Target { color: w.m.map(|t| (t, 0, 0)).to_vec(), clear: Some([0.; 4]), ..Default::default() } }
     fn bake(g: &mut Gfx, n3: Tex) -> Tex {

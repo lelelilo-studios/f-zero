@@ -52,7 +52,7 @@ impl Default for Glow { fn default() -> Glow { Glow { magenta: 0., flow: 0., flo
 pub struct Seen<'a> {
     /// the hull's place, scale and all, and which way it leans; `vis` is the same without the leaning
     pub root: M4, pub origin: V3, pub right: V3, pub up: V3, pub vis: &'a Vis, pub hidden: bool, /** one of its shapes is on */ pub drawn: bool, pub thr: f64, pub spin_dir: f64, pub flame: [f64; 3], /** uNear: how close to the lens it begins to fade; 0: it does not */ pub near: f64,
-    /// the sheath of light over the hull: program craft_aura or whatever takes uE, uF and uFR
+    /// the sheath of light over the hull: program `aura`
     pub aura: Node, pub aura_mat: Mat, pub glow: &'a mut Glow,
 }
 /// whatever draws a craft
@@ -61,7 +61,6 @@ pub trait Flyer { fn seen(&mut self) -> Seen<'_>; }
 pub struct Fx {
     /** the world's clock: whoever throws something before `update` sets it first */ pub t: f64, pub cam_vel: V3, last_cam: Option<V3>, set: Set,
     /** how much sun falls on the smoke that is thrown next */ pub lit: f64,
-    /** the road at the player and at the last wreck, by which smoke and flame thin out above it */ pub u_dk: [M4; 2], pub u_db: [V3; 2],
     /** flecks in the air: how many are seen */ pub u_mote: f64, /** colour of a burst and how much of one there is; how much of the air shows; how far it has run */ pub u_rush: [f64; 4], pub u_air: f64, pub u_run: f64, /** the player's own axes, for the sheets off its bow */ pub u_ship: M4,
     pub slip: Slip, pub sea: Splash, pub sub: Submerged, pub dives: [Plunge; 2],
     plume: Geo, pl: [Vec<f32>; 4], flame: Vec<f64>, ribbon: Geo, ra: [Vec<f32>; 4], rib: Vec<Trail>, sp: Pool, pf: Pool, bu: Pool, bl: Pool, db: Pool, shell: Geo, sh: [Vec<f32>; 5],
@@ -94,7 +93,7 @@ fn shard() -> Shape {
 fn r1() -> f64 { (rnd() - 0.5) * 2. }
 
 impl Fx {
-    /// motes: flecks in the air round the eye. fine 0..1: how much water a dive throws up
+    /// Smoke and flame thin out above the road at the player and at the last wreck: the stage keeps those two in SH (uDk, uDb). motes: flecks in the air round the eye. fine 0..1: how much water a dive throws up
     pub fn new(g: &mut Gfx, motes: usize, fine: f64) -> Fx {
         let s = g.scene; let set = g.set(); g.put(set, "uCV", &[0.; 3]); g.put1(set, "uShut", 1. / 70.); g.put1(set, "uMote", 1.); let mesh = |g: &mut Gfx, geo: Geo, prog: &str, order: i32, name: &str| { let m = g.mat(prog); g.uses(m, set); add(g, s, geo, m, order, name) };
         // ---- exhaust plumes: a soft shell shaded by view angle reads as a volume
@@ -102,7 +101,7 @@ impl Fx {
         // ---- light trails and wing-tip vapour
         let ra = RA.map(|(_, c)| zero(R * NR * 2 * c)); let idx = (0..NR as u32).flat_map(|r| (0..R as u32 - 1).flat_map(move |i| { let b = (r * R as u32 + i) * 2; [b, b + 1, b + 2, b + 1, b + 3, b + 2] })).collect(); let ribbon = g.geo(RA.iter().zip(&ra).fold(Shape::new(), |s, ((n, c), v)| s.live(n, *c as u8, v)).index(idx)); mesh(g, ribbon, "ribbon", 38, "ribbons");
         // ---- sparks, smoke, bubbles
-        let u_dk = [M4::ID; 2]; let u_db = [v3(0., 0., 9.); 2]; let k = [("iP", 4), ("iV", 4), ("iK", 4), ("iC", 3)];
+        let k = [("iP", 4), ("iV", 4), ("iK", 4), ("iC", 3)];
         let sp = Pool::new(g, quad(), "spark", set, 1400, k, 42, "sparks"); let pf = Pool::new(g, quad(), "smoke", set, 1000, k, 36, "puffs"); let bu = Pool::new(g, quad(), "bubble", set, 1100, k, 41, "bubbles");
         // ---- what drifts in the air: it wraps around the camera, and streaks with speed
         let a: Vec<f32> = (0..motes * 4).map(|_| rnd() as f32).collect(); let m = g.geo(quad().inst("iR", 4, &a)); mesh(g, m, "mote", 44, "motes");
@@ -113,13 +112,11 @@ impl Fx {
         // ---- a blade of light on the side a craft rams, a wheel of it when it spins
         let sh: [Vec<f32>; 5] = std::array::from_fn(|_| zero(SHELLS * 4)); let shell = g.geo(SH_.iter().zip(&sh).fold(ball(), |s, (n, v)| s.live_inst(n, 4, v)).count(0)); mesh(g, shell, "sheath", 43, "shells");
         let slip = Slip::new(g); let sea = Splash::new(g); let sub = Submerged::new(g); let dives = [Plunge::new(g, fine), Plunge::new(g, fine)];
-        let rib = (0..NR).map(|_| Trail { h: VecDeque::with_capacity(R + 1), ..Default::default() }).collect(); let mut o = Fx { t: 0., cam_vel: ZERO, last_cam: None, set, lit: 0.5, u_dk, u_db, u_mote: 1., u_rush: [1., 0.1, 0.5, 0.], u_air: 0., u_run: 0., u_ship: M4::ID, slip, sea, sub, dives, plume, pl, flame: vec![], ribbon, ra, rib, sp, pf, bu, bl, db, shell, sh }; o.tell(g); o
+        let rib = (0..NR).map(|_| Trail { h: VecDeque::with_capacity(R + 1), ..Default::default() }).collect(); let mut o = Fx { t: 0., cam_vel: ZERO, last_cam: None, set, lit: 0.5, u_mote: 1., u_rush: [1., 0.1, 0.5, 0.], u_air: 0., u_run: 0., u_ship: M4::ID, slip, sea, sub, dives, plume, pl, flame: vec![], ribbon, ra, rib, sp, pf, bu, bl, db, shell, sh }; o.tell(g); o
     }
     /// what the shaders read besides
     fn tell(&mut self, g: &mut Gfx) {
         let s = self.set; g.put3(s, "uCV", self.cam_vel); g.put1(s, "uMote", self.u_mote); g.putm(SH, "uShip", &self.u_ship);
-        // the explosion thins out over the road by the same two
-        let mut m = [0.; 32]; for (o, q) in m.chunks_exact_mut(16).zip(&self.u_dk) { o.copy_from_slice(&q.0); } g.put(SH, "uDk", &m); let [a, b] = self.u_db; g.put(SH, "uDb", &[a.x, a.y, a.z, b.x, b.y, b.z]);
     }
 
     // ---- throwing things. Nothing of it reaches the card before `update`

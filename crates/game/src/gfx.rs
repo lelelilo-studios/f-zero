@@ -103,7 +103,7 @@ pub fn sphere_of(p: &[f32]) -> Sphere {
 enum Ref { Val(u32, u32), Pic(u32) }
 #[derive(Default)]
 struct SetD { names: HashMap<u32, Ref>, gen_: u32 }
-pub struct MatD { pub name: String, prog: Option<u32>, pub state: Option<State>, state_edit: Option<Rc<dyn Fn(&mut State)>>, pub set: Set, pub uses: Vec<Set>, plans: Vec<Plan>, lite: bool }
+pub struct MatD { pub name: String, prog: Option<u32>, pub state: Option<State>, state_edit: Option<Rc<dyn Fn(&mut State)>>, pub set: Set, pub uses: Vec<Set>, plans: Vec<Plan> }
 struct Copy_ { val: u32, comps: u8, n: u16, step: u8, off: u16, int: bool }
 struct Plan { node_set: Option<Set>, prog: u32, names: u32, copies: Vec<Copy_>, pics: Vec<(u32, u8)>, frame: u32, stamp: u32, at: (u32, u32), groups: Vec<(u32, Vec<(u32, u32)>, GpuBindGroup)> }
 
@@ -262,7 +262,7 @@ impl Gfx {
     /// a material on a program of the shader pack, with its #defines: "rock LITE"
     pub fn mat(&mut self, prog: &str) -> Mat {
         if let Some(i) = self.free_mats.iter().position(|i| self.mats[*i as usize].name == prog) { let i = self.free_mats.swap_remove(i); let q = &mut self.mats[i as usize]; if q.state_edit.take().is_some() { q.prog = None; q.state = None; } if !q.uses.is_empty() { q.uses.clear(); self.names_gen += 1; } return Mat(i); }
-        let set = self.set(); self.mats.push(MatD { name: prog.into(), prog: None, state: None, state_edit: None, set, uses: vec![], plans: vec![], lite: false }); Mat(self.mats.len() as u32 - 1)
+        let set = self.set(); self.mats.push(MatD { name: prog.into(), prog: None, state: None, state_edit: None, set, uses: vec![], plans: vec![] }); Mat(self.mats.len() as u32 - 1)
     }
     /// not needed any more: the next material on the same program takes it over, with the values it had until it is given others
     pub fn drop_mat(&mut self, m: Mat) { if !self.free_mats.contains(&m.0) { self.free_mats.push(m.0); } }
@@ -337,7 +337,7 @@ impl Gfx {
             let v = if *c == Tex::SCREEN { self.gpu.screen_view() } else { self.gpu.view_of(*c, if q.d.dim == Dim::D3 { 0 } else { *l }, *m) };
             let o = jo! { "view": &v, "storeOp": if t.drop_color { "discard" } else { "store" }, "loadOp": if t.clear.is_some() { "clear" } else { "load" } }; if let Some(c) = t.clear { set(&o, "clearValue", &ja![c[0], c[1], c[2], c[3]]); } if q.d.dim == Dim::D3 { set(&o, "depthSlice", &(*l).into()); } if let (0, Some(r)) = (i, t.resolve) { set(&o, "resolveTarget", &self.gpu.view_of(r, 0, 0)); } cs.push(&o);
         }
-        let d = jo! { "colorAttachments": &cs }; if let Some(z) = t.depth { let q = &self.gpu.texs[z.0 as usize]; into.samples = q.d.samples as u8; if wh.0 == 0 { wh = (q.d.w, q.d.h); } let o = jo! { "view": q.view.as_ref().unwrap(), "depthStoreOp": if t.drop_depth { "discard" } else { "store" }, "depthLoadOp": if t.clear_depth { "clear" } else { "load" }, "depthClearValue": 1. }; set(&d, "depthStencilAttachment", &o); }
+        let d = jo! { "colorAttachments": &cs }; if let Some(z) = t.depth { let q = &self.gpu.texs[z.0 as usize]; into.samples = q.d.samples as u8; let o = jo! { "view": q.view.as_ref().unwrap(), "depthStoreOp": if t.drop_depth { "discard" } else { "store" }, "depthLoadOp": if t.clear_depth { "clear" } else { "load" }, "depthClearValue": 1. }; set(&d, "depthStencilAttachment", &o); }
         Pass { enc: self.enc.as_ref().unwrap().begin_render_pass(d.unchecked_ref()).unwrap(), into, pipe: u32::MAX, group1: None, geo: u32::MAX, view: u32::MAX, slot: u32::MAX }
     }
     pub fn end(&mut self, p: Pass) { p.enc.end(); }

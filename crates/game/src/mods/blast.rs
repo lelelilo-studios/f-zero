@@ -20,7 +20,7 @@ impl Blast {
     /// fine: 0..1, how many steps a ray may take. How high above the road a place is, the shaders learn from uDk and uDb, the noise is tN3: both shared by all
     pub fn new(g: &mut Gfx, scene: Node, fine: f64) -> Blast {
         let slabs = if fine > 0.7 { 6 } else { 4 }; let vals = g.set(); g.put(vals, "uA", &[0., 0., 0., -1.].repeat(NB)); g.put(vals, "uB", &[0., 0., 0., 1.].repeat(NB)); g.put(vals, "uC", &[0., 0., 0., 1.].repeat(NB)); g.put(vals, "uW", &[0., 1., 0., 0.].repeat(NB));
-        let mut add = |g: &mut Gfx, geo: Geo, mat: Mat, order: i32, name: &str| { let n = g.mesh(scene, geo, mat); let d = g.style(n); d.cull = false; d.order = order; d.name = name.into(); d.rare = true; d.visible = false; n };
+        let add = |g: &mut Gfx, geo: Geo, mat: Mat, order: i32, name: &str| { let n = g.mesh(scene, geo, mat); let d = g.style(n); d.cull = false; d.order = order; d.name = name.into(); d.rare = true; d.visible = false; n };
         // the ball: slabs of it from back to front, so that wreckage in the middle of it is half hidden, as it should be
         let geo = g.geo(Shape::new().f("position", 3, &[-1., -1., 0., 1., -1., 0., 1., 1., 0., -1., 1., 0.]).index(vec![0, 1, 2, 0, 2, 3]).count((NB * slabs) as u32)); let m = g.mat(if fine > 0.7 { "blast_ball SLABS=6 STEPS=10" } else { "blast_ball SLABS=4 STEPS=7" }); g.uses(m, vals); let ball = add(g, geo, m, 41, "fireball");
         // burning lumps thrown clear, each with the smoke it has left on the way
