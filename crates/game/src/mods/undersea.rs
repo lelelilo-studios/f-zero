@@ -97,7 +97,12 @@ pub fn build(g: &mut Gfx, track: &Track, meta: &J, t: &Paint, far: Node, lite: b
     }
     // ---- kelp: a stipe with blades up both sides, thinning to a canopy that trails with the current
     let mut k = Shell::default(); let mut leaf = |q: [[f64; 3]; 4], t: [f64; 8]| { let b = k.count(); for (p, t) in q.into_iter().zip(t.chunks_exact(2)) { k.vert_uv(p.into(), v3(0., 0.2, 1.), t[0], t[1]); } k.i.extend([b, b + 1, b + 2, b, b + 2, b + 3]); };
-    for i in 0..9 { let (a, b) = (i as f64 / 9., (i as f64 + 1.) / 9.); leaf([[-0.045, a, 0.], [0.045, a, 0.], [0.045, b, 0.], [-0.045, b, 0.]], [0., a, 0., a, 0., b, 0., b]); } for i in 0..44 { let q = i as f64; let y = 0.04 + 0.95 * (q / 44.); let e = if i & 1 == 1 { 1. } else { -1. }; let l = 1.0 + 0.7 * (q * 2.4).sin().powi(2); let z = (q * 1.7).sin() * 0.7; leaf([[0., y, 0.], [e * l * 0.45, y + 0.008, z * 0.5 - 0.085], [e * l, y - 0.014, z], [e * l * 0.42, y - 0.002, z * 0.5 + 0.095]], [1., y, 1., y, 1., y, 1., y]); }
+    for i in 0..9 { let (a, b) = (i as f64 / 9., (i as f64 + 1.) / 9.); leaf([[-0.045, a, 0.], [0.045, a, 0.], [0.045, b, 0.], [-0.045, b, 0.]], [0., a, 0., a, 0., b, 0., b]); } for i in 0..52 {
+        // a blade: rooted at a point, widest at a third of its length, drawn out to a tip. uv: how far along it (from half to one), and which side of its midrib
+        let q = i as f64; let y = 0.04 + 0.95 * (q / 52.); let l = 0.85 + 0.75 * (q * 2.4).sin().powi(2); let (sn, cs) = (q * 2.4).sin_cos(); let b = k.count();
+        for (a, w) in [(0., 0.), (0.16, -0.6), (0.16, 0.6), (0.42, -1.), (0.42, 1.), (0.74, -0.68), (0.74, 0.68), (1., 0.)] { let w: f64 = w; k.vert_uv(v3(cs * l * a - sn * w * 0.05, y, sn * l * a + cs * w * 0.05), v3(-sn, 0.35, cs), 0.5 + 0.5 * a, w); }
+        k.i.extend([0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 6, 5, 7, 6].map(|n: u32| b + n));
+    }
     let n = many(1100.); let (mut a, mut b): (Vec<f32>, Vec<f32>) = (vec![], vec![]); let beds: Vec<[f64; 2]> = (0..o.beds).map(|_| { let s = lerp(sa + 40., sb - 40., r()); let e = if r() < 0.5 { -1. } else { 1. }; [s, e * lerp(27., 78., r().powf(1.3))] }).collect();
     for _ in 0..9000 { if b.len() == n * 2 { break; } let q = beds[(r() * beds.len() as f64) as usize]; let (sn, cs) = (r() * 6.28).sin_cos(); let d = r().powf(0.7) * 26.; let (x, z, _) = beside(q[0], q[1]); let (x, z) = (x + cs * d * 1.6, z + sn * d); if way.near(x, z)[0] < 22.5 { continue; } let y = floor(x, z); let up = (y + lerp(17., 40., r())).min(-2.5); if up - y < 9. { continue; } a.extend(v3(x, y - 0.3, z).w(up - y).f32()); b.extend([(r() * 6.28) as f32, r() as f32]); }
     let m = g.mat("kelp"); add(g, k.shape().inst("iP", 4, &a).inst("iR", 2, &b), m, "kelp", false);

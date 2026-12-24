@@ -27,6 +27,8 @@ Order: opaque things by `order`, then material, near to far; then transparent on
 
 **Direction.** Pictures the game draws for itself have row 0 at the bottom, as in WebGL, so shaders read them with the same numbers; only the last pass, to the screen, turns it over. Nothing in a module needs to care.
 
+**When it cannot be done.** No WebGPU: the page goes to `classic/` before it loads anything. A shader the browser refuses: `Gpu::bad` is set and the game goes there from the title or the garage, never out of a race. A lost device: the page offers to start again, and the older version from the third time on.
+
 ## House rules
 
 - A module is a struct with `new`/`load` and `update`; it owns its nodes and materials. One file per module, named as in the JS version (`src/gfx/x.js` → `game/src/mods/x.rs`).

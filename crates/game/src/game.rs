@@ -8,7 +8,7 @@ use crate::stage::{Ghost, Mood, Note, Stage};
 use crate::ui::{Act, Cmd, Item, Key, Knob, Row, Ui, World as Card, fmt, item, knob, window_size};
 use m3::*;
 use sim::pilots::pilot_for;
-use sim::{CIRCUITS, ChaseCam, CineCam, Circuit, DT, Ev, J, KMH, Line, Opts, PILOTS, Race, SHIPS, Track, Vis};
+use sim::{CIRCUITS, ChaseCam, CineCam, Circuit, DT, Ev, J, Line, Opts, PILOTS, Race, SHIPS, Track, Vis};
 use std::sync::Arc;
 use wasm_bindgen::JsCast;
 
@@ -65,10 +65,15 @@ enum Swap { Title, Garage, Start, Leave(usize) }
 #[derive(Clone, Copy, Default)]
 struct Edges { surge: bool, shunt: f64, attack: bool, spin: bool }
 
+/// what the coaching teaches
+const HINTS: [&str; 6] = ["launch", "land", "slide", "surge", "repair", "hit"];
+
 pub struct Game {
     pub g: Gfx, pub p: Pipeline, pub w: Box<dyn World>, pub stage: Stage, pub ui: Ui, pub audio: Audio, pub input: Input, pub race: Race,
     pub here: &'static Circuit, track: Arc<Track>, line: Arc<Line>, pub set: Settings, rec: Records, chase: ChaseCam,
-    pub st: St, from: St, trial: bool, t: f64, edges: Edges, ctl: Ctl, slow: f64, slow0: f64, slow_k: f64, km: String, shot: usize, shot_t: f64, ishot: i32, veil: f64, veil_to: f64, pend: Option<Swap>, skip: bool, gone: bool,
+    /// how long each hint has been shown in this race, and when that was last counted
+    said: [f64; 6], said_at: f64,
+    pub st: St, from: St, trial: bool, t: f64, edges: Edges, ctl: Ctl, slow: f64, slow0: f64, slow_k: f64, shot: usize, shot_t: f64, ishot: i32, veil: f64, veil_to: f64, pend: Option<Swap>, skip: bool, gone: bool,
     /// where on the road the picture is taken from, if not beside the player's craft
     at: Option<f64>,
     /// where the first race still has to have been looked at, in the dark, and how many of those are done
@@ -78,8 +83,8 @@ pub struct Game {
 impl Game {
     #[allow(clippy::too_many_arguments)]
     pub fn new(g: Gfx, p: Pipeline, w: Box<dyn World>, stage: Stage, ui: Ui, audio: Audio, here: &'static Circuit, track: Arc<Track>, line: Arc<Line>, set: Settings, auto: &'static str) -> Game {
-        let race = Race::new(&track, &line, Opts { ship: set.ship, pilot: Some(set.who()), laps: 99, solo: true, ..Default::default() }); let km = format!("{:.1}", track.length * KMH / 3600.);     // lap length on the speedometer's scale
-        let mut q = Game { g, p, w, stage, ui, audio, input: Input::new(), race, here, track, line, rec: Records::load(here.records), set, chase: ChaseCam::new(), st: St::Boot, from: St::Title, trial: false, t: 0., edges: Edges::default(), ctl: Ctl::default(), slow: 0., slow0: 1., slow_k: 1., km, shot: 0, shot_t: 0., ishot: -1, veil: 1., veil_to: 0., pend: None, skip: false, gone: false, at: None, first: None, rested: false, blind: false,
+        let race = Race::new(&track, &line, Opts { ship: set.ship, pilot: Some(set.who()), laps: 99, solo: true, ..Default::default() });
+        let mut q = Game { g, p, w, stage, ui, audio, input: Input::new(), race, here, track, line, rec: Records::load(here.records), set, chase: ChaseCam::new(), st: St::Boot, from: St::Title, trial: false, said: [0.; 6], said_at: 0., t: 0., edges: Edges::default(), ctl: Ctl::default(), slow: 0., slow0: 1., slow_k: 1., shot: 0, shot_t: 0., ishot: -1, veil: 1., veil_to: 0., pend: None, skip: false, gone: false, at: None, first: None, rested: false, blind: false,
             auto, ft: vec![], hold: 0, raised: false, cum: vec![], last_sec: usize::MAX, lit: -1, done_t: 0., fin_place: 1, new_rec: false, old_rec: None, foe: None, ghost: None, ghost_rec: vec![], next_ghost: false, held: false, unseen: false };
         let t = q.track.clone(); q.ui.set_map(&t); q.audio.cast(q.set.who()); q.apply(); q
     }
@@ -114,10 +119,10 @@ impl Game {
     fn start(&mut self) {
         if self.input.touching() { full_screen(); }
         let s = self.set.clone(); let r = Race::new(&self.track, &self.line, Opts { ship: s.ship, pilot: Some(s.who()), laps: s.laps, level: s.level, solo: self.trial, seed: 1 + dice(1e5), assist: self.assist(), ..Default::default() }); let n = r.craft.len(); self.put_race(r); self.settle(); self.st = St::Intro; self.t = 0.; self.race.time = -3.6; self.cum.clear(); self.last_sec = usize::MAX; self.ishot = -1;
-        let bits = if self.trial { vec!["Time trial".into(), format!("{} km lap", self.km)] } else { vec![format!("{} lap{}", s.laps, if s.laps > 1 { "s" } else { "" }), format!("{} km each", self.km), format!("{n} craft"), format!("{} field", LEVELS[s.level])] }; self.ui.card(self.here.name, &bits);
+        let bits = if self.trial { vec!["Time trial".into(), "You against the clock".into()] } else { vec![format!("{} lap{}", s.laps, if s.laps > 1 { "s" } else { "" }), format!("{n} craft"), format!("{} field", LEVELS[s.level])] }; self.ui.card(self.here.name, &bits);
         self.ui.delta(None); self.ui.tip(""); self.ui.say("", "", ""); self.ui.fresh(); self.audio.scene(Scene::Race); self.lit = -1; self.done_t = 0.; self.ghost_rec.clear(); self.foe = None; self.slow = 0.; self.setup_ghost();
     }
-    fn begin_grid(&mut self) { self.st = St::Race; self.t = 0.; self.race.time = -3.6; self.chase.reset = true; self.edges = Edges::default(); self.ui.show("hud"); self.ui.id("touch").cls("on", self.input.touching()); self.audio.music("race"); }
+    fn begin_grid(&mut self) { self.st = St::Race; self.t = 0.; self.said = [0.; 6]; self.race.time = -3.6; self.chase.reset = true; self.edges = Edges::default(); self.ui.show("hud"); self.ui.id("touch").cls("on", self.input.touching()); self.audio.music("race"); }
     pub fn pause(&mut self) {
         if self.st != St::Race { return; } self.st = St::Pause; self.audio.duck(true); let me = self.race.me(); let place = format!("{}{}", self.track.section_at(me.s), if self.trial { String::new() } else { format!(", lap {} of {}", me.lap.min(self.race.laps).max(1), self.race.laps) });
         self.ui.pause(vec![item("Resume", Act::Resume), item("Restart", Act::Restart), item("Settings", Act::Settings), item("How to fly", Act::Help), item("Quit to title", Act::Quit)], &place);
@@ -243,15 +248,15 @@ impl Game {
     }
     /// is there a rival within reach on that side?
     fn beside(&self, d: f64) -> bool { let (p, t) = (self.race.me(), &self.track); self.race.craft.iter().any(|c| { if c.id == p.id || c.dead > 0. { return false; } let u = t.across(c.u, p.u, p.s) * d; u > 0. && u < 13. && t.delta(p.s, c.s).abs() < 9. }) }
-    // ---- coaching: each hint appears until the player has done the thing
+    // ---- coaching: each hint appears until the player has done the thing, but for no more than ten seconds of a race
     fn coach(&mut self) {
-        let [th, ab, su, dn, at] = if self.input.last() == Last::Pad { ["A", "LB / RB", "X", "stick back", "B"] } else if self.input.touching() { ["Surge", "◄ or ►", "Surge", "Pad down", "Attack"] } else { ["↑", "Q / E", "Space", "↓", "F"] }; let (r, k) = (&self.race, &self.set); let (p, tr, cd) = (r.me(), &self.track, r.time); let bend = |d: f64| tr.frame(tr.wrap(p.s + d)).k.abs(); let mut h = String::new();
-        if cd < -0.2 && !k.seen("launch") { h = format!("Hold <b>{th}</b> when light 4 comes on"); } else if cd > 0. {
-            if p.air_time > 0.3 && !k.seen("land") { h = format!("<b>{dn}</b> lifts the nose. Let it fall before you touch down"); } else if !k.seen("slide") && tr.section(p.s) != 0 && bend(60.) > 0.004 { h = format!("Hold <b>{ab}</b> on the inside of the bend, then let go"); }
-            else if !k.seen("surge") && p.lap >= 1 && p.speed > 120. && bend(80.) < 0.002 && p.prog > 1200. { h = format!("<b>{su}</b> gives a burst of speed. It costs hull"); } else if !k.seen("repair") && p.dead <= 0. && p.hull < p.spec.hull * 0.5 { h = "Green strips repair the hull".into(); }
-            else if !k.seen("hit") && cd > 6. && p.dead <= 0. && p.shunt_cool <= 0. && !self.trial && r.craft.iter().any(|o| o.id != p.id && o.dead <= 0. && tr.delta(o.s, p.s).abs() < 7. && tr.across(o.u, p.u, p.s).abs() < 8.) { h = format!("<b>{at}</b> rams whoever is beside you"); }
+        let [th, ab, su, dn, at] = if self.input.last() == Last::Pad { ["A", "LB / RB", "X", "stick back", "B"] } else if self.input.touching() { ["Surge", "◄ or ►", "Surge", "Pad down", "Attack"] } else { ["↑", "Q / E", "Space", "↓", "F"] }; let (r, k) = (&self.race, &self.set); let (p, tr, cd) = (r.me(), &self.track, r.time); let bend = |d: f64| tr.frame(tr.wrap(p.s + d)).k.abs(); let mut h = String::new(); let mut hn = ""; let past = |n: &str| k.seen(n) || HINTS.iter().position(|x| *x == n).is_some_and(|i| self.said[i] > 10.);
+        if cd < -0.2 && !past("launch") { hn = "launch"; h = format!("Hold <b>{th}</b> when light 4 comes on"); } else if cd > 0. {
+            if p.air_time > 0.3 && !past("land") { hn = "land"; h = format!("<b>{dn}</b> lifts the nose. Let it fall before you touch down"); } else if !past("slide") && tr.section(p.s) != 0 && bend(60.) > 0.004 { hn = "slide"; h = format!("Hold <b>{ab}</b> on the inside of the bend, then let go"); }
+            else if !past("surge") && p.lap >= 1 && p.speed > 120. && bend(80.) < 0.002 && p.prog > 1200. { hn = "surge"; h = format!("<b>{su}</b> gives a burst of speed. It costs hull"); } else if !past("repair") && p.dead <= 0. && p.hull < p.spec.hull * 0.5 { hn = "repair"; h = "Green strips repair the hull".into(); }
+            else if !past("hit") && cd > 6. && p.dead <= 0. && p.shunt_cool <= 0. && !self.trial && r.craft.iter().any(|o| o.id != p.id && o.dead <= 0. && tr.delta(o.s, p.s).abs() < 7. && tr.across(o.u, p.u, p.s).abs() < 8.) { hn = "hit"; h = format!("<b>{at}</b> rams whoever is beside you"); }
         }
-        let done = [(p.kick > 0.9 && p.kick_pow > 0., "slide"), (p.surge_t > 1., "surge"), (p.charging > 0.5, "repair"), (cd > 0.1 && cd < 0.3 && p.kick > 0.5, "launch"), (p.land_q > 0.5 && p.kick > 0.5, "land")]; let show = self.st == St::Race && !p.finished; for (d, n) in done { if d { self.see(n); } } self.ui.tip(if show { &h } else { "" });
+        let done = [(p.kick > 0.9 && p.kick_pow > 0., "slide"), (p.surge_t > 1., "surge"), (p.charging > 0.5, "repair"), (cd > 0.1 && cd < 0.3 && p.kick > 0.5, "launch"), (p.land_q > 0.5 && p.kick > 0.5, "land")]; let show = self.st == St::Race && !p.finished; if show { if let Some(i) = HINTS.iter().position(|x| *x == hn) { self.said[i] += (cd - self.said_at).clamp(0., 0.1); } } self.said_at = cd; for (d, n) in done { if d { self.see(n); } } self.ui.tip(if show { &h } else { "" });
     }
     // ---- cameras for menus
     fn shots(&mut self, dt: f64) {
@@ -284,7 +289,7 @@ impl Game {
         if st == St::Garage { self.race.time = -9.; self.race.step_by(DT); self.race.me_mut().thrust_vis = 0.12; }
         let me = self.race.player; self.stage.see(&mut self.g, &self.race, &self.p.cam); let vis: Vis = self.stage.fleet[me].vis;
         if st == St::Garage { // the craft stands in the middle of whatever room the figures and the pilot leave
-            let s = 0.55 + (self.t * 0.22).sin() * 0.55; let [l, r, hi, lo] = self.ui.room(); let (w, h) = window_size(); let (up, asp) = (h > w, h / w); let room = (r - l).max(0.2); self.offset(0.5 - (l + r) / 2. - if up { 0. } else { 0.010 }, 0.5 - if up { (hi + lo) * 0.5 } else { hi * 0.40 + lo * 0.60 }); CineCam::orbit(&mut self.p.cam, &vis, 0.42 + s * 0.62, if up { 11.4 * asp.min(2.) } else { 7.5 / room }, 1.9 + 0.5 * (self.t * 0.17).sin(), 36., 0., 0.55);
+            let s = 0.55 + (self.t * 0.22).sin() * 0.55; let [l, r, hi, lo] = self.ui.room(); let (w, h) = window_size(); let (up, asp) = (h > w, h / w); let room = (r - l).max(0.2); self.offset(0.5 - (l + r) / 2. - if up { 0. } else { 0.010 }, 0.5 - if up { (hi + lo) * 0.5 } else { hi * 0.40 + lo * 0.60 }); CineCam::orbit(&mut self.p.cam, &vis, 0.42 + s * 0.62, if up { 11.4 * asp.min(2.) } else { 7.9 / room }, 1.9 + 0.5 * (self.t * 0.17).sin(), 36., 0., 0.55);
         } else { self.p.cam.view = None; }
         if st == St::Intro && (!self.intro_cam() || self.skip && self.t > 0.3) && self.t > 0.1 { self.skip = false; self.ishot = -1; self.begin_grid(); }
         if self.st == St::Race || frozen {
@@ -294,7 +299,7 @@ impl Game {
             } self.held = frozen;
         } else if matches!(st, St::Title | St::Circuits) || matches!(st, St::Help | St::Settings) && self.from == St::Title { self.shots(dt); }
         if self.done_t > 0. { self.done_t += dt; let w = self.done_t; self.offset(-0.245 * smooth((w - 1.6) / 1.8), 0.); CineCam::orbit(&mut self.p.cam, &vis, 0.75 + w * 0.16, 9.4 + (w * 0.4).min(2.2), 2.5, 48., 0., 0.6); { /* inside the rails: from beyond them one would look over a white wall */ let f = self.track.frame(self.track.wrap(self.race.me().s)); let c = &mut self.p.cam; let u = (c.pos - f.p).dot(f.r); let far = u.abs() - (f.hw - 1.8); if far > 0. { c.pos = c.pos.mad(f.r, -far * u.signum()).mad(f.u, far * 0.12); c.look_at(vis.pos + vis.up * 0.5); } } if w > 2.6 && self.st == St::Race { self.results(); } }
-        { let on = self.done_t > 0. && self.ui.showing("results"); let t = match st { St::Title | St::Circuits => [3.7, 0.74, 0., 1.], St::Help | St::Settings if !paused => [3.7, 0.74, 0., 1.], St::Garage => [3.3, 0.60, 2.4, 0.40], St::Intro => [0., 1., 2.9, 0.60], _ if on => [3.3, 0.86, 0., 1.], _ => [0., 1., 0., 1.] }; let (q, k) = (&mut self.p.scrim, damp(6., real)); for i in [0, 2] { if t[i] > 0. { q[i + 1] = t[i + 1]; } q[i] += (t[i] - q[i]) * k; if q[i] < 0.01 { q[i] = 0.; } } }
+        { let on = self.done_t > 0. && self.ui.showing("results"); let left = if self.here.dry { 3.7 } else { 3.0 }; let t = match st { St::Title | St::Circuits => [left, 0.74, 0., 1.], St::Help | St::Settings if !paused => [left, 0.74, 0., 1.], St::Garage => [3.3, 0.60, 2.4, 0.40], St::Intro => [1.2, 0.62, 2.1, 0.50], _ if on => [4.4, 0.90, 0., 1.], _ => [0., 1., 0., 1.] }; let (q, k) = (&mut self.p.scrim, damp(6., real)); for i in [0, 2] { if t[i] > 0. { q[i + 1] = t[i + 1]; } q[i] += (t[i] - q[i]) * k; if q[i] < 0.01 { q[i] = 0.; } } }
         let auto = self.race.auto.is_some(); self.stage.near_fade = if self.st == St::Race && !auto && self.done_t == 0. { if self.chase.mode == 1 { 0.32 } else { 1. } } else { 0. }; self.p.cam.project(); self.p.cam.place(); self.stage.update(&mut self.g, &mut self.p, &mut *self.w, &mut self.race, sdt); for n in std::mem::take(&mut self.stage.notes) { if !self.unseen { self.heard(n); } }
         let q = self.race.me(); let (fin, y, wet, speed) = (q.finished, q.pos.y, q.wet, q.speed); self.p.lens[0] = if st == St::Race { 1. + (speed / 168. - 1.).max(0.) * 2.2 + q.hit * 4. } else { 0.6 }; let low = q.hull < q.spec.hull * 0.22 && q.dead <= 0.;
         let hurt = if st == St::Race { (q.hit * 0.8).max(if low { 0.28 + 0.16 * (self.t * 9.).sin() } else { 0. }).max(if q.dead > 0. { 0.5 } else { 0. }) } else { 0. }; if self.st == St::Race && !fin && !auto && !self.unseen { self.race_hud(real); } else if !self.unseen { self.ui.calm(); } if !self.unseen { self.ui.hurt(hurt); }

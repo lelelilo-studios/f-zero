@@ -20,11 +20,11 @@ vec3 P=vW,N=s.N,w=pow(abs(N),vec3(4.));w/=w.x+w.y+w.z;vec3 q=P*.085;vec3 c=textu
 //! vdecl
 in vec4 iP;in vec2 iR;out float vH;
 //! vmain
-float t=position.y,c=cos(iR.x),q=sin(iR.x),k=.8+.5*iR.y;vec3 o=vec3(position.x*c-position.z*q,0.,position.x*q+position.z*c)*k;float y=t*iP.w;vec2 sw=vec2(sin(uTime*.55+iP.x*.045+y*.07),cos(uTime*.43+iP.z*.05+y*.06))*(t*t*3.4)+vec2(1.9,.9)*t*t*t*3.;o.y+=(uv.x>.5?sin(uTime*1.3+y*1.7+iR.x)*.18:0.);w=vec4(iP.xyz+vec3(sw.x,y,sw.y)+o,1.);vN=normalize(vec3(-q,.35,c));vH=t;
+float t=position.y,c=cos(iR.x),q=sin(iR.x),k=.8+.5*iR.y;vec3 o=vec3(position.x*c-position.z*q,0.,position.x*q+position.z*c)*k;float y=t*iP.w;vec2 sw=vec2(sin(uTime*.55+iP.x*.045+y*.07),cos(uTime*.43+iP.z*.05+y*.06))*(t*t*3.4)+vec2(1.9,.9)*t*t*t*3.;float al=max(uv.x*2.-1.,0.);if(uv.x>.25){/* a blade hangs from its stalk, ripples, and streams with the current */float ph=y*1.7+iR.x;o.y+=uv.y*.085+al*(.16-.62*al)+sin(uTime*1.3+ph)*.14*al+sin(al*8.-uTime*2.1+ph*2.)*.045*al;o.xz+=vec2(.62,.30)*al*al*(.7+.3*sin(uTime*.7+ph));}w=vec4(iP.xyz+vec3(sw.x,y,sw.y)+o,1.);vN=uv.x>.25?normalize(vec3(normal.x*c-normal.z*q,normal.y+.5*al,normal.x*q+normal.z*c)):vec3(-q,.1,c);vH=t;vUv=uv;
 //! decl
 in float vH;
 //! surf
-float b=vUv.x;s.albedo=mix(vec3(.16,.10,.030),mix(vec3(.050,.052,.014),vec3(.125,.108,.024),vH),b);s.trans=.6*b;s.rough=.55;s.ao=mix(.35,1.,vH);
+float b=step(.25,vUv.x),al=vUv.x*2.-1.;vec3 bl=mix(vec3(.050,.052,.014),vec3(.125,.108,.024),vH)*(.80+.35*vnoise(vec2(al*9.,vUv.y*2.+vH*60.)));/* midrib, and the float it hangs by */bl=mix(bl,vec3(.17,.135,.040),max(.7*smoothstep(.22,.05,abs(vUv.y)),smoothstep(.16,.08,al)));s.albedo=mix(vec3(.16,.10,.030),bl,b);s.trans=.6*b;s.rough=.55;s.ao=mix(.35,1.,vH);
 
 //! program fish lit
 //! world wet

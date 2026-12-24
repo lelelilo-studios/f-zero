@@ -21,7 +21,7 @@ if(uCam.y<-1.&&vW.y<.4)discard;/* from under water the foot of a rock belongs to
     #else
     vec3 q2=P*vec3(.023,.021,.023)+.37;vec3 r2=tri(tR2,q2,w);vec3 Nn=triN(tRN,q,w,N,mix(.95,.65,sat(d/900.)));Nn=triN(tR2N,q2*1.0,w,Nn,.62);
     #ifndef LITE
-    if(d<140.){vec3 q3=P*.21;Nn=triN(tR2N,q3,w,Nn,.40*smoothstep(140.,30.,d));r1*=mix(vec3(1),tri(tR2,q3,w)*1.75,.55*smoothstep(140.,30.,d));}
+    if(d<140.){vec3 q3=P*.21;Nn=triN(tR2N,q3,w,Nn,.24*smoothstep(140.,30.,d));r1*=mix(vec3(1),tri(tR2,q3,w)*1.75,.34*smoothstep(140.,30.,d));}
     #endif
     #endif
     float g=dot(r1,vec3(.33)),big=n3(P*vec3(.017,.011,.017),w),mid=n3(P*vec3(.09,.05,.09)+7.,w);
@@ -30,11 +30,11 @@ if(uCam.y<-1.&&vW.y<.4)discard;/* from under water the foot of a rock belongs to
     vec3 alb=mix(vec3(g),r1,.45)*vec3(1.,.985,.955);alb=mix(alb,mix(vec3(g2),r2,.35)*vec3(.80,.80,.81),.45);
     float skin=smoothstep(.34,.66,bigA*.62+big*.26+(mid-.5)*.42+(g2-.3)*.5+.10-over*.25);alb*=mix(vec3(1.22,1.17,1.08),vec3(.58,.60,.62),skin);
     // runs of algae start under ledges and die out: a patch mask keeps them from combing the whole face
-    float cs=n3(P*vec3(.42,.026,.42),w)*.55+n3(P*vec3(1.25,.07,1.25)+3.,w)*.45,run=smoothstep(.46,.70,n3(P*vec3(.045,.030,.045)+31.,w));float st=smoothstep(.52,.74,cs+(big-.5)*.4)*(1.-.75*w.y)*run;alb*=mix(vec3(1),vec3(.40,.405,.42),st*.55);
+    float cs=n3(P*vec3(.42,.026,.42),w)*.55+n3(P*vec3(1.25,.07,1.25)+3.,w)*.45,run=smoothstep(.46,.70,n3(P*vec3(.045,.030,.045)+31.,w));float st=smoothstep(.52,.74,cs+(big-.5)*.4)*(1.-.75*w.y)*run;alb*=mix(vec3(1),vec3(.40,.405,.42),st*mix(.55,.85,smoothstep(220.,60.,d)));
     float tufa=smoothstep(.62,.80,n3(P*vec3(.33,.030,.33)+19.,w)+(mid-.5)*.3)*(1.-w.y)*(1.-run);alb=mix(alb,vec3(.54,.51,.45)*(.55+g*1.1),tufa*.30*(1.-skin*.6));
     float ru=smoothstep(.42,.80,rust*.85+(mid-.5)*.75+(cs-.5)*.12-.05);alb=mix(alb,alb*vec3(1.50,.98,.64)+vec3(.030,.011,0),ru*.62);
     #ifndef LITE
-    if(d<260.){vec3 fq=P*vec3(.13,.26,.13)+(mid-.5)*.8+(g2-.3)*1.1;float f1=abs(n3(fq+43.,w)-.5),pk=smoothstep(.52,.74,n3(P*.06+23.,w)),ck=smoothstep(.10,.0,f1+(g-.3)*.10)*pk*smoothstep(260.,90.,d);alb*=1.-.26*ck;ao*=1.-.22*ck;}
+    if(d<260.){vec3 fq=P*vec3(.13,.26,.13)+(mid-.5)*.8+(g2-.3)*1.1;float f1=abs(n3(fq+43.,w)-.5),pk=smoothstep(.52,.74,n3(P*.06+23.,w)),ck=smoothstep(.10,.0,f1+(g-.3)*.10)*pk*smoothstep(260.,90.,d);alb*=1.-.15*ck;ao*=1.-.14*ck;}
     #endif
     // crevices hold dirt
     alb*=mix(.42,1.,smoothstep(.15,.75,ao));
@@ -47,11 +47,11 @@ if(uCam.y<-1.&&vW.y<.4)discard;/* from under water the foot of a rock belongs to
     #endif
     
     // the canopy is crowns stacked by height: its dark gaps let rock through, a finer copy of itself supplies leaves close up
-    float tuft=1.;
+    float tuft=1.;vec3 dark=vec3(1.);/* seen close, leaves are darker and less yellow than a whole hillside */
     #ifndef LITE
-    if(d<170.){float kd=smoothstep(170.,40.,d);vec3 g3=tri(tG,P*.23+.4,w);tuft=mix(1.,.45+6.2*dot(g3,vec3(.33)),kd*.8);}
+    if(d<170.){float kd=smoothstep(170.,40.,d);vec3 g3=tri(tG,P*.23+.4,w);tuft=mix(1.,max(.06,-.35+14.5*dot(g3,vec3(.33))),kd*.8);dark=mix(vec3(1.),vec3(.60,.72,.74),kd);}
     #endif
-    vec3 green=mix(gc,vec3(gv)*vec3(1.02,1.10,.80),.52)*mix(vec3(.34,.44,.32),vec3(.62,.66,.42),n3(P*.11+4.,w))*(.78+.45*smoothstep(.2,.8,lump)+.25*fine)*tuft;alb=mix(alb,green,v);
+    vec3 green=mix(gc,vec3(gv)*vec3(1.02,1.10,.80),.52)*mix(vec3(.34,.44,.32),vec3(.62,.66,.42),n3(P*.11+4.,w))*(.78+.45*smoothstep(.2,.8,lump)+.25*fine)*tuft*dark;alb=mix(alb,green,v);
     #ifndef FAR
     Nn=normalize(mix(Nn,triN(tGN,gq,w,N,1.5),v*.92));
     #ifndef LITE
