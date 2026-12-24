@@ -84,6 +84,12 @@ impl Shape {
     pub fn sphere(mut self, c: V3, r: f64) -> Self { self.sphere = Some(Sphere { c, r }); self }
     pub fn range(mut self, a: u32, n: u32) -> Self { self.range = Some((a, n)); self }
 }
+/// a shape in numbers, to hold against the JS version's: of every attribute how many, their sum, least, greatest, and a sum that depends on their order
+fn note(s: &Shape) -> String {
+    let mut o: Vec<String> = s.atts.iter().map(|a| { let d = &a.data; let v: Vec<f64> = match a.kind { Kind::F32 => d.chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap()) as f64).collect(), Kind::F16 => d.chunks_exact(2).map(|c| unhalf(u16::from_le_bytes([c[0], c[1]]))).collect(), Kind::U8N => d.iter().map(|c| *c as f64 / 255.).collect(), Kind::I8N => d.iter().map(|c| (*c as i8 as f64 / 127.).max(-1.)).collect(), Kind::U16N => d.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]]) as f64 / 65535.).collect(), Kind::I16N => d.chunks_exact(2).map(|c| (i16::from_le_bytes([c[0], c[1]]) as f64 / 32767.).max(-1.)).collect() };
+        let (mut sum, mut mix, mut lo, mut hi) = (0., 0., f64::MAX, f64::MIN); for (i, x) in v.iter().enumerate() { sum += x; mix += x * (i % 97 + 1) as f64; lo = lo.min(*x); hi = hi.max(*x); } format!("{}:{}:{sum:.6e}:{lo:.6e}:{hi:.6e}:{mix:.6e}", a.name, v.len()) }).collect(); o.sort();
+    if let Some(i) = &s.index { let sum: f64 = i.iter().map(|x| *x as f64).sum(); let mix: f64 = i.iter().enumerate().map(|(k, x)| *x as f64 * (k % 97 + 1) as f64).sum(); o.push(format!("index:{}:{sum:.6e}:0:0:{mix:.6e}", i.len())); } if let Some(n) = s.instances { o.push(format!("instances:{n}")); } o.join(" ")
+}
 /// middle of the box round the points, and the farthest of them from there
 pub fn sphere_of(p: &[f32]) -> Sphere {
     let (mut a, mut b) = ([f32::MAX; 3], [f32::MIN; 3]); for v in p.chunks_exact(3) { for k in 0..3 { a[k] = a[k].min(v[k]); b[k] = b[k].max(v[k]); } }
@@ -126,7 +132,7 @@ pub struct Gfx {
     names: HashMap<Box<str>, u32>, vals: Vec<f32>, pics: Vec<Tex>, names_gen: u32,
     pages: Vec<Page>, page: usize, objs: Vec<[f32; 16]>, obj_buf: GpuBuffer, obj_group: GpuBindGroup, obj_dirty: Vec<u32>, free_slots: Vec<u32>,
     view_buf: GpuBuffer, view_group: GpuBindGroup, views: Vec<u8>, zeros: GpuBuffer, tri: Geo, enc: Option<GpuCommandEncoder>,
-    pub frame: u32, pub stats: Stats, jobs: Rc<RefCell<Vec<Job>>>, bakes: Vec<Job>, told: std::collections::HashSet<String>, pub scene: Node, /** LITE for the rock: the phone's version */ pub defs: Vec<(String, String)>,
+    pub frame: u32, pub stats: Stats, jobs: Rc<RefCell<Vec<Job>>>, bakes: Vec<Job>, told: std::collections::HashSet<String>, /** for the tests: what each shape is made of, in numbers */ pub notes: Option<HashMap<u32, String>>, pub scene: Node, /** LITE for the rock: the phone's version */ pub defs: Vec<(String, String)>,
 }
 fn buffer(dev: &GpuDevice, size: usize, usage: u32) -> GpuBuffer { call1(dev, "createBuffer", &jo! { "size": size.next_multiple_of(4) as f64, "usage": usage | 8 }).unchecked_into() }
 const UNIFORM: u32 = 64;
@@ -140,7 +146,7 @@ impl Gfx {
         let view_group = call1(&dev, "createBindGroup", &jo! { "layout": gpu.group0(), "entries": ja![jo! { "binding": 0, "resource": jo! { "buffer": &view_buf, "size": gpu.frame_size } }] }).unchecked_into();
         let obj_group = call1(&dev, "createBindGroup", &jo! { "layout": gpu.group2(), "entries": ja![jo! { "binding": 0, "resource": jo! { "buffer": &obj_buf, "size": 64 } }] }).unchecked_into();
         let zeros = buffer(&dev, 64, VERTEX);
-        let mut g = Gfx { gpu, u: U::default(), nodes: vec![], free_nodes: vec![], geos: vec![], free_geos: vec![], mats: vec![], sets: vec![SetD::default()], names: HashMap::new(), vals: vec![], pics: vec![], names_gen: 1, pages: vec![], page: 0, objs: vec![], obj_buf, obj_group, obj_dirty: vec![], free_slots: vec![], view_buf, view_group, views: u, zeros, tri: Geo(0), enc: None, frame: 1, stats: Stats::default(), jobs: Rc::default(), bakes: vec![], told: Default::default(), scene: Node(0), defs: vec![] };
+        let mut g = Gfx { gpu, u: U::default(), nodes: vec![], free_nodes: vec![], geos: vec![], free_geos: vec![], mats: vec![], sets: vec![SetD::default()], names: HashMap::new(), vals: vec![], pics: vec![], names_gen: 1, pages: vec![], page: 0, objs: vec![], obj_buf, obj_group, obj_dirty: vec![], free_slots: vec![], view_buf, view_group, views: u, zeros, tri: Geo(0), enc: None, frame: 1, stats: Stats::default(), jobs: Rc::default(), bakes: vec![], told: Default::default(), notes: None, scene: Node(0), defs: vec![] };
         g.tri = g.geo(Shape::new().f("position", 3, &[-1., -1., 0., 3., -1., 0., -1., 3., 0.]));
         g.scene = g.node(NONE); g
     }
@@ -167,6 +173,10 @@ impl Gfx {
     pub fn family(&self, n: Node) -> Vec<Node> { let mut o = vec![n]; let mut i = 0; while i < o.len() { o.extend_from_slice(&self.nodes[o[i].0 as usize].kids); i += 1; } o }
     /// the first of its family with this name
     pub fn find(&self, root: Node, name: &str) -> Option<Node> { self.family(root).into_iter().find(|n| self.at(*n).name == name) }
+    /// everything there is to draw, one line each: name | order | layers | culled | place and size | shape. Needs `notes`
+    pub fn inventory(&mut self) -> String {
+        let s = self.scene; self.update_world(s); let mut o = vec![]; let Some(l) = &self.notes else { return String::new() }; for n in self.family(s) { let d = self.at(n); let (Some(g), Some(m)) = (d.geo, d.mat) else { continue }; let w = &d.world; o.push(format!("{}|{}|{}|{}|{}|{}|{}", d.name, d.order, d.layers, d.cull as u8, w.0.iter().map(|x| format!("{x:.4}")).collect::<Vec<_>>().join(" "), l.get(&g.0).map_or("", |x| x), self.mat_name(m))); } o.sort(); o.join("\n")
+    }
     /// everything's place in the world, as far as something changed
     pub fn update_world(&mut self, root: Node) { let p = self.nodes[root.0 as usize].parent; let (w, d) = if p == NONE { (M4::ID, false) } else { (self.nodes[p.0 as usize].world, false) }; self.up(root, &w, d); }
     fn up(&mut self, n: Node, parent: &M4, force: bool) {
@@ -181,7 +191,8 @@ impl Gfx {
     pub fn world(&mut self, n: Node) -> M4 { let mut top = n; let mut q = n; while q != NONE { if self.nodes[q.0 as usize].dirty { top = q; } q = self.nodes[q.0 as usize].parent; } self.update_world(top); self.nodes[n.0 as usize].world }
 
     // ---- shapes
-    pub fn geo(&mut self, s: Shape) -> Geo {
+    pub fn geo(&mut self, s: Shape) -> Geo { let note = self.notes.is_some().then(|| note(&s)); let g = self.build(s); if let (Some(l), Some(n)) = (&mut self.notes, note) { l.insert(g.0, n); } g }
+    fn build(&mut self, s: Shape) -> Geo {
         let verts = s.atts.iter().find(|a| !a.inst).map_or(0, |a| a.data.len() / (a.comps as usize * size(a.kind))); let mut bufs = vec![];
         let sphere = s.sphere.unwrap_or_else(|| s.atts.iter().find(|a| a.name == "position" && a.kind == Kind::F32).map_or(Sphere { c: ZERO, r: 1e9 }, |a| { let p: Vec<f32> = a.data.chunks_exact(4).map(|b| f32::from_le_bytes(b.try_into().unwrap())).collect(); sphere_of(&p) }));
         // places on their own (all that shadow maps read), the rest of each vertex together, each instance's together, and whatever is rewritten by itself
@@ -203,9 +214,9 @@ impl Gfx {
     fn put_buf(&self, b: &GpuBuffer, at: u32, data: &[u8]) { self.gpu.queue.write_buffer_with_u32_and_u8_slice(b, at, data).unwrap(); }
     /// the same shape (its buffers are shared) with more to it: what each instance has of its own
     pub fn geo_with(&mut self, base: Geo, s: Shape) -> Geo {
-        let q = &self.geos[base.0 as usize]; let mut o = GeoD { bufs: q.bufs.clone(), index: q.index.clone(), alive: true, ..*q }; let n = s.instances; let (own, rest): (Vec<Att>, Vec<Att>) = s.atts.into_iter().partition(|a| a.dynamic);
+        let said = self.notes.as_ref().map(|l| format!("{} {}", l.get(&base.0).map_or("", |x| x), note(&s))); let q = &self.geos[base.0 as usize]; let mut o = GeoD { bufs: q.bufs.clone(), index: q.index.clone(), alive: true, ..*q }; let n = s.instances; let (own, rest): (Vec<Att>, Vec<Att>) = s.atts.into_iter().partition(|a| a.dynamic);
         for l in own.into_iter().map(|a| vec![a]).chain([rest]).filter(|l| !l.is_empty()) { let b = self.make_buf(l); o.bufs.push(Rc::new(b)); }
-        if let Some(n) = n { o.instances = n; } if let Some(p) = s.sphere { o.sphere = p; } if let Some(r) = s.range { o.range = r; } self.keep_geo(o)
+        if let Some(n) = n { o.instances = n; } if let Some(p) = s.sphere { o.sphere = p; } if let Some(r) = s.range { o.range = r; } let g = self.keep_geo(o); if let (Some(l), Some(n)) = (&mut self.notes, said) { l.insert(g.0, n); } g
     }
     pub fn g(&mut self, g: Geo) -> &mut GeoD { &mut self.geos[g.0 as usize] }
     pub fn geo_at(&self, g: Geo) -> &GeoD { &self.geos[g.0 as usize] }
