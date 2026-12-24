@@ -1,7 +1,7 @@
 """Turns a Poly Haven HDRI (CC0) into the game's sky set.
 usage: build_sky.py table_mountain_2_puresky_8k.hdr
  sky.jpg    8192x2048 upper hemisphere, log encoded (sun disc removed; the shader draws it)
- env.png    octahedral GGX-prefiltered reflections, 7 roughness levels stacked, log encoded
+ env.webp   octahedral GGX-prefiltered reflections, 7 roughness levels stacked, log encoded
  horizon.png azimuthal haze colour, log encoded
  sky.json   sun direction/irradiance, SH9 ambient, encode constants
 """
@@ -64,7 +64,7 @@ for rr in rough[1:]:
         wgt = np.where(cs > 0, cs*a2/((nh2*(a2-1)+1)**2), 0).astype('f4'); res[c:c+2048] = (wgt@fe)/((wgt@fw)[:, None]+1e-9)
     out.append(res)
 atlas = np.concatenate([o.reshape(N, N, 3) for o in out], 0)
-cv2.imwrite(OUT+'/env.png', (enc(atlas)*255+.5).astype('u1')[..., ::-1])
+from PIL import Image; Image.fromarray((enc(atlas)*255+.5).astype('u1')).save(OUT+'/env.webp', lossless=True, quality=100, method=6)
 band = im[int(H*(.5-3.2/180)):int(H*(.5-.25/180))].mean(0)[None]; g = cv2.resize(np.concatenate([band]*3, 1), (1536, 1), interpolation=cv2.INTER_AREA)
 g = cv2.GaussianBlur(g, (0, 1), 9 if False else 9, sigmaY=.1) if False else np.stack([np.convolve(g[0, :, c], np.exp(-.5*(np.arange(-40, 41)/9.)**2)/np.exp(-.5*(np.arange(-40, 41)/9.)**2).sum(), 'same') for c in range(3)], -1)[None]
 hz = g[:, 512:1024]; cv2.imwrite(OUT+'/horizon.png', (np.repeat(enc(hz), 4, 0)*255+.5).astype('u1')[..., ::-1])

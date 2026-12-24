@@ -1,6 +1,6 @@
 // The craft: clearcoat paint, twill carbon, heat-tinted alloy, an open cockpit edged in leather, animated airbrakes.
 import { THREE, U, litMaterial, material } from './lib.js';
-import { decode, inflate } from '../meshpack.js';
+import { mesh } from '../load.js';
 import { LAYER } from './pipeline.js';
 import { makeLiveries, digitAtlas, PALETTES, RIVAL_PALETTES, LV, LS, LZ, LX } from './livery.js';
 import { SHIPS, SCALE } from '../ships.js';
@@ -82,7 +82,7 @@ export function craftMaterial(spec, hinge, liv, digits, pal, num, cuts, wreck = 
 const depthMat = material({ vs: 'void main(){gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(position,1);}', fs: 'void main(){oCol=vec4(1);}', side: THREE.DoubleSide, colorWrite: false });
 export async function loadShips(metaP, bufP, partsP) {
   const meta = await metaP, buf = await bufP, parts = await partsP, out = {}; const liv = await makeLiveries(SHIPS.map(s => s.id)), dig = digitAtlas();
-  await Promise.all(SHIPS.map(async s => { const m = meta[s.id]; const lods = await Promise.all(m.lods.map(async L => { const d = decode(L, await inflate(buf, L.off, L.len)), g = new THREE.BufferGeometry(); const sc = L.hi.map((h, i) => h - L.lo[i]), P = new Float32Array(L.nv * 3); for (let i = 0; i < L.nv; i++) for (let a = 0; a < 3; a++) P[i * 3 + a] = L.lo[a] + d.pos[i * 4 + a] / 65535 * sc[a];
+  await Promise.all(SHIPS.map(async s => { const m = meta[s.id]; const lods = await Promise.all(m.lods.map(async L => { const d = await mesh(L, buf), g = new THREE.BufferGeometry(); const sc = L.hi.map((h, i) => h - L.lo[i]), P = new Float32Array(L.nv * 3); for (let i = 0; i < L.nv; i++) for (let a = 0; a < 3; a++) P[i * 3 + a] = L.lo[a] + d.pos[i * 4 + a] / 65535 * sc[a];
     g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(d.nor, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(d.col, 4, true)); g.setIndex(new THREE.BufferAttribute(d.idx, 1)); g.computeBoundingSphere(); return g; })); const e = out[s.id] = { ws: m.ws, lods, hinge: m.hinge, liv: liv[s.id], dig }; fitParts(e, parts[s.id]); }));
   return out;
 }

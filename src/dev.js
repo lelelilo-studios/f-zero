@@ -4,7 +4,7 @@ import { Race, DT, KMH } from './sim.js';
 import { ChaseCam, CineCam } from './camera.js';
 import { Stage } from './stage.js';
 const Q = new URLSearchParams(location.search), canvas = document.getElementById('c');
-const W = await loadWorld(canvas, Q.get('q') || 'high'); const { pipe, track } = W;
+const W = await loadWorld(canvas, Q.get('q') || 'high'); await W.late(); const { pipe, track } = W;
 const size = () => pipe.size(innerWidth, innerHeight); size(); addEventListener('resize', size);
 const stage = new Stage(W); let race; const newRace = o => { race = new Race(track, o); race.autopilot(true); stage.setRace(race); }; newRace({ ship: +(Q.get('ship') || 0) });
 const chase = new ChaseCam(track), cine = new CineCam(track);

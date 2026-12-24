@@ -17,7 +17,7 @@ vec3 lit(vec3 P,vec3 N,vec3 V,float th){vec3 L=uSunDir;if(dot(N,V)<0.)N=-N;float
 export class Plunge {
   constructor(scene, fine = 1) {
     this.u = { uP: { value: new THREE.Vector4(0, 0, 0, -1e4) }, uD: { value: new THREE.Vector4(0, 1, 1, 0) }, uCV: { value: new THREE.Vector3() }, uMe: { value: new THREE.Vector3(0, -1e4, 0) } }; this.m = []; const LIFE = 3.6;
-    const add = (g, m, order, name) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = order; o.name = name; o.visible = false; scene.add(o); this.m.push(o); return o; };
+    const add = (g, m, order, name) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = order; o.name = name; o.visible = false; o.userData.rare = true; scene.add(o); this.m.push(o); return o; };
     { const n = Math.round(110 + 110 * fine), m = Math.round(14 + 16 * fine), P = [], I = []; for (let l = 0; l < 3; l++) { const b = P.length / 3; for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) P.push(i / n, j / m, [1, 0, 2][l]); for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const a = b + j * (n + 1) + i; I.push(a, a + 1, a + n + 2, a, a + n + 2, a + n + 1); } }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I);
       add(g, material({ ...KEEP, uniforms: this.u, vs: LAW + `out vec4 vQ;out vec3 vW;out float vL;void main(){float a=uTime-uP.w,la=position.z,de=la>1.5?.045:0.,Te=la<.5?.36:la<1.5?.32:.26;a-=de;if(a<0.||a>${LIFE}){gl_Position=vec4(2.,2.,2.,1.);return;}float th=position.x*6.2831853,h=position.y,tau=min(a,Te)*(1.-h),age=a-tau;vec3 P=path(th,la,tau,age,1.-.72*tau/Te);vQ=vec4(position.x,h,tau/Te,age);vL=la;vW=P;gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}`,

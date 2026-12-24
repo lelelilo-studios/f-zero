@@ -3,4 +3,97 @@
 <meta name="claude:search" content="Overtide is an original anti-gravity racing game that runs in the browser. Fly one of four craft around Saltglass Strait, a suspended circuit through limestone sea stacks at golden hour, against eleven rivals or your own ghost. Slide corners with airbrakes, spend hull on speed surges, clear the leap. Futuristic arcade racer with realistic 3D graphics, keyboard, gamepad or touch.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="style.css">
+<!-- needed at once -->
+<link rel="modulepreload" href="src/main.js">
+<link rel="modulepreload" href="src/ui.js">
+<link rel="modulepreload" href="src/world.js">
+<link rel="modulepreload" href="src/game.js">
+<link rel="modulepreload" href="src/audio.js">
+<link rel="modulepreload" href="src/load.js">
+<link rel="modulepreload" href="src/pilots.js">
+<link rel="modulepreload" href="src/ships.js">
+<link rel="modulepreload" href="src/gpu.js">
+<link rel="modulepreload" href="src/sim.js">
+<link rel="modulepreload" href="src/sew.js">
+<link rel="modulepreload" href="src/gfx/lib.js">
+<link rel="modulepreload" href="src/gfx/pipeline.js">
+<link rel="modulepreload" href="src/gfx/fullscreen.js">
+<link rel="modulepreload" href="src/gfx/ocean.js">
+<link rel="modulepreload" href="src/gfx/sky.js">
+<link rel="modulepreload" href="src/gfx/trackmesh.js">
+<link rel="modulepreload" href="src/gfx/terrain.js">
+<link rel="modulepreload" href="src/gfx/foliage.js">
+<link rel="modulepreload" href="src/gfx/shoals.js">
+<link rel="modulepreload" href="src/gfx/falls.js">
+<link rel="modulepreload" href="src/track.js">
+<link rel="modulepreload" href="src/gfx/craft.js">
+<link rel="modulepreload" href="src/gfx/pilot.js">
+<link rel="modulepreload" href="src/gfx/structs.js">
+<link rel="modulepreload" href="src/gfx/beacons.js">
+<link rel="modulepreload" href="src/gfx/undersea.js">
+<link rel="modulepreload" href="src/gfx/clouds.js">
+<link rel="modulepreload" href="src/gfx/cumulus.js">
+<link rel="modulepreload" href="src/gfx/orbit.js">
+<link rel="modulepreload" href="src/camera.js">
+<link rel="modulepreload" href="src/stage.js">
+<link rel="modulepreload" href="src/input.js">
+<link rel="modulepreload" href="src/manifest.js">
+<link rel="modulepreload" href="src/meshpack.js">
+<link rel="modulepreload" href="vendor/three.module.js">
+<link rel="modulepreload" href="src/gfx/splash.js">
+<link rel="modulepreload" href="src/gfx/livery.js">
+<link rel="modulepreload" href="src/gfx/damage.js">
+<link rel="modulepreload" href="src/gfx/lagoon.js">
+<link rel="modulepreload" href="src/gfx/ladder.js">
+<link rel="modulepreload" href="src/gfx/wavewall.js">
+<link rel="modulepreload" href="src/gfx/city.js">
+<link rel="modulepreload" href="src/gfx/billows.js">
+<link rel="modulepreload" href="src/gfx/fx.js">
+<link rel="modulepreload" href="src/gfx/blast.js">
+<link rel="modulepreload" href="src/gfx/wreck.js">
+<link rel="modulepreload" href="vendor/three.core.js">
+<link rel="modulepreload" href="src/gfx/plunge.js">
+<link rel="modulepreload" href="src/gfx/submerged.js">
+<link rel="modulepreload" href="src/gfx/slip.js">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/Nunito.woff2">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/SairaExtraCondensed-Bold.woff2">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/SairaExtraCondensed-SemiBold.woff2">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/SairaExtraCondensed-Medium.woff2">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/SairaSemiCondensed-Medium.woff2">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/SairaSemiCondensed-SemiBold.woff2">
+<link rel="preload" as="fetch" crossorigin fetchpriority="high" href="assets/track.json">
+<link rel="preload" as="fetch" crossorigin fetchpriority="high" href="assets/sky.json">
+<link rel="preload" as="fetch" crossorigin fetchpriority="high" href="assets/light.json">
+<link rel="preload" as="fetch" crossorigin fetchpriority="high" href="assets/cliffs.json">
+<link rel="preload" as="fetch" crossorigin fetchpriority="high" href="assets/mesh/cliffs.bin">
+<link rel="preload" as="fetch" crossorigin fetchpriority="high" href="assets/mesh/ships.bin">
+<link rel="preload" as="fetch" crossorigin fetchpriority="high" href="assets/mesh/pilots.bin">
+<link rel="preload" as="fetch" crossorigin fetchpriority="high" href="assets/ships.json">
+<link rel="preload" as="fetch" crossorigin fetchpriority="high" href="assets/parts.json">
+<link rel="preload" as="fetch" crossorigin fetchpriority="high" href="assets/pilots.json">
+<link rel="preload" as="fetch" crossorigin fetchpriority="high" href="assets/veg.json">
+<link rel="preload" as="fetch" crossorigin fetchpriority="high" href="assets/city.json">
+<link rel="preload" as="fetch" crossorigin fetchpriority="high" href="assets/env.webp">
+<link rel="preload" as="fetch" crossorigin fetchpriority="high" href="assets/horizon.png">
+<link rel="preload" as="fetch" crossorigin fetchpriority="high" href="assets/shore.webp">
+<link rel="preload" as="fetch" crossorigin fetchpriority="high" href="assets/bed.webp">
+<link rel="preload" as="fetch" crossorigin fetchpriority="high" href="assets/city_map.webp">
+<link rel="preload" as="fetch" crossorigin href="assets/tex/asphalt_d.jpg">
+<link rel="preload" as="fetch" crossorigin href="assets/tex/asphalt_n.jpg">
+<link rel="preload" as="fetch" crossorigin href="assets/tex/asphalt_r.jpg">
+<link rel="preload" as="fetch" crossorigin href="assets/tex/rock_d.jpg">
+<link rel="preload" as="fetch" crossorigin href="assets/tex/rock_n.jpg">
+<link rel="preload" as="fetch" crossorigin href="assets/tex/rock2_d.jpg">
+<link rel="preload" as="fetch" crossorigin href="assets/tex/rock2_n.jpg">
+<link rel="preload" as="fetch" crossorigin href="assets/tex/scrub_d.jpg">
+<link rel="preload" as="fetch" crossorigin href="assets/tex/scrub_n.jpg">
+<link rel="preload" as="fetch" crossorigin href="assets/tex/conc_d.jpg">
+<link rel="preload" as="fetch" crossorigin href="assets/tex/conc_n.jpg">
+<link rel="preload" as="fetch" crossorigin href="assets/tex/veg_c.webp">
+<link rel="preload" as="fetch" crossorigin href="assets/tex/veg_n.webp">
+<link rel="preload" as="fetch" crossorigin href="assets/tex/banner.jpg">
+<link rel="preload" as="fetch" crossorigin href="assets/sky.jpg">
+<link rel="preload" as="fetch" crossorigin href="assets/city.webp">
+<link rel="preload" as="fetch" crossorigin href="assets/cloth.webp">
+<!-- / -->
 </head><body><canvas id="c"></canvas><div id="ui"></div><script type="module" src="src/main.js"></script></body></html>

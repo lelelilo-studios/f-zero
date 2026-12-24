@@ -188,8 +188,3 @@ export function decodeToHalf(img, A, M, opts = {}) {
   for (let i = 0; i < px.length; i += 4) { out[i] = lut[px[i]]; out[i + 1] = lut[px[i + 1]]; out[i + 2] = lut[px[i + 2]]; out[i + 3] = 15360; }
   const t = new THREE.DataTexture(out, c.width, c.height, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; Object.assign(t, opts); t.needsUpdate = true; return t;
 }
-const imgCache = new Map();
-export const loadImage = url => { if (!imgCache.has(url)) imgCache.set(url, new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('image ' + url)); i.src = url; })); return imgCache.get(url); };
-export async function loadTex(url, { srgb = false, wrap = THREE.RepeatWrapping, aniso = 8, mips = true, flipY = false } = {}) {
-  const t = new THREE.Texture(await loadImage(url)); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = wrap; t.anisotropy = aniso; t.flipY = flipY; t.generateMipmaps = mips; t.minFilter = mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
-}

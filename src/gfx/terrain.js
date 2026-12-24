@@ -1,7 +1,7 @@
 // Karst towers: triplanar scanned limestone over sculpted meshes, with water
 // streaks, iron staining, scrub ground cover and a wet tidal band.
 import { THREE, U, litMaterial } from './lib.js';
-import { decode, inflate } from '../meshpack.js';
+import { mesh } from '../load.js';
 import { FU } from './falls.js';
 export function rockMaterial(tex, far = false) {
   return litMaterial({
@@ -81,14 +81,15 @@ export function rockMaterial(tex, far = false) {
   });
 }
 export async function buildTerrain(meta, buf, tex, lite) {
-  const all = [...meta.near.flat(), ...meta.isles.flat()], D = new Map(await Promise.all(all.map(async m => [m, decode(m, await inflate(buf, m.off, m.len))])));
+  const all = [...meta.near.flat(), ...meta.isles.flat()].filter(m => m.f === 'cliffs'), D = new Map(await Promise.all(all.map(async m => [m, await mesh(m, buf)]))), wait = [];
   const near = new THREE.Group(), far = new THREE.Group(), mat = rockMaterial(tex), matF = rockMaterial(tex, true); if (lite) mat.defines.LITE = '';
   const geo = m => { const g = new THREE.BufferGeometry(); const d = D.get(m); g.setAttribute('position', new THREE.BufferAttribute(d.pos, 4, true)); g.setAttribute('normal', new THREE.BufferAttribute(d.nor, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(d.col, 4, true)); g.setIndex(new THREE.BufferAttribute(d.idx, 1));
     g.boundingBox = new THREE.Box3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(1, 1, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(.5, .5, .5), Math.sqrt(3) / 2); return g; };
   const S = m => [m.hi[0] - m.lo[0], m.hi[1] - m.lo[1], m.hi[2] - m.lo[2]];
   for (const lods of meta.near) {
     const l = new THREE.LOD(); const s = S(lods[0]); const c = [0, 1, 2].map(i => lods[0].lo[i] + s[i] / 2); l.position.set(...c); l.name = lods[0].name;
-    lods.forEach((m, i) => { const g = geo(m), k = S(m), me = new THREE.Mesh(g, mat); me.scale.set(...k); me.position.set(m.lo[0] - c[0], m.lo[1] - c[1], m.lo[2] - c[2]); me.name = m.name; l.addLevel(me, [0, 300, 800][i], .06); }); near.add(l);
+    const G = lods.map(m => D.has(m) ? geo(m) : null), put = (me, m, g) => { me.geometry = g; me.scale.set(...S(m)); me.position.set(m.lo[0] - c[0], m.lo[1] - c[1], m.lo[2] - c[2]); }; // where the full mesh is still to come the second one stands in for it
+    lods.forEach((m, i) => { const me = new THREE.Mesh(G[i] || G[1], mat); put(me, G[i] ? m : lods[1], G[i] || G[1]); me.name = m.name; if (!G[i]) wait.push([m, g => put(me, m, g)]); l.addLevel(me, [0, 300, 800][i], .06); }); near.add(l);
   }
   // every island gets both meshes; each frame the ones in view go to the detailed or the light list by distance
   const lists = {}; for (const i of meta.inst) { const k = i[0] + '_' + (i[6] > 1 ? 1 : 0); (lists[k] ??= []).push(i); }
@@ -103,5 +104,7 @@ export async function buildTerrain(meta, buf, tex, lite) {
     }
     for (const p of packs) for (const L of p.lods) { L.im.count = L.n; L.im.visible = L.n > 0; L.im.instanceMatrix.needsUpdate = true; }
   };
-  return { near, far, mats: [mat] };
+  /** unpack the meshes that came after the title and put each in its place. seen(geometry) is called with every one */
+  const late = async (buf, seen) => { for (const [m, put] of wait) { D.set(m, await mesh(m, buf)); const g = geo(m); await seen(g); put(g); D.delete(m); } };
+  return { near, far, late, mats: [mat] };
 }

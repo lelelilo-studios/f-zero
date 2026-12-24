@@ -13,7 +13,7 @@ const LIT = `vec3 wet(vec3 P,float thick,float sp){vec3 V=normalize(uCam-P);floa
 export class Splash {
   constructor(scene, uShip) {
     const grid = (n, m) => { const P = [], I = []; for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) P.push(i / n, j / m, 0); for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i; I.push(a, a + 1, a + n + 2, a, a + n + 2, a + n + 1); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); return g; };
-    const add = (g, m, order, name) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = order; o.name = name; scene.add(o); return o; };
+    const add = (g, m, order, name) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = order; o.name = name; o.userData.rare = true; scene.add(o); return o; };
     // ---- crowns: a wall of water thrown up all round the hole, thinning into fingers and drops as it falls
     { const n = this.n = 36, g = grid(56, 9), G = new THREE.InstancedBufferGeometry(); G.index = g.index; G.setAttribute('position', g.attributes.position); this.a = {}; for (const k of ['iP', 'iD']) { const a = this.a[k] = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); a.setUsage(THREE.DynamicDrawUsage); G.setAttribute(k, a); } for (let i = 0; i < n; i++) this.a.iP.array[i * 4 + 3] = -1e4; G.instanceCount = n; this.i = 0; this.G = G;
       this.crown = add(G, material({ ...KEEP, vs: `in vec4 iP,iD;out vec2 vQ;out vec3 vW;out float vA,vS;void main(){float a=uTime-iP.w,jt=iD.y,L=1.55*max(1.,sqrt(iD.w)*1.2);vA=a/L;if(a<0.||a>L){gl_Position=vec4(2.,2.,2.,1.);return;}float th=position.x*6.2831853,h=position.y,k=iD.w,sd=fract(iP.w*7.31+iD.w*3.7);

@@ -1,9 +1,9 @@
 // Which piece of a craft every vertex belongs to, so that a hull can lose a wing, or come apart altogether, along real joints.
-// Reads assets/ships*.json, finds the loose components of each model (a wing, a cowl, a nozzle petal ...), sorts them into at most 24 pieces and writes assets/parts.json.
+// Reads the ship meshes, finds the loose components of each model (a wing, a cowl, a nozzle petal ...), sorts them into at most 24 pieces and writes assets/parts.json.
 // A piece is either whole components or half of a big one: the fuselage breaks ahead of and behind the cockpit, pods and floor in the middle, the rear wing in two.
 import { readFileSync, writeFileSync } from 'fs';
-import { decode, unpack, inflate } from '../src/meshpack.js';
-const A = new URL('../assets/', import.meta.url).pathname, meta = JSON.parse(readFileSync(A + 'ships.json')), buf = unpack(JSON.parse(readFileSync(A + 'ships.mesh.json')));
+import { source, mesh } from './packs.mjs';
+const A = new URL('../assets/', import.meta.url).pathname, { meta, get } = source('ships');
 export const P = { TUB: 0, NOSE: 1, TAIL: 2, JET: 3, PODF: 4, PODR: 6, PODJ: 8, SHOULDER: 10, TIP: 12, WING: 14, CANARD: 16, FLAP: 18, FLOORF: 20, FLOORR: 21, FIN: 22 };
 //            nose    tail   pod    floor  wing tip (x)
 const CUT = { kestrel: [-2.12, 1.10, .15, -.2, 9], mantis: [-2.30, .85, -1.75, -.2, 9], ironwood: [-1.55, 1.25, .25, -.2, 9], sable: [-2.30, 1.10, .85, -.2, 1.86] };
@@ -11,7 +11,7 @@ const out = {};
 for (const id in meta) {
   const [zN, zT, zP, zF, xT] = CUT[id], table = [], key = new Map(), cls = (a, b = a, axis = 0, cut = 0) => { const k = [a, b, axis, cut].join(); if (!key.has(k)) { key.set(k, table.length); table.push([a, b, axis, cut]); } return key.get(k); }; const lods = [];
   for (const L of meta[id].lods) {
-    const d = decode(L, await inflate(buf, L.off, L.len)), nv = L.nv, par = Int32Array.from({ length: nv }, (_, i) => i), find = i => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; }, weld = new Map(), x = (i, a) => L.lo[a] + d.pos[i * 4 + a] / 65535 * (L.hi[a] - L.lo[a]);
+    const d = await mesh(L, get(L)), nv = L.nv, par = Int32Array.from({ length: nv }, (_, i) => i), find = i => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; }, weld = new Map(), x = (i, a) => L.lo[a] + d.pos[i * 4 + a] / 65535 * (L.hi[a] - L.lo[a]);
     for (let i = 0; i < nv; i++) { const k = `${d.pos[i * 4] >> 2},${d.pos[i * 4 + 1] >> 2},${d.pos[i * 4 + 2] >> 2}`, j = weld.get(k); if (j === undefined) weld.set(k, i); else par[find(i)] = find(j); }
     for (let i = 0; i < d.idx.length; i += 3) { par[find(d.idx[i])] = find(d.idx[i + 1]); par[find(d.idx[i + 1])] = find(d.idx[i + 2]); }
     const C = new Map(); for (let i = 0; i < nv; i++) { const r = find(i); let c = C.get(r); if (!c) C.set(r, c = { v: [], lo: [9, 9, 9], hi: [-9, -9, -9], flap: 0, m: {} }); c.v.push(i); c.flap ||= d.col[i * 4 + 1]; const m = d.col[i * 4]; c.m[m] = (c.m[m] || 0) + 1; for (let a = 0; a < 3; a++) { c.lo[a] = Math.min(c.lo[a], x(i, a)); c.hi[a] = Math.max(c.hi[a], x(i, a)); } }

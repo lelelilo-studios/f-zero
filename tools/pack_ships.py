@@ -1,4 +1,4 @@
-"""Packs the Blender craft into assets/ships.mesh.json + ships.json with three detail levels. usage: pack_ships.py <dir with npz>
+"""Packs the Blender craft into build/ships.mesh.json + ships.json (node tools/split.mjs then cuts them for the game) with three detail levels. usage: pack_ships.py <dir with npz>
 vertex colour: material index, part, ambient occlusion, edge convexity"""
 import sys, os, json, numpy as np, fast_simplification as fs
 from scipy.spatial import cKDTree
@@ -25,4 +25,4 @@ for s in ('kestrel', 'mantis', 'ironwood', 'sable'):
         else: V, N, F, C = lod(v, n, f, m, p, ao, cv, t)
         M, z = meshpack.encode(V.astype('f4'), N, F, C, fine=True); M.update(off=off, len=len(z)); z += b'\0'*(-len(z) % 4); blob.append(z); off += len(z); L.append(M); print(s, 'tris', len(F), 'kB', len(z)//1000)
     fl = p > 0; hz = v[fl]; i = hz[:, 2].min(); out[s] = dict(ws=[[[round(float(q[0]), 3), round(float(q[2]), 3), round(float(-q[1]), 3)] for q in r] for r in d['ws']], lods=L, hinge=[round(float(hz[hz[:, 2] < i+.05][:, 1].mean()), 3), round(float(i+.02), 3)])
-json.dump(out, open(ROOT+'/assets/ships.json', 'w'), separators=(',', ':')); meshpack.save(ROOT+'/assets/ships.mesh.json', b''.join(blob)); print('total', off/1e6, 'MB')
+json.dump(out, open(ROOT+'/build/ships.json', 'w'), separators=(',', ':')); meshpack.save(ROOT+'/build/ships.mesh.json', b''.join(blob)); print('total', off/1e6, 'MB')

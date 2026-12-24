@@ -1,4 +1,4 @@
-"""Packs the baked towers into assets/cliffs.mesh.json + cliffs.json, scatters vegetation, and
+"""Packs the baked towers into build/cliffs.mesh.json + cliffs.json (node tools/split.mjs then cuts them for the game), scatters vegetation, and
 renders the shore-distance map.  usage: pack_cliffs.py <dir written by build_cliffs.py>"""
 import sys, os, json, numpy as np
 from scipy.spatial import cKDTree
@@ -76,13 +76,13 @@ V = np.concatenate(veg).astype('f4'); V = V[V[:, 7] > 15]; V = V[np.argsort(np.r
 q = V.copy(); lo, hi = V[:, :4].min(0), V[:, :4].max(0); U16 = np.round((V[:, :4]-lo)/(hi-lo)*65535).astype('u2'); B8 = np.stack([V[:, 4], V[:, 5]/6.2832*255, V[:, 6]*255], 1).round().astype('u1')
 z = zlib.compress(meshpack.planes(meshpack.delta16(U16))+meshpack.planes(B8), 9); vg = dict(n=len(V), lo=lo.round(3).tolist(), hi=hi.round(3).tolist(), off=put(np.frombuffer(z, 'u1')), len=len(z))
 SHORE = (-2048, -1486, 4096)                                         # x, z of the corner and width of the shore map
-json.dump(dict(shore=SHORE, near=near, isles=[i[:2] for i in isles], inst=[[int(i[0])]+[round(float(x), 3) for x in i[1:]] for i in inst], veg=vg, size=off), open(ROOT+'/assets/cliffs.json', 'w'), separators=(',', ':'))
-meshpack.save(ROOT+'/assets/cliffs.mesh.json', b''.join(blob))
+json.dump(dict(shore=SHORE, near=near, isles=[i[:2] for i in isles], inst=[[int(i[0])]+[round(float(x), 3) for x in i[1:]] for i in inst], veg=vg, size=off), open(ROOT+'/build/cliffs.json', 'w'), separators=(',', ':'))
+meshpack.save(ROOT+'/build/cliffs.mesh.json', b''.join(blob))
 N = 2048; x0, z0, W = SHORE; M = np.zeros((N, N), bool)          # shore distance, 2 m/texel over the circuit
 def mark(v): j = ((v[:, [0, 2]]-[x0, z0])/W*N).astype(int); g = ((j >= 0) & (j < N)).all(1); M[j[g, 1], j[g, 0]] = 1
 for v in shore_v: mark(v)
 for i in inst:
     if i[6] == 0: v = np.load(f'{src}/isle{i[0]}.npz')['v1']; mark(place(v[(v[:, 1] > -3) & (v[:, 1] < 5)], i))
 M = binary_fill_holes(binary_closing(M, iterations=3)); D = distance_transform_edt(~M)*W/N
-Image.fromarray(np.stack([np.clip(D/64, 0, 1)*255, np.clip(1.15-D/46, 0, 1)*255, M*255.], -1).astype('u1')).save(ROOT+'/assets/shore.png', optimize=True)
+Image.fromarray(np.stack([np.clip(D/64, 0, 1)*255, np.clip(1.15-D/46, 0, 1)*255, M*255.], -1).astype('u1')).save(ROOT+'/assets/shore.webp', lossless=True, quality=100, method=6)
 print('meshes', len(meshes), 'MB', off/1e6, 'veg', len(V), 'near(<90m)', int((V[:, 7] < 90).sum()), 'isles', len(inst))

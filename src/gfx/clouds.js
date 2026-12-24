@@ -3,7 +3,7 @@
 // (veil() in lib.js), so road, craft, sparks and sky all sit properly inside the cloud. Craft push it aside: each leg of the road carries a tunnel that
 // opens ahead of a nose, billows out behind it, curls and slowly closes.
 import { THREE, U, GLSL_COMMON } from './lib.js';
-import { draw } from './fullscreen.js';
+import { draw, later } from './fullscreen.js';
 import { rng } from '../sim.js';
 const NT = 64, VX = 128, VY = 72, Y0 = 262, YH = 752, HALF = 760, RANGE = 160, BIAS = 64, LEGS = 256;
 const H = `precision highp float;precision highp int;precision highp sampler2D;precision highp sampler3D;in vec2 vUv;`;
@@ -23,7 +23,7 @@ export class Clouds {
     this.bake(); this.box = new THREE.Box3(new THREE.Vector3(C.x - HALF, Y0, C.z - HALF), new THREE.Vector3(C.x + HALF, Y0 + YH, C.z + HALF)); this.fr = new THREE.Frustum(); this.initMarch();
   }
   bake() {
-    const { gl } = this, mk = (w, h, d, wrap) => { const t = new THREE.WebGL3DRenderTarget(w, h, d, { depthBuffer: false, format: THREE.RGBAFormat, type: THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }); t.texture.wrapS = t.texture.wrapT = t.texture.wrapR = wrap; return t; }, slices = (m, t, d) => { for (let z = 0; z < d; z++) { m.uniforms.uZ.value = (z + .5) / d; draw(gl, m, t, z); } m.dispose(); };
+    const { gl } = this, mk = (w, h, d, wrap) => { const t = new THREE.WebGL3DRenderTarget(w, h, d, { depthBuffer: false, format: THREE.RGBAFormat, type: THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }); t.texture.wrapS = t.texture.wrapT = t.texture.wrapR = wrap; return t; }, slices = (m, t, d) => later(m, () => { for (let z = 0; z < d; z++) { m.uniforms.uZ.value = (z + .5) / d; draw(gl, m, t, z); } });
     // a tile of billows: cells at three scales, and a softer rolling field in the first channel
     const n = this.n3 = mk(NT, NT, NT, THREE.RepeatWrapping); slices(raw(`uniform float uZ;vec3 h3(vec3 p){uvec3 q=uvec3(ivec3(p))*uvec3(1597334673u,3812015801u,2798796415u);uint n=(q.x^q.y^q.z);uvec3 r=n*uvec3(1597334673u,3812015801u,2798796415u);r=r^(r>>15);r*=2246822519u;r^=r>>13;return vec3(r)*(1./4294967295.);}
       float cell(vec3 p,float f){p*=f;vec3 i=floor(p),q=p-i;float d=1.;for(int x=-1;x<2;x++)for(int y=-1;y<2;y++)for(int z=-1;z<2;z++){vec3 o=vec3(x,y,z),r=o+h3(mod(i+o,f)+f*7.)-q;d=min(d,dot(r,r));}return 1.-min(sqrt(d),1.);}

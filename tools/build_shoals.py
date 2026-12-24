@@ -1,5 +1,5 @@
 """The sea floor round the circuit: beaches at the feet of the towers where they face the road, sand cays out in the lagoon, reef shelves with coral, and deep channels between.
-Writes assets/bed.png, 2 m to the texel on the same square as shore.png: red = height of the floor (signed square root, -16 m .. +4 m), green = coral and seagrass.
+Writes assets/bed.webp (lossless), 2 m to the texel on the same square as shore.webp: red = height of the floor (signed square root, -16 m .. +4 m), green = coral and seagrass.
 usage: build_shoals.py [preview.png]"""
 import sys, os, json, numpy as np
 from scipy.ndimage import distance_transform_edt, binary_closing, binary_fill_holes, gaussian_filter, label, zoom
@@ -14,7 +14,7 @@ def noise(size, seed, oct=1):                                        # smooth no
         m = int(np.ceil(W/size*2**k))+3; r = np.random.default_rng(seed*7+k).normal(0, 1, (m, m)); z = zoom(r, N/(m-3)*1., order=3)[:N, :N] if m < 400 else np.array(Image.fromarray(r.astype('f4')).resize((int(N*m/(m-3)),)*2, Image.BICUBIC))[:N, :N]; o += a*z; a *= .5
     return o/o.std()*.5
 sm = lambda a, b, x: (lambda t: t*t*(3-2*t))(np.clip((x-a)/(b-a), 0, 1))
-sh = np.array(Image.open(ROOT+'/assets/shore.png').convert('RGB')); rock = binary_closing(sh[..., 2] > 0, iterations=4)
+sh = np.array(Image.open(ROOT+'/assets/shore.webp').convert('RGB')); rock = binary_closing(sh[..., 2] > 0, iterations=4)
 from scipy.ndimage import find_objects                              # the shore map only holds outlines: close each one by itself and fill it
 def solid(a):
     l, m = label(a); o = np.zeros_like(a)
@@ -59,8 +59,8 @@ cor = sm(.12, .55, noise(20, 21, 2)*.6+noise(64, 22, 2)*.75+.55*sm(.35, .95, q)-
 for px, pz, az in ((637.3, -211.3, 4.45), (77.5, 2122.1, .26), (470.7, 164.7, 4.71)):
     dx, dz = X-px, Z-pz; a = dx*np.cos(az)+dz*np.sin(az); b = -dx*np.sin(az)+dz*np.cos(az)+7*np.sin(a*.055)*sm(6, 40, a); w = 5.5+np.clip(a, 0, 120)*.05+1.5*fine; pool = -4.2+3.9*(np.hypot(a-5, b*.85)/(14+2.5*mid+1.5*fine))**2; ch = np.where((a > 0) & (a < 130), -1.5-.012*a+1.6*(np.abs(b)/w)**2, 40); F = np.where((np.abs(a) < 160) & (np.abs(b) < 60), np.minimum(F, np.minimum(pool, ch)), F)
 F = np.clip(F, -16, 4); enc = np.where(F < 0, .75*(1-np.sqrt(np.maximum(-F, 0)/16)), .75+.25*np.sqrt(np.maximum(F, 0)/4))
-Image.fromarray((np.stack([enc, np.round(cor*24)/24, enc*0], -1)*255).round().astype('u1')).save(ROOT+'/assets/bed.png', optimize=True)
-print('sand above water', round(((F > .05) & ~rock).sum()*K*K), 'm2; under 5 m', round(((F > -5) & ~rock).sum()*K*K/1e6, 2), 'km2; png', os.path.getsize(ROOT+'/assets/bed.png')//1024, 'KB')
+Image.fromarray((np.stack([enc, np.round(cor*24)/24, enc*0], -1)*255).round().astype('u1')).save(ROOT+'/assets/bed.webp', lossless=True, quality=100, method=6)
+print('sand above water', round(((F > .05) & ~rock).sum()*K*K), 'm2; under 5 m', round(((F > -5) & ~rock).sum()*K*K/1e6, 2), 'km2;', os.path.getsize(ROOT+'/assets/bed.webp')//1024, 'KB')
 if len(sys.argv) > 1:
     d = np.maximum(-F, 0)[..., None]; al = np.array([.80, .74, .60])*(1-cor[..., None])+np.array([.10, .13, .07])*cor[..., None]; tr = np.exp(-d*np.array([.62, .13, .11])); c = al*tr+np.array([.01, .10, .17])*(1-tr); c = np.where((F > 0)[..., None], np.array([.93, .87, .74]), c); c = np.where(rock[..., None], np.array([.25, .32, .2]), c); o = Image.fromarray((np.clip(c, 0, 1)**.6*255).astype('u1'))
     from PIL import ImageDraw; g = ImageDraw.Draw(o); g.line([((p[0]-x0)/K, (p[1]-z0)/K) for p in flat], fill=(255, 90, 60), width=6); o.crop((300, 60, 1750, 2000)).resize((1088, 1455)).save(sys.argv[1])

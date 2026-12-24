@@ -1,4 +1,4 @@
-"""Packs the pilots into assets/pilots.mesh.json + pilots.json. usage: pack_pilots.py <dir with *.mesh.npz>
+"""Packs the pilots into build/pilots.mesh.json + pilots.json (node tools/split.mjs then cuts them for the game). usage: pack_pilots.py <dir with *.mesh.npz>
 vertex colour: material, wind or rosiness (the body), ambient occlusion, 1 on what the hands hold. Normals and places in game axes: x right, y up, z back."""
 import sys, os, json, numpy as np, fast_simplification as fs
 from scipy.spatial import cKDTree
@@ -22,4 +22,4 @@ for name, sp in pk.P.items():
         V, N, F, C = lod(v, n, f[d['lod'] >> i & 1 > 0], mm[d['lod'] >> i & 1 > 0], c, t, i == 0); M, z = meshpack.encode(V.astype('f4'), N, F, C, fine=False); M.update(off=off, len=len(z)); z += b'\0'*(-len(z) % 4); blob.append(z); off += len(z); L.append(M); print(name, 'tris', len(F), 'verts', len(V), 'kB', len(z)//1000)
     j = lambda a: [round(float(q), 4) for q in a]; e = d['eyes']; look = {k: sp[k] for k in ('body', 'suit', 'scarf', 'trim', 'hat', 'hat2', 'thread', 'mitt', 'leather', 'metal', 'belt', 'plastic', 'plastic2', 'plaid', 'panels', 'lens', 'glow', 'lids') if sp.get(k)}; look['shade'] = 'eyeshade' in sp['gear']; look['clear'] = bool({'eyeshade', 'safety'} & set(sp['gear']))
     out['pilots'][name] = dict(lods=L, eyes=[j([-q[0], q[2], q[1]]) for q in e], mouth=j([-d['mouth'][0], d['mouth'][2], d['mouth'][1]]), look=look)
-json.dump(out, open(ROOT+'/assets/pilots.json', 'w'), separators=(',', ':')); meshpack.save(ROOT+'/assets/pilots.mesh.json', b''.join(blob)); print('total', off/1e6, 'MB')
+json.dump(out, open(ROOT+'/build/pilots.json', 'w'), separators=(',', ':')); meshpack.save(ROOT+'/build/pilots.mesh.json', b''.join(blob)); print('total', off/1e6, 'MB')

@@ -6,7 +6,7 @@ export class Submerged {
   constructor(scene) {
     const grid = (n, m) => { const P = [], I = []; for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) P.push(i / n, j / m, 0); for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i; I.push(a, a + 1, a + n + 2, a, a + n + 2, a + n + 1); } const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); return g; };
     const at = (g, o, n) => { const a = {}; for (const [k, s] of Object.entries(o)) { a[k] = new THREE.InstancedBufferAttribute(new Float32Array(n * s), s); a[k].setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a[k]); } g.instanceCount = 0; return a; };
-    const add = (g, m, order, name) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = order; o.name = name; scene.add(o); return o; }; this.uRun = { value: 0 };
+    const add = (g, m, order, name) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = order; o.name = name; o.userData.rare = true; scene.add(o); return o; }; this.uRun = { value: 0 };
     const FR = `in vec4 iA,iB,iC;in vec2 iD;`; // place + strength, right + half width, up + run of its own, length + brightness
     { const g = grid(44, 40); this.a = at(g, { iA: 4, iB: 4, iC: 4, iD: 2 }, N); this.g = g;
       this.shell = add(g, material({ ...KEEP, vs: FR + `out vec2 vQ;out vec3 vW,vN;out vec3 vD;out float vH;

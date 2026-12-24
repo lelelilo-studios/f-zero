@@ -1,14 +1,5 @@
-// Waterfalls off the tall faces the road goes past. The rock itself decides where the water runs: each fall is traced down the real mesh, leaving it wherever it leans back.
+// Waterfalls off the tall faces the road goes past. The rock itself decides where the water runs: each fall is traced down the outline of the real mesh, leaving it wherever it leans back.
 import { THREE, material } from './lib.js';
-/** the rock's outline in a thin upright slice: for each height the reach of the rock from (cx,cz) in direction az. obj: a level of a cliff LOD, already placed */
-export function slice(obj, cx, cz, az, half = 1.6, step = 1.5, top = 190) {
-  const G = obj.geometry, P = G.attributes.position, I = G.index.array, M = obj.matrixWorld.elements, n = P.count, d = [Math.cos(az), Math.sin(az)], X = slice.X?.n === obj ? slice.X.a : (() => { const a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = P.getX(i) * M[0] + M[12]; a[i * 3 + 1] = P.getY(i) * M[5] + M[13]; a[i * 3 + 2] = P.getZ(i) * M[10] + M[14]; } slice.X = { n: obj, a }; return a; })();
-  const rows = Math.ceil(top / step), out = new Float32Array(rows).fill(-1); // unrotated meshes: scale and offset are all there is
-  for (let t = 0; t < I.length; t += 3) { let w0 = 1e9, w1 = -1e9, y0 = 1e9, y1 = -1e9, r1 = -1e9; const c = []; for (let q = 0; q < 3; q++) { const i = I[t + q] * 3, x = X[i] - cx, z = X[i + 2] - cz, y = X[i + 1], w = -x * d[1] + z * d[0], r = x * d[0] + z * d[1]; w0 = Math.min(w0, w); w1 = Math.max(w1, w); y0 = Math.min(y0, y); y1 = Math.max(y1, y); r1 = Math.max(r1, r); c.push([y, r]); }
-    if (w1 < -half || w0 > half || r1 < 0) continue; for (let k = Math.max(0, Math.ceil(y0 / step)); k <= Math.min(rows - 1, Math.floor(y1 / step)); k++) { // reach at this height, by weighting the corners
-      const y = k * step; let a = 0, b = 0; for (const [cy, cr] of c) { const e = 1 / (.05 + Math.abs(cy - y)); a += cr * e; b += e; } out[k] = Math.max(out[k], a / b); } }
-  return { step, r: out };
-}
 /** where the rock is wet: middle of the rock x,z, direction, lip height (0: none) */
 export const FU = { uFall: { value: Array.from({ length: 3 }, () => new THREE.Vector4()) } };
 /** [rock, direction it faces, width at the lip] */
@@ -16,10 +7,11 @@ const SITES = [['needle3', 4.45, 6.5], ['leapB', .26, 6.5], ['needle7', 4.71, 4.
 const KEEP = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, transparent: true, depthWrite: false, side: THREE.DoubleSide };
 const LIT = `vec3 lit(vec3 P,float sh,float th){vec3 V=normalize(uCam-P);float ph=.55+1.3*pow(sat(dot(-V,uSunDir)),4.);return mix(vec3(.60,.76,.82),vec3(.95,.98,1.),th)*(irradiance(vec3(0,1,0))*.50+uSunE*.125*ph*sh);}`;
 
-export function buildFalls(near) {
-  near.updateMatrixWorld(true); const P = [], F = [], K = [], I = [], M = [], foam = [], wet = [];
+/** cuts: how far the rock reaches at each height, along each fall (tools/slice.mjs) */
+export function buildFalls(cuts) {
+  const P = [], F = [], K = [], I = [], M = [], foam = [], wet = [];
   for (const [name, az, w0] of SITES) {
-    const lod = near.children.find(l => l.name === name); if (!lod) continue; const m = lod.levels[0].object, e = m.matrixWorld.elements, cx = e[12] + e[0] / 2, cz = e[14] + e[10] / 2, { r, step } = slice(m, cx, cz, az, w0 * .4), D = [Math.cos(az), Math.sin(az)], A = [-D[1], D[0]];
+    if (!cuts[name]) continue; const { c: [cx, cz], r, step } = cuts[name], D = [Math.cos(az), Math.sin(az)], A = [-D[1], D[0]];
     let q = r.length - 1; while (q > 0 && r[q] < 0) q--; while (q > 8 && r[q] < Math.max(r[q - 6], r[q - 3]) - 3.5) q--; const lip = q * step, rock = y => { const x = Math.max(0, y / step), i = Math.min(r.length - 2, Math.floor(x)); return r[i] + (r[i + 1] - r[i]) * (x - i); };
     // follow a parcel of water down
     const line = []; let x = r[q] - 3, y = lip + 1.2, vx = 2.6, vy = -.5, t = 0, on = 1, s = 0; for (let n = 0; n < 4000 && y > -.6; n++) { const h = 1 / 60; if (n % 6 === 0 && (line.length || vy < -2.2 * vx)) line.push([x, y, t, on, s]); /* seen from where it turns down */ vy -= 9.8 * h * (on ? .75 : 1); vx *= 1 - .10 * h; const v = Math.hypot(vx, vy); if (v > 34) { vx *= 34 / v; vy *= 34 / v; } x += vx * h; y += vy * h; t += h; s += v * h; const w = rock(y) + .7; if (x <= w) { if (!on && vy < -14 && y > 4) M.push([cx + D[0] * w, y, cz + D[1] * w, 5 + w0 * .5, .55, D[0], D[1]]); if (w - x > .05) vy *= .93; x = w; vx = Math.max(vx * .9, .8); on = 1; } else if (x > w + .8) on = 0; }

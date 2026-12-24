@@ -1,5 +1,5 @@
 // Trackside: pylons, gantries, grandstand and quay, corkscrew cage, tunnel ribs, corner boards, city, boats, gulls.
-import { THREE, U, litMaterial, material, loadTex } from './lib.js';
+import { THREE, U, litMaterial, material } from './lib.js';
 import { TU } from './trackmesh.js';
 import { rng } from '../sim.js';
 import { LAYER } from './pipeline.js';

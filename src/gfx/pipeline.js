@@ -1,7 +1,8 @@
 // Frame graph: shadows -> sea reflection -> HDR scene (MSAA) -> motion blur -> bloom -> exposure -> grade -> FXAA
 import { THREE, U, material } from './lib.js';
-import { pass, draw } from './fullscreen.js';
+import { pass, draw, warmer } from './fullscreen.js';
 import { altitude, OU, AIR } from './orbit.js';
+import { gpu } from '../gpu.js';
 export const LAYER = { MAIN: 0, STATIC: 1, DYNAMIC: 2, REFLECT: 3, NEARCAST: 4, LOW: 5 };   // LOW: sea, islands and everything near sea level, drawn first and from the height the road stands for
 export const QUALITY = {
   low:    { lite: true, heaps: [.34, 26], cloud: [.22, 34], scale: .72, msaa: 0, near: 1024, refl: .25, mb: 6,  bloom: 5, foliage: .45, shadowS: [4096, 1024], aniso: 4 },
@@ -15,14 +16,39 @@ M=M*instanceMatrix;
 #endif
 gl_Position=projectionMatrix*viewMatrix*M*vec4(position,1);}`, fs: 'void main(){oCol=vec4(1);}', side: THREE.DoubleSide, colorWrite: false });
 
+/** what gl.compile() needs to know of a scene, for just these meshes and not their children */
+const only = L => ({ traverse(f) { L.forEach(f); }, traverseVisible() { } });
 export class Pipeline {
   constructor(canvas, q = 'high') {
-    this.gl = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: true });
+    this.gl = new THREE.WebGLRenderer({ canvas, context: gpu(canvas).ctx });
     const gl = this.gl; gl.autoClear = false; gl.info.autoReset = false; gl.outputColorSpace = THREE.LinearSRGBColorSpace; gl.toneMapping = THREE.NoToneMapping; gl.shadowMap.enabled = false;
     this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = true; this.cam = new THREE.PerspectiveCamera(75, 16 / 9, .5, 42000); this.scene.add(this.cam); this.vcam = new THREE.PerspectiveCamera(); this.fcam = new THREE.PerspectiveCamera(); this.low = [];
     this.casters = []; this.q = { ...QUALITY[q] }; this.qname = q; this.dyn = 1; this.prevVP = new THREE.Matrix4(); this.first = true; this.exposureBias = 1; this.fade = 0; this.staticDirty = true; this.blurScale = 1; this.lens = { ca: 1, grain: 1, vig: 1, scrim: [0, 1, 0, 1] };
     this.initShadows(); this.initPost();
   }
+  /** Start building every shader these objects use, and wait for none of them. The driver then works on several at once, and while files are still coming in; asked for one by one in the middle of the first pictures, each holds up everything behind it.
+   *  Takes scene objects, and anything that keeps full-screen passes among its properties. What is marked rare (space, the sea bed, a splash, an explosion: nothing the title shows) is only noted, for rest() */
+  warm(...list) {
+    for (const o of list) { if (!o.isObject3D) { this.gl.compile(warmer(Object.values(Array.isArray(o) ? { ...o } : o).filter(m => m?.isMaterial)), this.cam); continue; } const L = []; o.traverse(m => { if (m.material && !m.userData.rare) L.push(m); }); this.build(L); this.note(o); }
+  }
+  build(L, mat = null) {
+    const { gl, scene, cam } = this, D = L.filter(m => m.userData.depthMat), was = L.map(m => m.material); if (mat) L[0].material = mat; gl.compile(only(L), cam, scene); if (D.length) { for (const m of D) m.material = m.userData.depthMat; gl.compile(only(D), cam, scene); } L.forEach((m, i) => { m.material = was[i]; });
+  }
+  /** Every race brings new craft and throws the old ones away, and with the last of them three.js would throw away their shaders too and build the same ones again. So one empty copy of each sort of material is kept for good. later: note only, whatever it is */
+  note(o, later = false) {
+    const H = this.held ||= new Map(), W = this.wait ||= [], seen = this.seen ||= new WeakSet(); o.traverse(m => {
+      const a = m.material; if (!a?.isShaderMaterial || seen.has(a)) return; seen.add(a); let q = H.get(a.fragmentShader); if (!q) H.set(a.fragmentShader, q = new Set()); const id = a.vertexShader + JSON.stringify(a.defines) + a.side + a.transparent + a.blending; if (q.has(id)) return; q.add(id);
+      const u = a.uniforms; a.uniforms = {}; const k = a.clone(); a.uniforms = u; if (later || m.userData.rare) W.push(() => this.build([m], k)); else this.build([m], k);
+    });
+  }
+  /** build what was only noted, one after another. breath: how to let the picture move on in between */
+  async rest(breath) { this.warm(this.air, this.cumulus); await breath(); for (const f of this.wait.splice(0)) { f(); await breath(); } this.rested = true; }
+  /** are the shaders of just these materials ready? */
+  ready(mats) { return mats.every(m => this.gl.properties.get(m).currentProgram?.isReady() ?? true); }
+  /** how much of what warm() began is finished, 0..1 */
+  built() { const P = this.gl.info.programs; let n = 0; for (const p of P) { if (p.isReady()) n++; } return P.length ? n / P.length : 1; }
+  /** hand a mesh to the graphics card now, so that the first sight of it costs nothing */
+  touch(g) { const T = this.tch ||= (() => { const m = new THREE.Mesh(g, depthDefault), s = new THREE.Scene(); m.frustumCulled = false; s.add(m); return { m, s, rt: new THREE.WebGLRenderTarget(1, 1) }; })(), { start, count } = g.drawRange; T.m.geometry = g; g.setDrawRange(0, 3); this.gl.setRenderTarget(T.rt); this.gl.render(T.s, this.cam); g.setDrawRange(start, count); T.m.geometry = null; }
   addCaster(m, mat) { m.userData.depthMat = mat || depthDefault; this.casters.push(m); }
   removeCaster(m) { const i = this.casters.indexOf(m); if (i >= 0) this.casters.splice(i, 1); }
   initShadows() {
@@ -140,7 +166,7 @@ export class Pipeline {
     const { gl, cam, scene } = this; this.alloc(); gl.info.reset(); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); U.uTime.value = t; U.uCam.value.setFromMatrixPosition(cam.matrixWorld); scene.updateMatrixWorld(); if (this.staticDirty) this.world?.(this.cam, -1e9);
     // the eye as the ground sees it: the same place on the map, but as high up as this piece of road stands for
     const far = this.fcam, y = cam.getWorldPosition(new THREE.Vector3()), vy = altitude(y.y); far.copy(cam, false); far.matrixAutoUpdate = far.matrixWorldAutoUpdate = false; far.near = y.y > 430 ? Math.min(300, (y.y - 420) * .7) : cam.near; far.updateProjectionMatrix(); far.matrixWorld.copy(cam.matrixWorld); far.matrixWorld.elements[13] = vy; far.matrix.copy(far.matrixWorld); far.position.set(y.x, vy, y.z); far.matrixWorldInverse.copy(far.matrixWorld).invert();
-    const dirty = this.staticDirty; if (dirty) this.cull?.(null); this.renderShadows(focus); if (dirty && this.air && !this.air.ready) { this.ocean?.update(t); this.air.capture(this, this.q.lite ? 1024 : 2048); } this.cull?.(far); this.world?.(cam, at); this.ocean?.update(t); if (this.ocean && this.q.refl > 0) this.renderReflection();
+    const dirty = this.staticDirty; if (dirty) this.cull?.(null); this.renderShadows(focus); if (this.air && !this.air.ready && y.y > AIR - 260) { /* the ground from above is only photographed when it is about to be seen from there */ if (!dirty) { this.world?.(cam, -1e9); this.cull?.(null); } this.ocean?.update(t); this.air.capture(this, this.q.lite ? 1024 : 2048); } this.cull?.(far); this.world?.(cam, at); this.ocean?.update(t); if (this.ocean && this.q.refl > 0) this.renderReflection();
     const VP = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), iVP = VP.clone().invert(); { const v = far.matrixWorldInverse.clone().setPosition(0, 0, 0); OU.uRay.value.multiplyMatrices(cam.projectionMatrix, v).invert(); }
     this.clouds?.render(far, 'main', this.rw, this.rh, ...this.q.cloud); cam.layers.set(LAYER.MAIN); gl.setRenderTarget(this.hdr); gl.setClearColor(0, 0); gl.clear(true, true, false);
     if (U.uOrb.value.z > .5) { const g = this.air.mesh, L = this.low, on = L.map(o => o.visible), u = U.uCam.value.clone(); this.air.uVP.value.multiplyMatrices(far.projectionMatrix, far.matrixWorldInverse); U.uCam.value.copy(far.position); this.cumulus.render(this.rw, this.rh, ...this.q.heaps); gl.setRenderTarget(this.hdr); far.layers.set(LAYER.LOW); g.visible = true; gl.render(scene, far); g.visible = false;

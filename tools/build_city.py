@@ -1,7 +1,7 @@
 """The city across the strait, laid out the way a harbour town grows: a drowned river mouth with the old centre on both banks, a port on filled land, a beach in a bay,
 districts each with their own street grid, suburbs up the valleys, wooded hills left over between them, an airfield on a reclaimed strip.
 Writes assets/city.webp   the town seen from straight above, 2.3 m to the texel (colour, with the shade of houses and trees on it)
-       assets/city.png    red = height of the ground (square root, 0..256 m), green = distance to the shore (128 = shoreline, 0.5 m a step, land above), blue = how built-up
+       assets/city_map.webp (lossless) red = height of the ground (square root, 0..256 m), green = distance to the shore (128 = shoreline, 0.5 m a step, land above), blue = how built-up
        assets/city.json   the square they cover, the towers, every block of any size (packed), the quay walls, the bridge
 usage: build_city.py [preview.png]"""
 import sys, os, json, base64, numpy as np, cv2
@@ -123,7 +123,7 @@ sh = np.zeros((NZ, NX), 'f4'); T0 = E.astype('f4')
 for k in range(1, 40): d = k*1.35*(1+k*.03); q = np.roll(T0, (-int(round(saz[1]*d)), -int(round(saz[0]*d))), (0, 1)); sh = np.maximum(sh, sm(0, 2.5, q-d*K*.66-T0))
 occ = np.clip(gaussian_filter(T0, 5)-T0, 0, 14)/14; C *= (1-sh[..., None]*V(.60, .54, .44))*(1-.24*occ[..., None])*(1-.30*sm(.55, 1, rock)[..., None]); C = np.clip(C, 0, 1); C[~land] = V(.30, .30, .26)
 out = cv2.resize(C, (3072, 1975), interpolation=cv2.INTER_AREA); s = np.where(out < .0031308, out*12.92, 1.055*np.maximum(out, 1e-6)**(1/2.4)-.055); Image.fromarray((np.clip(s, 0, 1)*255+.5).astype('u1')).save(ROOT+'/assets/city.webp', quality=82, method=6)
-r = lambda A: cv2.resize(A.astype('f4'), (1024, 658), interpolation=cv2.INTER_AREA); sdm = r(sd); Image.fromarray(np.stack([np.sqrt(np.clip(r(np.maximum(H, 0)), 0, 255.9)/256)*255, np.clip(sdm*2+128, 0, 255), np.clip(r(gaussian_filter(np.where(town, pop, 0), 3)), 0, 1)*255], -1).round().astype('u1')).save(ROOT+'/assets/city.png', optimize=True)
+r = lambda A: cv2.resize(A.astype('f4'), (1024, 658), interpolation=cv2.INTER_AREA); sdm = r(sd); Image.fromarray(np.stack([np.sqrt(np.clip(r(np.maximum(H, 0)), 0, 255.9)/256)*255, np.clip(sdm*2+128, 0, 255), np.clip(r(gaussian_filter(np.where(town, pop, 0), 3)), 0, 1)*255], -1).round().astype('u1')).save(ROOT+'/assets/city_map.webp', lossless=True, quality=100, method=6)
 walls = []
 for c in find_contours(gaussian_filter(sd, .8)[::2, ::2], 0):
     if len(c) < 24: continue
@@ -131,5 +131,5 @@ for c in find_contours(gaussian_filter(sd, .8)[::2, ::2], 0):
 print('walls', len(walls), sum(map(len, walls)))
 pack = np.round(np.stack([solid[:, 0]*4, solid[:, 1]*4, solid[:, 2]*16, solid[:, 3]*16, solid[:, 4]*8192, solid[:, 5]*32, at(ri, solid[:, 0], solid[:, 1])*4096+np.floor(solid[:, 7]*4095), at(H, solid[:, 0], solid[:, 1])*32], 1)).astype('<i2')
 json.dump({'sq': [x0, z0, W, D], 'towers': [[round(float(v), 2) for v in (*q[:6], q[7])]+[round(float(at(H, q[0], q[1])), 1)] for q in tw], 'n': len(solid), 'solids': base64.b64encode(pack.tobytes()).decode(), 'walls': walls}, open(ROOT+'/assets/city.json', 'w'), separators=(',', ':'))
-for f in ('city.webp', 'city.png', 'city.json'): print(f, os.path.getsize(ROOT+'/assets/'+f)//1024, 'KB')
+for f in ('city.webp', 'city_map.webp', 'city.json'): print(f, os.path.getsize(ROOT+'/assets/'+f)//1024, 'KB')
 if len(sys.argv) > 1: v = s.copy(); v[cv2.resize(land.astype('f4'), (3072, 1975), interpolation=cv2.INTER_AREA) < .5] = (.05, .22, .33); Image.fromarray((np.clip(v, 0, 1)*255).astype('u1')[::-1, ::-1]).resize((1920, 1234)).save(sys.argv[1])

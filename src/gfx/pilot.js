@@ -1,6 +1,6 @@
 // The pilots: stuffed cushions in racing kit. Cloth, seams and gear come from tools/pilot_kit.py; here they are lit, and given a life of their own.
-import { THREE, U, material, litMaterial, loadImage } from './lib.js';
-import { decode, inflate } from '../meshpack.js';
+import { THREE, U, material, litMaterial } from './lib.js';
+import { get, picture, mesh, stand, fill } from '../load.js';
 import { LAYER } from './pipeline.js';
 import { SCALE } from '../ships.js';
 import { PILOTS } from '../pilots.js';
@@ -9,17 +9,19 @@ export const SIZE = 1.06;                                                      /
 const WAY = { lumina: [0, -.05, -.04, 0, 1.7, .5, .3], nori: [-.05, .02, 0, .02, .8, .3, .2], pip: [.03, -.13, -.07, .07, 2.6, .5, .5], tansy: [.05, -.02, -.02, 0, 3.4, 1.5, .8], mochi: [.13, .09, .05, .05, .6, .6, .3], wren: [-.03, .03, .02, -.04, 2.1, .7, .7], biscuit: [-.10, .07, .04, .09, .9, 1.1, .4], juno: [-.07, .12, .07, .04, .7, .7, .3], quill: [.02, -.15, -.08, .03, 1.2, .2, .3], sorrel: [.06, .03, 0, 0, 1.0, 1.7, .3], moss: [.03, .05, .03, .05, 1.1, .3, 1.5], marlow: [.08, .02, 0, -.03, 1.4, 1.0, .5] };
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), lin = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; }, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 /** the cloths as layers of one texture, so that no weave bleeds into its neighbour far off */
-async function clothArray(url) {
-  const img = await loadImage(url), N = 512, c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0); const out = new Uint8Array(N * N * 4 * 12);
+export async function clothArray(url) {
+  const img = await picture(url), N = 512, c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0); const out = new Uint8Array(N * N * 4 * 12);
   for (let k = 0; k < 12; k++) out.set(g.getImageData((k % 4) * N, (k >> 2) * N, N, N).data, k * N * N * 4);
   const t = new THREE.DataArrayTexture(out, N, N, 12); t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
 }
-export async function loadPilots(metaP, bufP, clothUrl) {
-  const [meta, buf, cloth] = await Promise.all([metaP, bufP, clothArray(clothUrl)]), out = { cloth, mats: meta.mats, ids: meta.cloth, list: [] };
+/** first: the pilot in the player's own seat, wanted in full from the start. For the rest the second mesh stands in until late() has fetched the first */
+export async function loadPilots(metaP, bufP, clothP, first, dir) {
+  const own = get(`${dir}${first}.bin`); own.catch(() => { }); const [meta, buf, cloth] = await Promise.all([metaP, bufP, clothP]), out = { cloth, mats: meta.mats, ids: meta.cloth, list: [] };
   out.list = await Promise.all(PILOTS.map(async P => {
-    const m = meta.pilots[P.id], lods = await Promise.all(m.lods.map(async L => { const d = decode(L, await inflate(buf, L.off, L.len)), g = new THREE.BufferGeometry(), p = new Float32Array(L.nv * 3); for (let i = 0; i < L.nv; i++) for (let a = 0; a < 3; a++) p[i * 3 + a] = L.lo[a] + d.pos[i * 4 + a] / 65535 * (L.hi[a] - L.lo[a]);
-      g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(d.nor, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(d.col, 4, true)); g.setIndex(new THREE.BufferAttribute(d.idx, 1)); g.computeBoundingSphere(); g.boundingSphere.radius *= 1.4; return g; }));
-    return { ...m, id: P.id, lods }; }));
+    const m = meta.pilots[P.id], build = async (L, buf) => { const d = await mesh(L, buf), g = new THREE.BufferGeometry(), p = new Float32Array(L.nv * 3); for (let i = 0; i < L.nv; i++) for (let a = 0; a < 3; a++) p[i * 3 + a] = L.lo[a] + d.pos[i * 4 + a] / 65535 * (L.hi[a] - L.lo[a]);
+      g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(d.nor, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(d.col, 4, true)); g.setIndex(new THREE.BufferAttribute(d.idx, 1)); g.computeBoundingSphere(); g.boundingSphere.radius *= 1.4; return g; };
+    const lods = await Promise.all([1, 2].map(i => build(m.lods[i], buf))); lods.unshift(stand(lods[0])); const full = async file => { fill(lods[0], await build(m.lods[0], await file)); return lods[0]; }; if (P.id === first) await full(own);
+    return { ...m, id: P.id, lods, full: P.id === first ? null : () => full(get(`${dir}${P.id}.bin`, true)) }; }));
   return out;
 }
 //             felt   knit   flannel burlap velvet cord   sail   leather quilt  web    rib    fleece
@@ -122,7 +124,7 @@ export class Down {
   constructor(scene, n = 220) { this.n = n; this.i = 0; this.g = feathers(n); this.u = { uT: { value: 0 }, uSkyV: { value: 1 } }; this.last = -99; this.mesh = new THREE.Mesh(this.g, material({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: this.u,
       vs: `in vec4 iP,iV;uniform float uT;out vec2 q;out vec3 vN,vW;out float vA;void main(){float a=uT-iP.w,s=iV.w;q=vec2(position.x,position.y);if(a<0.||a>4.5){gl_Position=vec4(0,0,9,1);vA=0.;return;}float r=fract(s*17.31),k=1.6+1.4*r,L=.10+.12*fract(s*7.7);vec3 c=iP.xyz+iV.xyz*(1.-exp(-k*a))/k+vec3(sin(a*2.1+s*40.)*.5,-1.1*a*(1.-exp(-a)),cos(a*1.7+s*60.)*.5)*min(1.,a);
         float t1=a*(3.+5.*r)*exp(-a*.4)+s*90.,t2=sin(a*2.6+s*50.)*1.1+s*20.;vec3 X=normalize(vec3(cos(t1),sin(t2)*.6,sin(t1))),Z=normalize(cross(X,vec3(sin(t2),1.,cos(t2)))),Y=cross(Z,X);float bend=q.y*q.y*.35;vec3 p=X*(q.x*L*.30)+Y*(q.y*L*(1.-bend*.3))+Z*(bend*L+abs(q.x)*L*.07);vN=normalize(Z-Y*q.y*.6);vW=c+p;vA=smoothstep(4.5,3.2,a)*smoothstep(0.,.04,a);gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}`,
-      fs: `in vec2 q;in vec3 vN,vW;in float vA;uniform float uSkyV;void main(){float y=q.y,w=smoothstep(.0,.30,y)*sqrt(max(0.,1.-y))*1.25,x=abs(q.x),fr=.10*vnoise(vec2(y*26.+x*9.,3.))+.35*(1.-smoothstep(.08,.35,y))*vnoise(vec2(y*60.,x*9.));float a=smoothstep(w,w-.18,x+fr)*vA;a=max(a,smoothstep(.09,.04,x)*step(y,.96)*vA);if(a<.01)discard;vec3 N=normalize(vN);float bar=.86+.14*sin((y*2.-x*1.1)*46.);vec3 c=vec3(.93,.90,.84)*bar*(irradiance(N)*.6+irradiance(-N)*.4)*uSkyV+vec3(.93,.88,.78)*uSunE*uSunK*(.10+.12*abs(dot(N,uSunDir)));oCol=vec4(applyFog(c,vW)*a,a);}` })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 42; this.mesh.visible = false; scene.add(this.mesh); }
+      fs: `in vec2 q;in vec3 vN,vW;in float vA;uniform float uSkyV;void main(){float y=q.y,w=smoothstep(.0,.30,y)*sqrt(max(0.,1.-y))*1.25,x=abs(q.x),fr=.10*vnoise(vec2(y*26.+x*9.,3.))+.35*(1.-smoothstep(.08,.35,y))*vnoise(vec2(y*60.,x*9.));float a=smoothstep(w,w-.18,x+fr)*vA;a=max(a,smoothstep(.09,.04,x)*step(y,.96)*vA);if(a<.01)discard;vec3 N=normalize(vN);float bar=.86+.14*sin((y*2.-x*1.1)*46.);vec3 c=vec3(.93,.90,.84)*bar*(irradiance(N)*.6+irradiance(-N)*.4)*uSkyV+vec3(.93,.88,.78)*uSunE*uSunK*(.10+.12*abs(dot(N,uSunDir)));oCol=vec4(applyFog(c,vW)*a,a);}` })); this.mesh.frustumCulled = false; this.mesh.userData.rare = true; this.mesh.renderOrder = 42; this.mesh.visible = false; scene.add(this.mesh); }
   burst(t, p, v, n, spread) { const P = this.g.attributes.iP, V = this.g.attributes.iV; for (let k = 0; k < n; k++) { const i = this.i = (this.i + 1) % this.n, a = Math.random() * 6.283, c = Math.random() * 2 - 1, q = Math.sqrt(1 - c * c), r = spread * (.3 + .7 * Math.random()); P.setXYZW(i, p.x, p.y, p.z, t); V.setXYZW(i, v.x * .35 + Math.cos(a) * q * r, v.y * .35 + c * r * .8 + spread * .3, v.z * .35 + Math.sin(a) * q * r, Math.random()); } P.needsUpdate = V.needsUpdate = true; this.last = t; }
   update(t) { this.u.uT.value = t; this.mesh.visible = t - this.last < 4.6; }
 }
