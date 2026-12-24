@@ -1,6 +1,7 @@
 //! From the scene to the picture: shadows, reflection in the sea, the scene in HDR, motion blur, bloom, exposure, grade, smoothing.
 use crate::gfx::*;
 use crate::gpu::*;
+use crate::load::Loader;
 use crate::orbit;
 use m3::*;
 
@@ -17,8 +18,15 @@ pub const QUALITY: [Quality; 4] = [
 ];
 pub fn quality(n: &str) -> Quality { *QUALITY.iter().find(|q| q.name == n).unwrap_or(&QUALITY[2]) }
 
+/// how it is at that point of the road: sun on it 0..1, sky above it 0..1, how far inside something 0..1, sand lying on it 0..1
+#[derive(Clone, Copy, Default)] pub struct Here { pub sun: f64, pub sky: f64, pub inside: f64, pub sand: f64 }
+/// a flame that lights the clouds from within and stirs them: how far along the road, where, its colour and how strong
+#[derive(Clone, Copy, Debug, Default)] pub struct Glow { pub s: f64, pub p: V3, pub glow: [f64; 3], pub power: f64 }
+pub type Late = std::pin::Pin<Box<dyn Future<Output = Result<(), String>>>>;
 /// what the world does at certain moments while a picture is made
 pub trait World {
+    /// before anything of this picture is worked out, `cam` where it will be taken from: a world too long for one sun map moves `sun_box` here and asks for a new map with `static_dirty`
+    fn focus(&mut self, _g: &mut Gfx, _p: &mut Pipeline, _s: f64) {}
     /// the eye is here, `s` metres along the road: what is there to see from here? (-1e9: from nowhere, for the maps)
     fn place(&mut self, _g: &mut Gfx, _p: &mut Pipeline, _s: f64) {}
     /// leave out what this camera cannot see; None: show all
@@ -37,17 +45,20 @@ pub trait World {
     /// how it is at that point of the road
     fn here(&self, _s: f64) -> Here { Here { sun: 1., sky: 1., inside: 0., sand: 0. } }
     /// the craft push the cloud aside, and light it
-    fn stir(&mut self, _g: &mut Gfx, _dt: f64, _glows: &[crate::mods::clouds::Glow]) {}
+    fn stir(&mut self, _g: &mut Gfx, _dt: f64, _glows: &[Glow]) {}
     /// how thick the cloud is at this height
     fn fog(&self, _y: f64) -> f64 { 0. }
+    /// where along the road something stands over it that one hears go by, in order
+    fn hoops(&self) -> &[f64] { &[] }
+    /// what stirs by itself or because someone goes past
+    fn drive(&mut self, _g: &mut Gfx, _race: &sim::Race, _dt: f64, _time: f64) {}
+    /// what the title could do without: the ground near the road in full
+    fn late(&self, _g: &Gfx, _l: &Loader) -> Late { Box::pin(async { Ok(()) }) }
     /// lightning that has struck since last asked: how far from the camera
     fn strikes(&mut self) -> Vec<f64> { vec![] }
     /// what the title may look at besides the craft: moves cam for shot i, t seconds in; None when there are no more. How long the shot lasts, and where on the road it is, unless beside the leading craft
     fn sight(&self, _i: usize, _t: f64, _cam: &mut Cam, _lead: &sim::Vis) -> Option<(f64, Option<f64>)> { None }
 }
-/// sun on that point of the road 0..1, sky above it 0..1, how far inside something 0..1, sand lying on it 0..1
-#[derive(Clone, Copy, Default)]
-pub struct Here { pub sun: f64, pub sky: f64, pub inside: f64, pub sand: f64 }
 /// an explosion's light and the wave it sends through the air
 #[derive(Clone, Copy, Debug)]
 pub struct Boom { pub t: f64, pub p: V3, pub v: V3, pub k: f64, pub me: bool, pub wet: bool }
@@ -140,7 +151,7 @@ impl Pipeline {
     }
     /// dt: since the last picture; t: the world's clock; focus: what the sharp shadow map is centred on; at: metres along the road
     pub fn render(&mut self, g: &mut Gfx, world: &mut dyn World, dt: f64, t: f64, focus: V3, at: f64) {
-        self.alloc(g); g.begin(); self.cam.project(); self.cam.place(); let cam = self.cam.clone(); let eye = cam.pos; g.u.uTime = t as f32; g.u.uCam = eye.f32(); let root = g.scene; g.update_world(root); if self.static_dirty { world.place(g, self, -1e9); }
+        self.alloc(g); g.begin(); self.cam.project(); self.cam.place(); let cam = self.cam.clone(); let eye = cam.pos; g.u.uTime = t as f32; g.u.uCam = eye.f32(); let root = g.scene; world.focus(g, self, at); g.update_world(root); if self.static_dirty { world.place(g, self, -1e9); }
         // the eye as the ground sees it: the same place on the map, but as high up as this piece of road stands for
         let vy = orbit::altitude(&g.u, eye.y); let mut far = cam.clone(); if eye.y > 430. && self.planet.is_some() { far.near = ((eye.y - 420.) * 0.7).min(300.); far.project(); } far.world.0[13] = vy; far.pos = v3(eye.x, vy, eye.z); far.inv = far.world.inv(); self.far = far.clone();
         if self.static_dirty { world.cull(g, None); } self.shadows(g, focus); world.capture(g, self); world.cull(g, Some(&far)); world.place(g, self, at); world.sea(g, t); g.update_world(root); if world.has_sea() && self.q.refl > 0. { self.reflection(g, world); }

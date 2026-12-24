@@ -5,7 +5,9 @@ use crate::load::*;
 use crate::js::*;
 use m3::*;
 use sim::J;
+pub mod redwake;
 pub mod saltglass;
+pub use crate::pipeline::Here;
 
 /// lattice for value noise: one filtered fetch instead of four hashes, the same field to the eye
 pub fn noise(g: &mut Gfx) { let mut a = Mulberry::new(1234567); let b = half_bytes((0..256 * 256).map(|_| a.next())); let t = g.gpu.texture(TexDesc::new(256, 256, Fmt::R16F, Samp::REPEAT), Some(&b)); g.pic(SH, "tNz", t); }
@@ -27,5 +29,5 @@ pub fn defaults(g: &mut Gfx) {
 }
 /// the world of that circuit
 pub async fn load(g: &mut Gfx, p: &mut crate::pipeline::Pipeline, l: &Loader, c: &sim::Circuit, track: &std::sync::Arc<sim::Track>, line: &std::sync::Arc<sim::Line>) -> Result<Box<dyn crate::pipeline::World>, String> {
-    if c.dry { return Err("no such world yet".into()); } Ok(Box::new(saltglass::Saltglass::load(g, p, l, track, line).await?))
+    if c.dry { return Ok(Box::new(redwake::Redwake::load(g, p, l, track, line).await?)); } Ok(Box::new(saltglass::Saltglass::load(g, p, l, track, line).await?))
 }

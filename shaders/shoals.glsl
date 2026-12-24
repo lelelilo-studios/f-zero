@@ -41,6 +41,8 @@ void main(){oCol=vec4(1.);}
 //! program shoal_height scene
 //! world wet
 //! state cull=none
+//! variant -
+//! variant USE_INSTANCING
 //! vs
 void main(){mat4 M=modelMatrix;
 #ifdef USE_INSTANCING

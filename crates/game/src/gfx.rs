@@ -62,7 +62,7 @@ pub enum Kind { F32, F16, U8N, I8N, U16N, I16N }
 struct Att { name: String, comps: u8, kind: Kind, data: Vec<u8>, inst: bool, dynamic: bool }
 /// a shape being put together
 #[derive(Default)]
-pub struct Shape { atts: Vec<Att>, index: Option<Vec<u32>>, instances: Option<u32>, sphere: Option<Sphere>, range: Option<(u32, u32)> }
+pub struct Shape { atts: Vec<Att>, flat: bool, index: Option<Vec<u32>>, instances: Option<u32>, sphere: Option<Sphere>, range: Option<(u32, u32)> }
 fn bytes<T: Copy>(v: &[T]) -> &[u8] { unsafe { std::slice::from_raw_parts(v.as_ptr() as *const u8, std::mem::size_of_val(v)) } }
 impl Shape {
     pub fn new() -> Shape { Shape::default() }
@@ -73,6 +73,7 @@ impl Shape {
         self.atts.push(Att { name: name.into(), comps: c, kind, data, inst, dynamic }); self
     }
     pub fn f(self, name: &str, comps: u8, v: &[f32]) -> Self { self.add(name, comps, Kind::F32, bytes(v), false, false) }
+    /// "a+b": the same numbers are read under both names, as when a normal's fourth number is a weight
     pub fn raw(self, name: &str, comps: u8, kind: Kind, v: &[u8]) -> Self { self.add(name, comps, kind, v, false, false) }
     /// one value for each instance; 16 components: a matrix
     pub fn inst(self, name: &str, comps: u8, v: &[f32]) -> Self { let n = v.len() as u32 / comps as u32; let mut s = self.add(name, comps, Kind::F32, bytes(v), true, false); s.instances = Some(s.instances.map_or(n, |i| i.min(n))); s }
@@ -80,6 +81,8 @@ impl Shape {
     pub fn live(self, name: &str, comps: u8, v: &[f32]) -> Self { self.add(name, comps, Kind::F32, bytes(v), false, true) }
     pub fn live_inst(self, name: &str, comps: u8, v: &[f32]) -> Self { let n = v.len() as u32 / comps as u32; let mut s = self.add(name, comps, Kind::F32, bytes(v), true, true); s.instances = Some(s.instances.map_or(n, |i| i.min(n))); s }
     pub fn index(mut self, v: Vec<u32>) -> Self { self.index = Some(v); self }
+    /// what its shader does not blend across a triangle (`flat`) counts as the last corner has it, as in WebGL; here the first corner's would
+    pub fn flat(mut self) -> Self { self.flat = true; self }
     pub fn count(mut self, n: u32) -> Self { self.instances = Some(n); self }
     pub fn sphere(mut self, c: V3, r: f64) -> Self { self.sphere = Some(Sphere { c, r }); self }
     pub fn range(mut self, a: u32, n: u32) -> Self { self.range = Some((a, n)); self }
@@ -128,7 +131,7 @@ pub struct Stats { pub draws: u32, pub tris: u32, pub skipped: u32, pub blocks: 
 type Job = Box<dyn FnOnce(&mut Gfx)>;
 pub struct Gfx {
     pub gpu: Gpu, /** what goes into every view: sun, haze, shadows, time */ pub u: U,
-    nodes: Vec<NodeD>, free_nodes: Vec<u32>, geos: Vec<GeoD>, free_geos: Vec<u32>, mats: Vec<MatD>, sets: Vec<SetD>,
+    nodes: Vec<NodeD>, free_nodes: Vec<u32>, geos: Vec<GeoD>, free_geos: Vec<u32>, mats: Vec<MatD>, free_mats: Vec<u32>, sets: Vec<SetD>,
     names: HashMap<Box<str>, u32>, vals: Vec<f32>, pics: Vec<Tex>, names_gen: u32,
     pages: Vec<Page>, page: usize, objs: Vec<[f32; 16]>, obj_buf: GpuBuffer, obj_group: GpuBindGroup, obj_dirty: Vec<u32>, free_slots: Vec<u32>,
     view_buf: GpuBuffer, view_group: GpuBindGroup, views: Vec<u8>, zeros: GpuBuffer, tri: Geo, enc: Option<GpuCommandEncoder>,
@@ -146,7 +149,7 @@ impl Gfx {
         let view_group = call1(&dev, "createBindGroup", &jo! { "layout": gpu.group0(), "entries": ja![jo! { "binding": 0, "resource": jo! { "buffer": &view_buf, "size": gpu.frame_size } }] }).unchecked_into();
         let obj_group = call1(&dev, "createBindGroup", &jo! { "layout": gpu.group2(), "entries": ja![jo! { "binding": 0, "resource": jo! { "buffer": &obj_buf, "size": 64 } }] }).unchecked_into();
         let zeros = buffer(&dev, 64, VERTEX);
-        let mut g = Gfx { gpu, u: U::default(), nodes: vec![], free_nodes: vec![], geos: vec![], free_geos: vec![], mats: vec![], sets: vec![SetD::default()], names: HashMap::new(), vals: vec![], pics: vec![], names_gen: 1, pages: vec![], page: 0, objs: vec![], obj_buf, obj_group, obj_dirty: vec![], free_slots: vec![], view_buf, view_group, views: u, zeros, tri: Geo(0), enc: None, frame: 1, stats: Stats::default(), jobs: Rc::default(), bakes: vec![], told: Default::default(), notes: None, scene: Node(0), defs: vec![] };
+        let mut g = Gfx { gpu, u: U::default(), nodes: vec![], free_nodes: vec![], geos: vec![], free_geos: vec![], mats: vec![], free_mats: vec![], sets: vec![SetD::default()], names: HashMap::new(), vals: vec![], pics: vec![], names_gen: 1, pages: vec![], page: 0, objs: vec![], obj_buf, obj_group, obj_dirty: vec![], free_slots: vec![], view_buf, view_group, views: u, zeros, tri: Geo(0), enc: None, frame: 1, stats: Stats::default(), jobs: Rc::default(), bakes: vec![], told: Default::default(), notes: None, scene: Node(0), defs: vec![] };
         g.tri = g.geo(Shape::new().f("position", 3, &[-1., -1., 0., 3., -1., 0., -1., 3., 0.]));
         g.scene = g.node(NONE); g
     }
@@ -199,31 +202,36 @@ impl Gfx {
         let (mut own, mut rest, mut inst) = (vec![], vec![], vec![]); for a in s.atts { if a.dynamic || a.name == "position" { own.push(vec![a]) } else if a.inst { inst.push(a) } else { rest.push(a) } }
         for l in own.into_iter().chain([rest, inst]).filter(|l| !l.is_empty()) { bufs.push(Rc::new(self.make_buf(l))); }
         let bytes = 0; let mut o = GeoD { bufs, index: None, verts: verts as u32, range: (0, verts as u32), instances: s.instances.unwrap_or(1), sphere, shape: 0, alive: true, bytes };
-        if let Some(i) = s.index { o.range = (0, i.len() as u32); let small = verts <= 65535; let b = buffer(&self.gpu.dev, i.len() * if small { 2 } else { 4 }, INDEX); if small { let mut v: Vec<u16> = i.iter().map(|x| *x as u16).collect(); if v.len() % 2 == 1 { v.push(0); } self.put_buf(&b, 0, bytes_of(&v)); } else { self.put_buf(&b, 0, bytes_of(&i)); } o.index = Some((b, small, i.len() as u32)); }
+        if let Some(mut i) = s.index { if s.flat { for t in i.chunks_exact_mut(3) { t.rotate_right(1); } } o.range = (0, i.len() as u32); let small = verts <= 65535; let b = buffer(&self.gpu.dev, i.len() * if small { 2 } else { 4 }, INDEX); if small { let mut v: Vec<u16> = i.iter().map(|x| *x as u16).collect(); if v.len() % 2 == 1 { v.push(0); } self.put_buf(&b, 0, bytes_of(&v)); } else { self.put_buf(&b, 0, bytes_of(&i)); } o.index = Some((b, small, i.len() as u32)); }
         if let Some(r) = s.range { o.range = r; }
         self.keep_geo(o)
     }
     fn keep_geo(&mut self, mut o: GeoD) -> Geo { o.shape = self.gpu.shape(o.bufs.iter().map(|b| b.shape.clone()).collect()); if let Some(i) = self.free_geos.pop() { self.geos[i as usize] = o; Geo(i) } else { self.geos.push(o); Geo(self.geos.len() as u32 - 1) } }
     fn make_buf(&self, l: Vec<Att>) -> Buf {
         let mut stride = 0; let mut attrs = vec![]; let n = l.iter().map(|a| a.data.len() / (a.comps as usize * size(a.kind))).max().unwrap_or(0);
-        for a in &l { let f = fmt(a.kind, a.comps); attrs.push((a.name.clone(), f, stride)); stride += (a.comps as usize * size(a.kind)).next_multiple_of(4) as u32; }
-        let mut o = vec![0u8; n * stride as usize]; for (a, q) in l.iter().zip(&attrs) { let k = a.comps as usize * size(a.kind); for (i, c) in a.data.chunks_exact(k).enumerate() { let p = i * stride as usize + q.2 as usize; o[p..p + k].copy_from_slice(c); } }
+        for a in &l { let f = fmt(a.kind, a.comps); for n in a.name.split('+') { attrs.push((n.to_string(), f, stride)); } stride += (a.comps as usize * size(a.kind)).next_multiple_of(4) as u32; }
+        let mut o = vec![0u8; n * stride as usize]; let mut at = 0; for a in &l { let k = a.comps as usize * size(a.kind); for (i, c) in a.data.chunks_exact(k).enumerate() { let p = i * stride as usize + at; o[p..p + k].copy_from_slice(c); } at += k.next_multiple_of(4); }
         let b = buffer(&self.gpu.dev, o.len().max(16), VERTEX); if !o.is_empty() { self.put_buf(&b, 0, &o); }
         Buf { buf: b, shape: BufShape { stride, instanced: l[0].inst, attrs }, dynamic: l[0].dynamic }
     }
     fn put_buf(&self, b: &GpuBuffer, at: u32, data: &[u8]) { self.gpu.queue.write_buffer_with_u32_and_u8_slice(b, at, data).unwrap(); }
-    /// the same shape (its buffers are shared) with more to it: what each instance has of its own
+    /// the same shape (its buffers are shared) with more to it: what each instance has of its own. What is given anew takes the place of what has that name
     pub fn geo_with(&mut self, base: Geo, s: Shape) -> Geo {
-        let said = self.notes.as_ref().map(|l| format!("{} {}", l.get(&base.0).map_or("", |x| x), note(&s))); let q = &self.geos[base.0 as usize]; let mut o = GeoD { bufs: q.bufs.clone(), index: q.index.clone(), alive: true, ..*q }; let n = s.instances; let (own, rest): (Vec<Att>, Vec<Att>) = s.atts.into_iter().partition(|a| a.dynamic);
+        let said = self.notes.as_ref().map(|l| format!("{} {}", l.get(&base.0).map_or("", |x| x), note(&s))); let q = &self.geos[base.0 as usize]; let mut o = GeoD { bufs: q.bufs.clone(), index: q.index.clone(), alive: true, ..*q }; o.bufs.retain(|b| b.shape.attrs.iter().any(|a| s.atts.iter().all(|n| n.name != a.0))); let n = s.instances; let (own, rest): (Vec<Att>, Vec<Att>) = s.atts.into_iter().partition(|a| a.dynamic);
         for l in own.into_iter().map(|a| vec![a]).chain([rest]).filter(|l| !l.is_empty()) { let b = self.make_buf(l); o.bufs.push(Rc::new(b)); }
         if let Some(n) = n { o.instances = n; } if let Some(p) = s.sphere { o.sphere = p; } if let Some(r) = s.range { o.range = r; } let g = self.keep_geo(o); if let (Some(l), Some(n)) = (&mut self.notes, said) { l.insert(g.0, n); } g
+    }
+    /// a shape drawn once for each instance of another, which has nothing but those. The buffers of both are shared, so a thing's three degrees of detail need its places only once
+    pub fn geo_join(&mut self, form: Geo, many: Geo) -> Geo {
+        let (f, m) = (&self.geos[form.0 as usize], &self.geos[many.0 as usize]); let o = GeoD { bufs: f.bufs.iter().chain(&m.bufs).cloned().collect(), index: f.index.clone(), instances: m.instances, sphere: m.sphere, alive: true, ..*f }; let said = self.notes.as_ref().map(|l| format!("{} {}", l.get(&form.0).map_or("", |x| x), l.get(&many.0).map_or("", |x| x)));
+        let g = self.keep_geo(o); if let (Some(l), Some(n)) = (&mut self.notes, said) { l.insert(g.0, n); } g
     }
     pub fn g(&mut self, g: Geo) -> &mut GeoD { &mut self.geos[g.0 as usize] }
     pub fn geo_at(&self, g: Geo) -> &GeoD { &self.geos[g.0 as usize] }
     /// new values for an attribute made with live()/live_inst(), from element `at`
     pub fn rewrite(&mut self, g: Geo, name: &str, at: u32, v: &[f32]) { let b = self.geos[g.0 as usize].bufs.iter().find(|b| b.dynamic && b.shape.attrs[0].0 == name).unwrap_or_else(|| panic!("{name} is not live")); self.put_buf(&b.buf, at * b.shape.stride, bytes(v)); }
     /// another shape under the same number, for everything that is drawn with it
-    pub fn swap_geo(&mut self, g: Geo, with: Geo) { let mut o = std::mem::replace(&mut self.geos[with.0 as usize], GeoD { bufs: vec![], index: None, verts: 0, range: (0, 0), instances: 0, sphere: Sphere { c: ZERO, r: 0. }, shape: 0, alive: false, bytes: 0 }); std::mem::swap(&mut o, &mut self.geos[g.0 as usize]); self.free_geos.push(with.0); free_bufs(o); for n in &mut self.nodes { if n.geo == Some(g) { n.dirty = true; } } }
+    pub fn swap_geo(&mut self, g: Geo, with: Geo) { let mut o = std::mem::replace(&mut self.geos[with.0 as usize], GeoD { bufs: vec![], index: None, verts: 0, range: (0, 0), instances: 0, sphere: Sphere { c: ZERO, r: 0. }, shape: 0, alive: false, bytes: 0 }); std::mem::swap(&mut o, &mut self.geos[g.0 as usize]); self.free_geos.push(with.0); free_bufs(o); if let Some(l) = &mut self.notes { if let Some(n) = l.remove(&with.0) { l.insert(g.0, n); } } for n in &mut self.nodes { if n.geo == Some(g) { n.dirty = true; } } }
     pub fn drop_geo(&mut self, g: Geo) { let o = std::mem::replace(&mut self.geos[g.0 as usize], GeoD { bufs: vec![], index: None, verts: 0, range: (0, 0), instances: 0, sphere: Sphere { c: ZERO, r: 0. }, shape: 0, alive: false, bytes: 0 }); if o.alive { free_bufs(o); self.free_geos.push(g.0); } }
 
     // ---- values and materials
@@ -248,15 +256,21 @@ impl Gfx {
     pub fn pic_of(&self, s: impl Into<Owner>, name: &str) -> Option<Tex> { let s = self.owner(s.into()); match self.names.get(name).and_then(|i| self.sets[s.0 as usize].names.get(i)) { Some(Ref::Pic(o)) => Some(self.pics[*o as usize]), _ => None } }
     fn owner(&self, o: Owner) -> Set { match o { Owner::Set(s) => s, Owner::Mat(m) => self.mats[m.0 as usize].set, Owner::Node(n) => self.nodes[n.0 as usize].set.expect("this node has no values of its own: give it a set") } }
     /// a material on a program of the shader pack, with its #defines: "rock LITE"
-    pub fn mat(&mut self, prog: &str) -> Mat { let set = self.set(); self.mats.push(MatD { name: prog.into(), prog: None, state: None, state_edit: None, set, uses: vec![], plans: vec![], lite: false }); Mat(self.mats.len() as u32 - 1) }
+    pub fn mat(&mut self, prog: &str) -> Mat {
+        if let Some(i) = self.free_mats.iter().position(|i| self.mats[*i as usize].name == prog) { let i = self.free_mats.swap_remove(i); let q = &mut self.mats[i as usize]; if q.state_edit.take().is_some() { q.prog = None; q.state = None; } if !q.uses.is_empty() { q.uses.clear(); self.names_gen += 1; } return Mat(i); }
+        let set = self.set(); self.mats.push(MatD { name: prog.into(), prog: None, state: None, state_edit: None, set, uses: vec![], plans: vec![], lite: false }); Mat(self.mats.len() as u32 - 1)
+    }
+    /// not needed any more: the next material on the same program takes it over, with the values it had until it is given others
+    pub fn drop_mat(&mut self, m: Mat) { if !self.free_mats.contains(&m.0) { self.free_mats.push(m.0); } }
     /// …drawn differently from what the shader file says
-    pub fn mat_with(&mut self, prog: &str, f: impl Fn(&mut State) + 'static) -> Mat { let m = self.mat(prog); self.mats[m.0 as usize].state_edit = Some(Rc::new(f)); m }
+    pub fn mat_with(&mut self, prog: &str, f: impl Fn(&mut State) + 'static) -> Mat { let m = self.mat(prog); let q = &mut self.mats[m.0 as usize]; q.state_edit = Some(Rc::new(f)); q.prog = None; q.state = None; m }
     /// the same program and look, its own values, starting from these
     pub fn mat_like(&mut self, m: Mat) -> Mat { let n = self.mat(&self.mats[m.0 as usize].name.clone()); let (a, b) = (self.mats[m.0 as usize].set, self.mats[n.0 as usize].set); let l: Vec<(u32, Ref)> = self.sets[a.0 as usize].names.iter().map(|(k, v)| (*k, *v)).collect(); for (k, r) in l { let r = match r { Ref::Val(o, c) => { let at = self.vals.len() as u32; self.vals.extend_from_within(o as usize..(o + c) as usize); Ref::Val(at, c) } Ref::Pic(o) => { self.pics.push(self.pics[o as usize]); Ref::Pic(self.pics.len() as u32 - 1) } }; self.sets[b.0 as usize].names.insert(k, r); } let (u, e) = (self.mats[m.0 as usize].uses.clone(), self.mats[m.0 as usize].state_edit.clone()); let q = &mut self.mats[n.0 as usize]; q.uses = u; q.state_edit = e; self.names_gen += 1; n }
-    pub fn set_of(&self, m: Mat) -> Set { self.mats[m.0 as usize].set }
     pub fn uses(&mut self, m: Mat, s: Set) { let q = &mut self.mats[m.0 as usize].uses; if !q.contains(&s) { q.push(s); self.names_gen += 1; } }
     /// another program for the same material: the quality changed
     pub fn reprogram(&mut self, m: Mat, prog: &str) { let q = &mut self.mats[m.0 as usize]; q.name = prog.into(); q.prog = None; q.state = None; q.plans.clear(); }
+    /// a material's own values, for another material to share
+    pub fn set_of(&self, m: Mat) -> Set { self.mats[m.0 as usize].set }
     pub fn mat_name(&self, m: Mat) -> &str { &self.mats[m.0 as usize].name }
     fn prog_of(&mut self, m: Mat) -> u32 { if let Some(p) = self.mats[m.0 as usize].prog { return p; } let n = self.mats[m.0 as usize].name.clone(); let p = self.gpu.program(&n); let q = &mut self.mats[m.0 as usize]; let mut s = self.gpu.progs[p as usize].state; if let Some(f) = &q.state_edit { f(&mut s); } q.prog = Some(p); q.state = Some(s); p }
 

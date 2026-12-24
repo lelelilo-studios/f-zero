@@ -1,5 +1,5 @@
 //! The game around the race: states, loop, cameras, records, coaching.
-use crate::audio::{Audio, Now, Scene};
+use crate::audio::{Audio, Now, Scene, State as Heard};
 use crate::gfx::*;
 use crate::input::{Ctl, Input, Last, Tap, a};
 use crate::orbit;
@@ -210,7 +210,7 @@ impl Game {
     }
     // ---- ghost of the best lap, time trial only
     fn setup_ghost(&mut self) {
-        if let Some((o, _)) = self.ghost.take() { o.remove(&mut self.g); } self.next_ghost = false; if !self.trial { return; } let j = store::get(self.here.ghost); let d = j.get("d").nums(); let ship = SHIPS.iter().position(|s| s.id == j.get("ship").str()); if let Some(ship) = ship { if d.len() > 60 { self.ghost = Some((Ghost::new(&mut self.g, &mut self.p, &self.stage, ship), d)); } }
+        if let Some((o, _)) = self.ghost.take() { o.remove(&mut self.g); } self.next_ghost = false; if !self.trial { return; } let j = store::get(self.here.ghost); let d = j.get("d").nums(); let ship = SHIPS.iter().position(|s| s.id == j.get("ship").str()); if let Some(ship) = ship { if d.len() > 60 { self.ghost = Some((Ghost::new(&mut self.g, &self.stage, ship), d)); } }
     }
     fn show_ghost(&mut self) {
         let (lap, fin, t) = { let q = self.race.me(); (q.lap, q.finished, self.race.time - q.lap_start) }; if self.next_ghost && lap > 0 && t < 1. { self.setup_ghost(); } if let Some((o, d)) = &mut self.ghost { o.update(&mut self.g, d, GSTEP, if lap > 0 && !fin { t } else { -1. }, &self.track, &self.p.cam, self.stage.time); }
@@ -241,7 +241,7 @@ impl Game {
         let [th, ab, su, dn, at] = if self.input.last() == Last::Pad { ["A", "LB / RB", "X", "stick back", "B"] } else if self.input.touching() { ["Surge", "◄ or ►", "Surge", "Pad down", "Attack"] } else { ["↑", "Q / E", "Space", "↓", "F"] }; let (r, k) = (&self.race, &self.set); let (p, tr, cd) = (r.me(), &self.track, r.time); let bend = |d: f64| tr.frame(tr.wrap(p.s + d)).k.abs(); let mut h = String::new();
         if cd < -0.2 && !k.seen("launch") { h = format!("Hold <b>{th}</b> when light 4 comes on"); } else if cd > 0. {
             if p.air_time > 0.3 && !k.seen("land") { h = format!("<b>{dn}</b> lifts the nose. Let it fall before you touch down"); } else if !k.seen("slide") && tr.section(p.s) != 0 && bend(60.) > 0.004 { h = format!("Hold <b>{ab}</b> on the inside of the bend, then let go"); }
-            else if !k.seen("surge") && p.lap >= 1 && p.speed > 120. && bend(80.) < 0.002 && p.prog > 1200. { h = format!("<b>{su}</b> surges. It costs hull"); } else if !k.seen("repair") && p.dead <= 0. && p.hull < p.spec.hull * 0.5 { h = "Green strips repair the hull".into(); }
+            else if !k.seen("surge") && p.lap >= 1 && p.speed > 120. && bend(80.) < 0.002 && p.prog > 1200. { h = format!("<b>{su}</b> to surge. It costs hull"); } else if !k.seen("repair") && p.dead <= 0. && p.hull < p.spec.hull * 0.5 { h = "Green strips repair the hull".into(); }
             else if !k.seen("hit") && cd > 6. && p.dead <= 0. && p.shunt_cool <= 0. && !self.trial && r.craft.iter().any(|o| o.id != p.id && o.dead <= 0. && tr.delta(o.s, p.s).abs() < 7. && tr.across(o.u, p.u, p.s).abs() < 8.) { h = format!("<b>{at}</b> rams whoever is beside you"); }
         }
         let done = [(p.kick > 0.9 && p.kick_pow > 0., "slide"), (p.surge_t > 1., "surge"), (p.charging > 0.5, "repair"), (cd > 0.1 && cd < 0.3 && p.kick > 0.5, "launch"), (p.land_q > 0.5 && p.kick > 0.5, "land")]; let show = self.st == St::Race && !p.finished; for (d, n) in done { if d { self.see(n); } } self.ui.tip(if show { &h } else { "" });
@@ -290,11 +290,11 @@ impl Game {
         let auto = self.race.auto.is_some(); self.stage.near_fade = if self.st == St::Race && !auto && self.done_t == 0. { if self.chase.mode == 1 { 0.32 } else { 1. } } else { 0. }; self.p.cam.project(); self.p.cam.place(); self.stage.update(&mut self.g, &mut self.p, &mut *self.w, &mut self.race, sdt); for n in std::mem::take(&mut self.stage.notes) { if !self.unseen { self.heard(n); } }
         let q = self.race.me(); let (fin, y, wet, speed) = (q.finished, q.pos.y, q.wet, q.speed); self.p.lens[0] = if st == St::Race { 1. + (speed / 168. - 1.).max(0.) * 2.2 + q.hit * 4. } else { 0.6 }; let low = q.hull < q.spec.hull * 0.22 && q.dead <= 0.;
         let hurt = if st == St::Race { (q.hit * 0.8).max(if low { 0.28 + 0.16 * (self.t * 9.).sin() } else { 0. }).max(if q.dead > 0. { 0.5 } else { 0. }) } else { 0. }; if self.st == St::Race && !fin && !auto && !self.unseen { self.race_hud(real); } else if !self.unseen { self.ui.calm(); } if !self.unseen { self.ui.hurt(hurt); }
-        let time = self.race.time; let lamps = if time > 6. { [0., 0.] } else { [if time < 0. { ((time + 3.0) / 0.6).floor().max(-1.) + 1. } else { 5. }, if (0. ..4.).contains(&time) { 1. } else { 0. }] }; self.g.put(SH, "uLights", &lamps); if auto { if let Some((o, _)) = &self.ghost { o.show(&mut self.g, false); } }
+        let time = self.race.time; let lamps = if time > 6. { [0., 0.] } else { [if time < 0. { ((time + 3.0) / 0.6).floor().max(-1.) + 1. } else { 5. }, if (0. ..4.).contains(&time) { 1. } else { 0. }] }; self.g.put(SH, "uLights", &lamps); if auto { if let Some((o, _)) = &self.ghost { o.hide(&mut self.g); } }
         for d in self.w.strikes() { if matches!(self.st, St::Race | St::Title) && !self.unseen { let race = self.st == St::Race; self.audio.thunder(d * if race { 1. } else { 3. }); if race && d < 260. { self.input.rumble(0.25, 0.1, 260.); } } }
         let at = self.at.unwrap_or(vis.s); self.g.stats = Stats::default(); self.g.pump(); let focus = self.stage.fleet[me].pos; if !self.blind { self.p.render(&mut self.g, &mut *self.w, dt.max(1e-3), self.stage.time, focus, at); } if self.unseen { return; }
         let up = matches!(self.st, St::Race | St::Pause); let space = if up && !self.here.dry { 1. - (-(orbit::altitude(&self.g.u, y) / 1000. - 2.).max(0.) / 13.).exp() } else { 0. }; let vis: Vec<Vis> = self.stage.fleet.iter().map(|f| f.vis).collect(); let inside = self.w.here(self.race.me().s).inside;
-        self.audio.update(dt, &Now { state: self.st, race: &self.race, cam: &self.p.cam, vis: &vis, track: &self.track, cloud: self.w.fog(y), dry: self.here.dry, inside, frozen, under: if wet { 1. } else { 0. }, space });
+        self.audio.update(dt, &Now { state: match self.st { St::Title => Heard::Title, St::Garage => Heard::Garage, St::Intro => Heard::Intro, St::Race => Heard::Race, St::Results => Heard::Results, _ => Heard::Other }, hoops: self.w.hoops(), glass: self.stage.fleet[self.race.player].glass.as_ref().map(|q| q.k), race: &self.race, cam: &self.p.cam, vis: &vis, track: &self.track, cloud: self.w.fog(y), dry: self.here.dry, inside, frozen, under: if wet { 1. } else { 0. }, space });
     }
     fn race_hud(&mut self, dt: f64) {
         if self.trial { self.show_ghost(); } self.ui.hud(&self.race, &self.p.cam, self.rec.lap, dt, self.trial); let p = self.race.me(); let (s, y, lap, prog, start, uh) = (p.s, p.pos.y, p.lap, p.prog, p.lap_start, [p.s, p.u, p.h]); let time = self.race.time; if !self.here.dry { self.ui.height(orbit::altitude(&self.g.u, y)); }

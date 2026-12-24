@@ -73,8 +73,10 @@ pub async fn inflate_raw(b: &[u8]) -> Result<Vec<u8>, String> {
 /// mesh m out of the pack it lies in
 pub async fn mesh(m: &J, pack: &[u8]) -> Result<Mesh, String> { let b = inflate_raw(pack.get(m["off"].u()..m["off"].u() + m["len"].u()).ok_or("a pack that is too short")?).await?; sim::mesh::decode(m["nv"].u(), m["ni"].u(), m["n16"].b(), m["w"].b(), &b).ok_or_else(|| "a mesh that is too short".into()) }
 /// it fills the unit box: the node it is drawn with carries its real size
-pub fn shape(m: Mesh) -> Shape {
-    let s = Shape::new().raw("position", 4, Kind::U16N, &m.pos.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>()); let s = match &m.nor { Normals::I8(n) => s.raw("normal", 4, Kind::I8N, &n.iter().map(|x| *x as u8).collect::<Vec<u8>>()), Normals::I16(n) => s.raw("normal", 4, Kind::I16N, &n.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>()) };
+pub fn shape(m: Mesh) -> Shape { shape_as(m, "normal") }
+/// …with its normals, and the weight that is their fourth number, under these names
+pub fn shape_as(m: Mesh, nor: &str) -> Shape {
+    let s = Shape::new().raw("position", 4, Kind::U16N, &m.pos.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>()); let s = match &m.nor { Normals::I8(n) => s.raw(nor, 4, Kind::I8N, &n.iter().map(|x| *x as u8).collect::<Vec<u8>>()), Normals::I16(n) => s.raw(nor, 4, Kind::I16N, &n.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>()) };
     s.raw("color", 4, Kind::U8N, &m.col).index(m.idx).sphere(m3::V3::all(0.5), 3f64.sqrt() / 2.)
 }
 pub fn packed(g: &mut Gfx, m: Mesh) -> Geo { g.geo(shape(m)) }

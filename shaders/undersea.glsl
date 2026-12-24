@@ -1,6 +1,7 @@
 //! program sea_rock lit
 //! world wet
 //! define SEA
+//! variant -
 //! variant USE_INSTANCING
 //! decl
 uniform sampler2D tR,tRN;
@@ -12,7 +13,7 @@ vec3 P=vW,N=s.N,w=pow(abs(N),vec3(4.));w/=w.x+w.y+w.z;vec3 q=P*.085;vec3 c=textu
   float pt=smoothstep(.50,.66,fbm(P.xz*.13+P.y*.11+30.)),hu=vnoise(P.xz*.035+P.y*.05+60.);vec3 cr=hu<.34?vec3(.46,.17,.11):hu<.6?vec3(.44,.31,.07):vec3(.30,.13,.33);cr=mix(cr,vec3(.10,.17,.05),smoothstep(.4,.7,n2));rk=mix(rk,cr*(.5+.9*dot(c,vec3(.33))*2.),pt*.75);
   s.albedo=mix(sand,rk,slope);s.rough=.9;s.N=normalize(N+(vec3(0,a.y,a.x)*w.x+vec3(b.x,0,b.y)*w.y+vec3(e,0)*w.z)*.9*slope+vec3(.8,0,.55)*cos((P.x*.8+P.z*.55)*2.6+n1*22.+n2*5.)*.22*lod*(1.-slope));s.ao=mix(.55,1.,smoothstep(-70.,-40.,P.y))*mix(1.,.75,slope);
 
-//! program reef_a lit
+//! program kelp lit
 //! world wet
 //! state cull=none
 //! define SEA
@@ -25,7 +26,7 @@ in float vH;
 //! surf
 float b=vUv.x;s.albedo=mix(vec3(.16,.10,.030),mix(vec3(.050,.052,.014),vec3(.125,.108,.024),vH),b);s.trans=.6*b;s.rough=.55;s.ao=mix(.35,1.,vH);
 
-//! program reef_b lit
+//! program fish lit
 //! world wet
 //! state cull=none
 //! define SEA
@@ -38,7 +39,7 @@ in float vB;
 //! surf
 s.albedo=mix(vec3(.55,.58,.60),vec3(.035,.075,.095),smoothstep(-.02,.10,vB));s.rough=.24;s.spec=vec3(.35);
 
-//! program fish lit
+//! program ray lit
 //! world wet
 //! state cull=none
 //! define SEA
@@ -64,7 +65,7 @@ float up=smoothstep(-.15,.25,s.N.y);
         float sh=smoothstep(.10,.0,abs(length(vec2(vO.x*.55,vO.z+.35))-.62)-.10)*up;s.albedo=mix(vec3(.46,.48,.48),mix(vec3(.020,.028,.034),vec3(.30,.33,.34),sh*.7),up);s.rough=.38;
         #endif
 
-//! program kelp lit
+//! program station lit
 //! world wet
 //! state cull=none
 //! define SEA

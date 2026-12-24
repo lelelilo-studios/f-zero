@@ -188,6 +188,12 @@ impl Sphere {
     /// as BufferGeometry.computeBoundingSphere(): centre of the box, then the farthest point
     pub fn of(p: impl Iterator<Item = V3> + Clone) -> Sphere { let (mut a, mut b) = (V3::all(f64::INFINITY), V3::all(f64::NEG_INFINITY)); for q in p.clone() { a = a.min(q); b = b.max(q); } if a.x > b.x { return Sphere::default(); } let c = (a + b) * 0.5; Sphere { c, r: p.map(|q| (q - c).len2()).fold(0., f64::max).sqrt() } }
     pub fn at(&self, m: &M4) -> Sphere { Sphere { c: self.c.at(m), r: self.r * m.max_scale() } }
+    /// grown just so far that p is in it
+    pub fn reach(self, p: V3) -> Sphere { let d = p - self.c; let l = d.len(); if l <= self.r { return self; } let k = (l - self.r) * 0.5; Sphere { c: self.c.mad(d, k / l), r: self.r + k } }
+    /// grown till o is in it, as Sphere.union()
+    pub fn join(self, o: Sphere) -> Sphere { let d = o.c - self.c; if d.len2() == 0. { return Sphere { c: self.c, r: self.r.max(o.r) }; } let e = d.norm() * o.r; self.reach(o.c + e).reach(o.c - e) }
+    /// round a shape's sphere at every one of these places, as InstancedMesh.computeBoundingSphere()
+    pub fn many(&self, at: &[M4]) -> Sphere { at.iter().map(|m| self.at(m)).reduce(Sphere::join).unwrap_or_default() }
 }
 /// six planes, normals inwards
 #[derive(Clone, Copy, Debug)]

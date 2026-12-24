@@ -23,7 +23,7 @@ pub fn with<T>(f: impl FnOnce(&mut Game) -> T) -> Option<T> { GAME.with(|g| g.tr
 pub async fn play(q: String) -> Result<(), JsValue> {
     std::panic::set_hook(Box::new(|i| { web_sys::console::error_1(&i.to_string().into()); if let Some(b) = web_sys::window().and_then(|w| w.document()).and_then(|d| d.body()) { let _ = b.dataset().set("err", &i.to_string()); } })); let ask = |k: &str| q.split('&').find_map(|p| if p == k { Some("") } else { p.strip_prefix(k)?.strip_prefix('=') });
     let t0 = now(); let ui = Ui::new(); ui.boot(0.); let here = game::here(); let set = Settings::load(); let canvas: web_sys::HtmlCanvasElement = crate::ui::doc().get_element_by_id("c").unwrap().unchecked_into(); let (w, h) = crate::ui::window_size(); canvas.set_width(w.max(1.) as u32); canvas.set_height(h.max(1.) as u32);
-    let gpu = crate::gpu::open(&canvas, std::mem::size_of::<crate::frame::U>() as u32).await?; let mut g = Gfx::new(gpu); let auto = game::tier_of(ask("q").unwrap_or_else(|| guess(&g.gpu.card))); let tier = set.tier(auto); let l = Loader::default(); l.expect(if here.dry { 9.6e6 } else { 14.2e6 }); let audio = Audio::new();
+    let gpu = crate::gpu::open(&canvas, std::mem::size_of::<crate::frame::U>() as u32).await?; let mut g = Gfx::new(gpu); let auto = game::tier_of(ask("q").unwrap_or_else(|| guess(&g.gpu.card))); let tier = set.tier(auto); let l = Loader::default(); l.expect(if here.dry { 9.6e6 } else { 14.2e6 }); let audio = Audio::new(); audio.circuit(here.dry);
     let r = wait(call1(&web_sys::window().unwrap(), "fetch", &format!("pkg/{}.shaders", here.id).into())).await?; let b = js_sys::Uint8Array::new(&wait(call0(&r, "arrayBuffer")).await?).to_vec(); g.gpu.pack(&inflate(&b)); world::defaults(&mut g); world::noise(&mut g); let mut p = Pipeline::new(&mut g, quality(tier)); p.size(&mut g, canvas.width(), canvas.height());
     let bar = { let (l, on) = (l.clone(), Rc::new(std::cell::Cell::new(true))); let o = on.clone(); wasm_bindgen_futures::spawn_local(async move { while o.get() { boot(l.progress() * 0.84); breath().await; } }); on };
     let track = Arc::new(Track::parse(std::str::from_utf8(&l.bytes(if here.dry { "ochra/track.json" } else { "track.json" }, false).await?).unwrap())?); let line = Arc::new(Line::new(&track)); let who = set.who();
@@ -33,7 +33,7 @@ pub async fn play(q: String) -> Result<(), JsValue> {
     if ask("quick").is_none() { m.first = Some((if here.dry { vec![200., 1300., 1900., 3300., 4400., 5250., 6100., 6800., 8300., 9500., 10800., 13400., 14100.] } else { vec![200., 1500., 2800., 4300., 6380., 7500., 8350., 10250., 12100., 18000., 21200., 24720.] }, 0)); } m.audio.load("title"); GAME.with(|x| *x.borrow_mut() = Some(m));
     if ask("manual").is_none() { run(ask("nopace").is_none()); }
     // the title is up. Now what it could do without: the shaders of the rest of the lap, the sounds, the last detail of the far rocks; then the voices and the music of the race
-    sleep(300).await; with(|m| { let s = m.g.scene; m.p.warm(&mut m.g, s, true); m.w.rest(&mut m.g, &mut m.p); m.rested = true; m.audio.warm(); }); while with(|m| m.g.gpu.built()).unwrap_or(0.) < 1. { sleep(100).await; } with(|m| { m.audio.load("race-beat"); m.audio.load("race-tune"); }); Ok(())
+    sleep(300).await; with(|m| { let s = m.g.scene; m.p.warm(&mut m.g, s, true); m.w.rest(&mut m.g, &mut m.p); m.stage.pilots.late(&m.g, &l); let f = m.w.late(&m.g, &l); wasm_bindgen_futures::spawn_local(async move { if let Err(e) = f.await { warn(&e); } }); m.rested = true; m.audio.warm(); }); while with(|m| m.g.gpu.built()).unwrap_or(0.) < 1. { sleep(100).await; } with(|m| { m.audio.load("race-beat"); m.audio.load("race-tune"); }); Ok(())
 }
 fn boot(k: f64) { if let Ok(Some(b)) = crate::ui::doc().query_selector("#boot i b") { let _ = b.unchecked_ref::<web_sys::HtmlElement>().style().set_property("width", &format!("{:.1}%", k * 100.)); } if let Ok(Some(b)) = crate::ui::doc().query_selector("#boot p span+span") { b.set_text_content(Some(&format!("{:.0}%", k * 100.))); } }
 /// which tier the card is likely to manage; the pace of the first seconds corrects it downwards
@@ -66,7 +66,7 @@ pub fn status() -> String { with(|m| { let p = m.race.me(); format!("{:?} place 
 pub fn jump(s: f64, v: f64) { with(|m| { m.go(s); m.race.me_mut().speed = v; let f = m.race.me().fwd; m.race.me_mut().vel = f * v; }); }
 /// let the race run on for so many seconds with the player's craft flown for them, unseen
 #[wasm_bindgen]
-pub fn ff(t: f64, skill: f64) { with(|m| { m.race.autopilot(skill); let end = m.race.time + t; while m.race.time < end { m.race.step(); } m.race.auto = None; m.settle(); }); }
+pub fn skip(t: f64, skill: f64) { with(|m| { m.race.autopilot(skill); let end = m.race.time + t; while m.race.time < end { m.race.step(); } m.race.auto = None; m.settle(); }); }
 /// how much hull the player has left
 #[wasm_bindgen]
 pub fn hull(h: f64) { with(|m| m.race.me_mut().hull = h); }

@@ -1,14 +1,16 @@
 //! program blast_ball scene
 //! state cull=none transparent blend=one,one_minus_src_alpha,one,one_minus_src_alpha depth_write=0
+//! variant SLABS=4 STEPS=7
+//! variant SLABS=6 STEPS=10
 //! vs
-uniform vec4 uA[3],uB[3],uC[3];flat out int vB;flat out vec3 vF;flat out vec2 vZ;out vec3 vW;void main(){int b=gl_InstanceID/4,s=3-gl_InstanceID%4;vec4 A=uA[b],C=uC[b];vB=b;gl_Position=vec4(2.,2.,2.,1.);if(A.w<0.)return;float R=C.y*C.z;vec3 d=A.xyz-uCam;float L=length(d);bool in_=L<R*1.25;vec3 f=in_?-vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]):d/L;float zc=dot(d,f),z0=zc-R+2.*R*float(s)/4.,z1=z0+2.*R/4.;if(z1<.8)return;z0=max(z0,.8);
+uniform vec4 uA[3],uB[3],uC[3];flat out int vB;flat out vec3 vF;flat out vec2 vZ;out vec3 vW;void main(){int b=gl_InstanceID/SLABS,s=SLABS-1-gl_InstanceID%SLABS;vec4 A=uA[b],C=uC[b];vB=b;gl_Position=vec4(2.,2.,2.,1.);if(A.w<0.)return;float R=C.y*C.z;vec3 d=A.xyz-uCam;float L=length(d);bool in_=L<R*1.25;vec3 f=in_?-vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]):d/L;float zc=dot(d,f),z0=zc-R+2.*R*float(s)/float(SLABS),z1=z0+2.*R/float(SLABS);if(z1<.8)return;z0=max(z0,.8);
         vec3 x=normalize(cross(f,abs(f.y)>.95?vec3(1,0,0):vec3(0,1,0))),y=cross(x,f);float h=in_?z0*4.:z0*R/sqrt(L*L-R*R);vF=f;vZ=vec2(z0,z1);vW=uCam+f*z0+(x*position.x+y*position.y)*h*1.02;gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}
 //! fs
 uniform mat4 uDk[2];uniform vec3 uDb[2];/* x: height over the road, y: how far along it the point is from where the road was measured. Two places are known, at the player and at the last wreck */vec3 deck(vec3 w){vec3 a=w-uDk[0][3].xyz,b=w-uDk[1][3].xyz;float za=dot(a,uDk[0][2].xyz),zb=dot(b,uDk[1][2].xyz);bool n=dot(b,b)<dot(a,a);float z=n?zb:za;vec3 q=n?b:a,B=n?uDb[1]:uDb[0];float h=n?dot(q,uDk[1][1].xyz):dot(q,uDk[0][1].xyz),x=n?dot(q,uDk[1][0].xyz):dot(q,uDk[0][0].xyz);return vec3(h-B.x*z*z,abs(x-B.y*z*z)-B.z,abs(z));}uniform highp sampler3D tN3;uniform vec4 uA[3],uB[3],uC[3],uW[3];flat in int vB;flat in vec3 vF;flat in vec2 vZ;in vec3 vW;
         void main(){vec4 A=uA[vB],B=uB[vB],C=uC[vB],W=uW[vB];float R=C.y,Rs=R*C.z,a=C.x,age=A.w;vec3 rd=normalize(vW-uCam),d=A.xyz-uCam;float c=max(dot(rd,vF),.05),t0=vZ.x/c,t1=vZ.y/c,b=dot(rd,d),h=b*b-dot(d,d)+Rs*Rs;if(h<=0.)discard;h=sqrt(h);t0=max(t0,b-h);t1=min(t1,b+h);if(t1<=t0)discard;
-          float st=(t1-t0)/7.,j=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233))+fract(uTime*3.7)*61.)*43758.5453)*.15+.425;/* grain, not a weave */vec2 d0=deck(uCam+rd*t0).xy,d1=deck(uCam+rd*t1).xy;vec4 o=vec4(0,0,0,1);
+          float st=(t1-t0)/float(STEPS),j=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233))+fract(uTime*3.7)*61.)*43758.5453)*.15+.425;/* grain, not a weave */vec2 d0=deck(uCam+rd*t0).xy,d1=deck(uCam+rd*t1).xy;vec4 o=vec4(0,0,0,1);
           vec3 sky=irradiance(vec3(0,1,0))*.55+irradiance(vec3(0,-1,0))*.12;float T=2.1*exp(-a*30.)+.92-3.0*a,open=1.-smoothstep(.45,1.,a);
-          for(int i=0;i<7;i++){float f=(float(i)+j)/7.,t=mix(t0,t1,f);vec3 q=(uCam+rd*t-A.xyz)/R;float w=dot(q,B.xyz);q-=B.xyz*w*(1.-1./C.z);/* the leading side is pressed flat by the air, the trailing side streams out */q*=1.+.22*sat(w);float r=length(q);if(r>1.25)continue;
+          for(int i=0;i<STEPS;i++){float f=(float(i)+j)/float(STEPS),t=mix(t0,t1,f);vec3 q=(uCam+rd*t-A.xyz)/R;float w=dot(q,B.xyz);q-=B.xyz*w*(1.-1./C.z);/* the leading side is pressed flat by the air, the trailing side streams out */q*=1.+.22*sat(w);float r=length(q);if(r>1.25)continue;
             vec3 rise=W.xyz*age*.16;vec4 n=textureLod(tN3,q*.36+B.w-rise,0.),m=textureLod(tN3,q*.92+B.w*1.7+(n.rgb-.45)*.22-rise*1.9,0.),k=textureLod(tN3,q*2.3+B.w*2.3+(m.rgb-.45)*.16-rise*3.,0.);
             float den=1.-r+(n.g-.47)*1.30+(m.g-.46)*.62+(k.g-.45)*.24-.16-.55*smoothstep(.35,1.,a);if(den<=0.)continue;
             vec2 dq=mix(d0,d1,f);float al=smoothstep(0.,.26,den)*smoothstep(-.1,W.w>.5&&W.w<1.5?2.6:1.1,max(dq.x,dq.y));if(al<.003)continue;

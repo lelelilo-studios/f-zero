@@ -2,9 +2,9 @@
 //! world dry
 //! define USE_C
 //! vdecl
-in float aSand;out float vSand;out float vCave;uniform vec3 uCave[6];uniform vec2 uWell;
+in vec4 aSand;out float vSand;out float vCave;uniform vec3 uCave[6];uniform vec2 uWell;
 //! vmain
-vN=nor;vSand=aSand*2.-1.;{vec3 q=(modelMatrix*vec4(pos,1.)).xyz;float m=1e9;for(int i=0;i<5;i++){vec3 a=q-uCave[i],b=uCave[i+1]-uCave[i];a-=b*clamp(dot(a,b)/max(dot(b,b),1.),0.,1.);m=min(m,dot(a,a));}vCave=smoothstep(106.,82.,sqrt(m))*(1.-color.a)*smoothstep(232.,262.,length(q.xz-uWell));}
+vN=nor;vSand=aSand.w*2.-1.;{vec3 q=(modelMatrix*vec4(pos,1.)).xyz;float m=1e9;for(int i=0;i<5;i++){vec3 a=q-uCave[i],b=uCave[i+1]-uCave[i];a-=b*clamp(dot(a,b)/max(dot(b,b),1.),0.,1.);m=min(m,dot(a,a));}vCave=smoothstep(106.,82.,sqrt(m))*(1.-color.a)*smoothstep(232.,262.,length(q.xz-uWell));}
 //! decl
 in float vSand;in float vCave;uniform vec2 uWell;
 /* the nearest crystal of a crust: which one it is, and how far its edge is */

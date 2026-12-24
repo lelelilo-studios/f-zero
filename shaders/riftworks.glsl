@@ -2,6 +2,8 @@
 //! world dry
 //! state cull=none
 //! define USE_C
+//! variant -
+//! variant USE_INSTANCING
 //! vdecl
 flat out ivec2 vM;
 //! vmain

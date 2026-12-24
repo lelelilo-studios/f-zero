@@ -2,5 +2,5 @@
 <script type="module">
 import init, * as G from './pkg/overtide.js'; await init(); const Q = new URLSearchParams(location.search); window.G = G;
 window.grab = () => { const c = document.getElementById('c'), d = document.createElement('canvas'); d.width = c.width; d.height = c.height; d.getContext('2d').drawImage(c, 0, 0); return d.toDataURL('image/png'); };
-try { await G.dev(Q.get('q') || 'high', +(Q.get('w') || innerWidth), +(Q.get('h') || innerHeight)); document.title = 'ready'; } catch (e) { console.error(String(e)); document.title = 'failed'; }
+try { await G.dev(Q.get('q') || 'high', Q.get('track') || 'saltglass', +(Q.get('w') || innerWidth), +(Q.get('h') || innerHeight)); document.title = 'ready'; } catch (e) { console.error(String(e)); document.title = 'failed'; }
 </script>

@@ -3,6 +3,7 @@
 //! (veil() in the shared shader code), so road, craft, sparks and sky all sit properly inside the cloud. Craft push it aside: each piece of the road carries a
 //! tunnel that opens ahead of a nose, billows out behind it, curls and slowly closes.
 use crate::gfx::*;
+use crate::pipeline::Glow;
 use crate::gpu::*;
 use crate::load::half_bytes;
 use m3::*;
@@ -21,17 +22,19 @@ pub fn slices(g: &mut Gfx, prog: &str, t: Tex, d: u32, f: impl FnOnce(&mut Gfx, 
 pub fn billow_noise(g: &mut Gfx) -> Tex { let n = g.gpu.texture(TexDesc::target(NT, NT, Fmt::Rgba8, Samp::REPEAT).deep(NT), None); slices(g, "noise_base", n, NT, |_, _| ()); n }
 
 /// a craft as the cloud knows it: how far along the road, where its light sits, the colour and strength of it
-#[derive(Clone, Copy, Default)]
-pub struct Glow { pub s: f64, pub p: V3, pub glow: [f64; 3], pub power: f64 }
 #[derive(Clone, Copy, PartialEq)]
 enum Eye { Main, Mirror, Above }
 struct Walk { size: (u32, u32), m: [Tex; 4], p: Tex }
 
 pub struct Clouds { pub n3: Tex, /** where the road goes in and comes out, metres along it */ pub s0: f64, pub s1: f64, /** it has drifted off */ pub away: bool, c: V3, leg: Vec<[f64; 3]>, age: Vec<f64>, open: Tex, half: Vec<f64>, march: Mat, pack: Mat, walk: [Walk; 3], lo: V3, hi: V3 }
 impl Clouds {
+    /// where the road is at each height: x, z, metres along it
+    fn legs(track: &Track) -> Vec<[f64; 3]> { let (a, turn1) = (track.sky.a, track.sky.turn1); let mut s = a; (0..LEGS).map(|i| { let y = Y0 + (i as f64 + 0.5) / LEGS as f64 * YH; while s < turn1 && track.frame(s).p.y < y { s += 2.; } let f = track.frame(s).p; [f.x, f.z, s] }).collect() }
+    /// where along the road the cloud begins and ends
+    pub fn span(track: &Track) -> (f64, f64) { let l = Self::legs(track); (l[0][2], l[LEGS - 1][2]) }
     pub fn new(g: &mut Gfx, track: &Track) -> Clouds {
         // ---- where the road is at each height, and how far along it. (The map has room for a second road through the cloud; it is parked out of the way.)
-        let (a, turn1) = (track.sky.a, track.sky.turn1); let mut s = a; let leg: Vec<[f64; 3]> = (0..LEGS).map(|i| { let y = Y0 + (i as f64 + 0.5) / LEGS as f64 * YH; while s < turn1 && track.frame(s).p.y < y { s += 2.; } let f = track.frame(s).p; [f.x, f.z, s] }).collect();
+        let leg = Self::legs(track);
         let l = leg[LEGS - 1]; let c = v3((leg[0][0] + l[0]) / 2., Y0 + YH / 2., (leg[0][1] + l[1]) / 2.); let d = TexDesc::new(LEGS as u32, 1, Fmt::Rgba16F, Samp::EDGE);
         let n3 = billow_noise(g); g.pic(SH, "tN3", n3); let march = g.mat("cloud_march"); let t = g.gpu.texture(d, Some(&half_bytes(leg.iter().flat_map(|q| [q[0] - c.x, q[1] - c.z, 3e4, 3e4])))); g.pic(march, "tLeg", t); let half = vec![0.; LEGS * 4]; let open = g.gpu.texture(d, Some(&half_bytes(half.iter().copied()))); g.pic(march, "tOpen", open);
         g.put3(march, "uC", c); g.put(SH, "uGl", &[0.; 16]); g.put(SH, "uGlC", &[0.; 12]); let vol = Self::bake(g, n3); g.pic(march, "tVol", vol); let pack = g.mat("cloud_soft"); g.put1(pack, "uSoft", 1.);
