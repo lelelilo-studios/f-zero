@@ -275,6 +275,7 @@ impl Game {
     fn offset(&mut self, x: f64, y: f64) { let (w, h) = window_size(); let a = h / w; self.p.cam.view = Some([1000., 1000. * a, x * 1000., y * 1000. * a, 1000., 1000. * a]); }
 
     pub fn frame(&mut self, dt: f64) {
+        if self.g.gpu.bad.get() && !self.gone && !matches!(self.st, St::Race | St::Pause | St::Results) { self.gone = true; older(); return; }
         if self.gone { return; } if self.input.resized() { self.resize(); } self.at = None; self.stage.riding = matches!(self.st, St::Race | St::Pause) || (self.st != St::Title && self.from == St::Pause); if !self.unseen { self.controls(); }
         if let Some(s) = self.pend { if self.veil >= 0.999 { if s == Swap::Start && self.dark() { return; } self.pend = None; self.swap(s); if self.gone { return; } } } self.veil += (self.veil_to - self.veil).clamp(-dt * 4.2, dt * 4.2); if !self.unseen { self.ui.fade(smooth(self.veil)); }
         let real = dt; let mut dt = dt; let st = self.st; let paused = self.from == St::Pause && matches!(st, St::Help | St::Settings); let frozen = st == St::Pause || paused; self.p.ss = if matches!(st, St::Garage | St::Intro | St::Results | St::Title) { 1.25 } else { 1. }; /* these stand still enough to be looked at closely, and leave time for it */
@@ -323,6 +324,8 @@ pub fn tier_of(n: &str) -> &'static str { TIERS.iter().find(|t| **t == n).unwrap
 pub fn here() -> &'static Circuit {
     let l = web_sys::window().unwrap().location(); let q = l.search().unwrap_or_default(); let id = q.trim_start_matches('?').split('&').find_map(|p| p.strip_prefix("track=")).map(String::from).unwrap_or_else(|| store::get("circuit").str().into()); CIRCUITS.iter().find(|c| c.id == id).unwrap_or(&CIRCUITS[0])
 }
+/// this browser cannot draw all of the game: hand over to the older version, on WebGL 2
+fn older() { let l = web_sys::window().unwrap().location(); let _ = l.replace(&format!("classic/{}", l.search().unwrap_or_default())); }
 /// remember c and load the page anew with it: each world has its own rock, sky and light, and only one is ever loaded
 fn fly_to(c: &Circuit) {
     store::set("circuit", &J::from(c.id)); let l = web_sys::window().unwrap().location(); let kept = store::get("circuit").str() == c.id; let href = l.href().unwrap_or_default(); let (path, q) = href.split('#').next().unwrap().split_once('?').unwrap_or((href.split('#').next().unwrap(), "")); let mut l2: Vec<String> = q.split('&').filter(|p| !p.is_empty() && !p.starts_with("track=")).map(String::from).collect(); if !kept { l2.push(format!("track={}", c.id)); }

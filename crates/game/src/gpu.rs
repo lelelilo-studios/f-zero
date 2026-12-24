@@ -3,7 +3,7 @@
 //! Pictures drawn off screen are kept bottom row first, as in WebGL: the vertex shaders' epilogue turns y over (`override flip`), so texture coordinates,
 //! gl_FragCoord and derivatives in the shaders mean what they always meant. Only what goes to the screen is drawn the right way up.
 use crate::js::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
@@ -114,6 +114,8 @@ pub struct Gpu {
     pipes: HashMap<PipeKey, u32>, pub pipe: Vec<Pipe>, pub pending: Rc<RefCell<u32>>, pub asked: u32,
     mip_mod: GpuShaderModule, mip_pipes: HashMap<Fmt, GpuRenderPipeline>, mip_samp: GpuSampler,
     pub frame_size: u32, /** a phone: painted pictures at half their size */ pub small: bool,
+    /// a shader this browser could not build: what is on the screen lacks something
+    pub bad: Rc<Cell<bool>>,
 }
 const VERT: u32 = 1;
 const FRAG: u32 = 2;
@@ -151,7 +153,7 @@ pub async fn open(canvas: &HtmlCanvasElement, frame_size: u32, plain: bool) -> R
     let mip_mod: GpuShaderModule = call1(&dev, "createShaderModule", &jo! { "code": "@group(0) @binding(0) var t: texture_2d<f32>; @group(0) @binding(1) var s: sampler; struct O { @builtin(position) p: vec4f, @location(0) u: vec2f } @vertex fn vs(@builtin(vertex_index) i: u32) -> O { let q = vec2f(f32((i << 1u) & 2u), f32(i & 2u)); return O(vec4f(q * 2.0 - 1.0, 0.0, 1.0), vec2f(q.x, 1.0 - q.y)); } @fragment fn fs(o: O) -> @location(0) vec4f { return textureSampleLevel(t, s, o.u, 0.0); }" }).unchecked_into();
     let mip_samp: GpuSampler = call1(&dev, "createSampler", &jo! { "minFilter": "linear", "magFilter": "linear" }).unchecked_into();
     let dl = get(&dev, "limits"); let d = |k: &str| get(&dl, k).as_f64().unwrap_or(0.) as u32;
-    let mut g = Gpu { queue: dev.queue(), ctx, card, screen_fmt, align: d("minUniformBufferOffsetAlignment").max(256), max_size: d("maxTextureDimension2D"), texs: vec![], free: vec![], samps: HashMap::new(), chunks: vec![], sources: HashMap::new(), progs: vec![], by_name: HashMap::new(), group0, group2, empty, empty_group, shapes: vec![], shape_ids: HashMap::new(), pipes: HashMap::new(), pipe: vec![], pending: Rc::new(RefCell::new(0)), asked: 0, mip_mod, mip_pipes: HashMap::new(), mip_samp, frame_size, small: false, dev };
+    let mut g = Gpu { queue: dev.queue(), ctx, card, screen_fmt, align: d("minUniformBufferOffsetAlignment").max(256), max_size: d("maxTextureDimension2D"), texs: vec![], free: vec![], samps: HashMap::new(), chunks: vec![], sources: HashMap::new(), progs: vec![], by_name: HashMap::new(), group0, group2, empty, empty_group, shapes: vec![], shape_ids: HashMap::new(), pipes: HashMap::new(), pipe: vec![], pending: Rc::new(RefCell::new(0)), asked: 0, mip_mod, mip_pipes: HashMap::new(), mip_samp, frame_size, small: false, bad: Rc::default(), dev };
     let samp = g.sampler(Samp::EDGE); g.texs.push(TexD { d: TexDesc::target(1, 1, screen_fmt, Samp::EDGE), tex: None, view: None, samp, ver: 1, real: true });
     g.texture(TexDesc::new(1, 1, Fmt::Rgba8, Samp::EDGE), Some(&[255; 4]));
     Ok(g)
@@ -311,8 +313,8 @@ impl Gpu {
             "multisample": jo! { "count": k.into.samples, "alphaToCoverageEnabled": s.a2c && k.into.samples > 1 } };
         if k.into.depth { let o = jo! { "format": Fmt::Depth.name(), "depthWriteEnabled": s.depth_write && s.depth_test, "depthCompare": if s.depth_test { if s.less_equal { "less-equal" } else { "less" } } else { "always" } }; if s.offset != (0, 0) { set(&o, "depthBias", &(s.offset.1 as i32).into()); set(&o, "depthBiasSlopeScale", &(s.offset.0 as i32).into()); } set(&d, "depthStencil", &o); }
         let ready = Rc::new(RefCell::new(None)); let (r, n, name) = (ready.clone(), self.pending.clone(), p.name.clone()); *n.borrow_mut() += 1; self.asked += 1;
-        let pr = self.dev.create_render_pipeline_async(d.unchecked_ref());
-        wasm_bindgen_futures::spawn_local(async move { match wait(pr.into()).await { Ok(v) => *r.borrow_mut() = Some(v.unchecked_into()), Err(e) => { set(&window().unwrap(), "__gpu_errors", &JsValue::from(get(&window().unwrap(), "__gpu_errors").as_f64().unwrap_or(0.) + 1.)); console::error_1(&format!("pipeline {name}: {}", text(&get(&e, "message"))).into()) } } *n.borrow_mut() -= 1; });
+        let bad = self.bad.clone(); let pr = self.dev.create_render_pipeline_async(d.unchecked_ref());
+        wasm_bindgen_futures::spawn_local(async move { match wait(pr.into()).await { Ok(v) => *r.borrow_mut() = Some(v.unchecked_into()), Err(e) => { bad.set(true); set(&window().unwrap(), "__gpu_errors", &JsValue::from(get(&window().unwrap(), "__gpu_errors").as_f64().unwrap_or(0.) + 1.)); console::error_1(&format!("pipeline {name}: {}", text(&get(&e, "message"))).into()) } } *n.borrow_mut() -= 1; });
         self.pipe.push(Pipe { ready, bufs: slots }); let i = self.pipe.len() as u32 - 1; self.pipes.insert(k.clone(), i); i
     }
     /// how much of what was asked for is built, 0..1
