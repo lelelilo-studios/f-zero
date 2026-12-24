@@ -70,13 +70,17 @@ def _table():
     e = np.cumsum((k*DS)[::-1])[::-1]                                            # retreat from the top downwards
     t = -60.; f = np.zeros(n)
     while t < Y1:                                                                # thin beds: each stands a little proud of or behind the one above
-        h = r.uniform(1.6, 7.5); i = (y >= t) & (y < t+h); z = (y[i]-t)/h; f[i] = r.uniform(-1., 1.2)*(1-(2*z-1)**8)+.5*(1-z); t += h
-    e += f*1.05; e = gaussian_filter(e, 1.0); return e.astype('f8'), gaussian_filter(m, 5).astype('f8')
+        h = r.gamma(2.2, 2.3)+1.4; i = (y >= t) & (y < t+h); z = (y[i]-t)/h; f[i] = r.uniform(-1.3, 1.3)*(1-(2*z-1)**8)+.6*(1-z); t += h
+    e += f*(1.45+1.5*(1-m))
+    for (a, b, s, h), (a1, b1, s1, h1) in zip(LAYERS[1:], LAYERS[:-1]):            # and a soft bed is eaten out from under a hard one: the cap hangs over, and there is a line of shadow beneath it
+        if h < .3 and h1 > .3: i = (y < a) & (y > a-14); e[i] -= 5.2*np.exp(-(a-y[i])/4.)
+    e = gaussian_filter(e, 1.0); return e.astype('f8'), gaussian_filter(m, 5).astype('f8')
 ER, MS = _table()
 @njit(fastmath=True, inline='always', cache=True)
 def tab(t, y): u = min(max((y+60.)/DS, 0.), len(t)-1.001); i = int(u); f = u-i; return t[i]*(1-f)+t[i+1]*f
 @njit(fastmath=True, inline='always', cache=True)
-def dip(x, z): return 6*np.sin(x*.0021+1.3)+5*np.sin(z*.0027+.4)+4*np.sin((x+z)*.0013+2.)+.004*x-4.         # the beds are not quite level; src/worlds/ochra has the same line
+def dip(x, z):                                                                    # the beds are not quite level, and every few hundred metres a fault has let them down or up; src/gfx/rift.js has the same lines
+    q = (x*.42+z*.91)/390.+.13*np.sin(x*.0041+z*.0017); i = np.floor(q); t = np.minimum((q-i)*110., 1.); return 6*np.sin(x*.0021+1.3)+5*np.sin(z*.0027+.4)+4*np.sin((x+z)*.0013+2.)+.004*x-4.+6.5*(np.sin((i-1)*2.4)*(1-t)+np.sin(i*2.4)*t)
 # ---------------------------------------------------------------- the plan, on grids
 def grid(x0, z0, n, s): return dict(x0=x0, z0=z0, n=n, s=s, X=(x0+(np.arange(n)+.5)*s)[None, :].repeat(n, 0), Z=(z0+(np.arange(n)+.5)*s)[:, None].repeat(n, 1))
 NEAR, FAR = grid(-3072, -6144, 1024, 8.), grid(-11264, -13312, 704, 32.)
@@ -140,6 +144,7 @@ def _cells():
 CST, CLS = _cells()
 K = np.array([M['throat']-70, M['lantern'], M['window']-40, M['window']+110, T['pipe'][0], T['pipe'][3], M['well0'], M['geode']-30, M['geode1']+90, M['chim'], M['top']+40, T['pipe'][1], T['pipe'][2]])
 GP = np.array([[g[0], g[1]] for g in T['gaps']])
+_g = np.arange(at(M['shaft']+120), at(M['top']+420)); _g = _g[np.argsort(P[_g, 0])]; GX, GY = P[_g, 0].copy(), P[_g, 1].copy()                       # the road as it comes out of the Chimney
 @njit(fastmath=True, inline='always', cache=True)
 def bil(A, x0, z0, s, n, x, z, c):
     u, v = min(max((x-x0)/s-.5, 0.), n-1.001), min(max((z-z0)/s-.5, 0.), n-1.001); i, j = int(u), int(v); a, b = u-i, v-j; return (A[j, i, c]*(1-a)+A[j, i+1, c]*a)*(1-b)+(A[j+1, i, c]*(1-a)+A[j+1, i+1, c]*a)*b
@@ -173,7 +178,9 @@ def field(x, y, z, A1, A2, RD, CST, CLS, RF, K, GP, ER, MS, det):
     calm = sm(30., 170., rd); sg = y+dip(x, z); wx = 30*fbm(x/250, y/420, z/250, 3)*(.25+.75*calm); wz = 30*fbm(x/250+31.7, y/420, z/250+11.3, 3)*(.25+.75*calm); X, Z = x+wx, z+wz
     er = tab(ER, sg); ms = tab(MS, sg); st = pl(A1, A2, x, z, 6)
     # upright joints and gullies
-    ck, tone = crack(x/17.+.2*vn(x/9, y/30, z/9), z/17.); ck2, t2 = crack(x/6.1+4.4, z/6.1); jt = ms*(2.6*tone-3.4*np.exp(-ck*7.)+.9*t2-1.*np.exp(-ck2*6.)); gu = 1-abs(vn(x/21, y/160, z/21))*2.; jt -= (1-ms)*3.2*max(gu, 0.)**2; jt += 1.1*ns(x/7.3, y/5.1, z/7.3)*det
+    ck, tone = crack(x/17.+.2*vn(x/9, y/30, z/9), z/17.); ck2, t2 = crack(x/6.1+4.4, z/6.1); jt = ms*(2.6*tone-3.4*np.exp(-ck*7.)+.9*t2-1.*np.exp(-ck2*6.)); gu = 1-abs(vn(x/21, y/160, z/21))*2.; jt -= (1-ms)*4.8*max(gu, 0.)**2; jt += 1.1*ns(x/7.3, y/5.1, z/7.3)*det
+    wb = 14*vn(x/61, y/240, z/61); ck3, t3 = crack((x+wb)/57.+9.3, (z-wb)/57.+2.7); wild = sm(-.42, .30, vn(x/230, 4.4, z/230)); jt += (.30+.70*ms)*wild*(9.*t3*sm(.02, .34, ck3)-5.5*np.exp(-ck3*7.)+3.5*vn(x/33, y/90, z/33)); jt += (1-ms)*(3.*vn(x/29, y/44, z/29)+1.5*vn(x/8.5, y/8.5, z/8.5)*det)   # great blocks between clefts, some stretches sound and others falling apart; on the soft beds, humps and rills
+    if st < .98: jt += (1-st)*1.4*(17*vn(x/92+5., y/280, z/92)+7*vn(x/37, y/170, z/37+8.))                                                  # the great wall: bays and noses
     # basement: the plain, the rift's upper walls, the platform and the inner gorge
     c1 = pl(A1, A2, X, Z, 0); c2 = pl(A1, A2, X, Z, 1); dn = pl(A1, A2, x, z, 4); hb = pl(A1, A2, x, z, 5)
     if dn > .01: hb += dn*dunes(x, z)
@@ -185,22 +192,29 @@ def field(x, y, z, A1, A2, RD, CST, CLS, RF, K, GP, ER, MS, det):
             if GP[g, 0]-50 < rs < GP[g, 1]+60: lo -= (30. if g < 2 else 0.)*sm(GP[g, 0]-14, GP[g, 0]+18, rs)*sm(GP[g, 1]+44, GP[g, 1]-6, rs)
         if rl > 150: hb = hb*(1-q)+q*(lo if hb > lo or dn < .5 else hb*.25+lo*.75)
         else: pf = pf*(1-q)+q*lo
-    base = tab(ER, 100.); g1 = (c1+(er-tab(ER, 90.))*.62+jt)*.86; D1 = max(-g1, (y-pf)*.93); g2 = (c2+er-base+jt)*.80; D2 = max(-g2, (y-hb)*.92); D = min(D1, D2); sand = 1. if (y-hb) > -3. and D2 < D1 else .7*sm(70., 100., y) if y-pf > -2.5 and D1 <= D2 else 0.
+    base = tab(ER, 100.); g1 = (c1+(er-tab(ER, 90.))*.62+jt)*.86; D1 = max(-g1, (y-pf)*.93); cone = sm(-.30, .80, vn(x/88, 3.3, z/88)+.35*vn(x/41, 5.3, z/41))*sm(26., 60., rd); g2 = (c2+er-base+jt)*.80; D2 = max(-g2, (y-hb)*.92); D = min(D1, D2); sand = 1. if (y-hb) > -3. and D2 < D1 else .7*sm(70., 100., y) if y-pf > -2.5 and D1 <= D2 else 0.
     bed = 14.+3*ns(x/50, 1., z/50); d = y-bed
     if d < D+4: h = min(max(.5+.5*(D-d)/6., 0.), 1.); D = D*(1-h)+d*h-6.*h*(1-h); sand = max(sand, h)
     # what stands on it
-    mm = pl(A1, A2, X, Z, 2); tp = pl(A1, A2, x, z, 3); q = 1.
+    mm = pl(A1, A2, X, Z, 2); tp = pl(A1, A2, x, z, 3); q = 1.; wa = 1e3
     if mm > -420:
         b = 5.5*fbm(x/95, 1.3, z/95, 3); 
         if near and tp > 540 and rd < 300 and rl > 500: w = sm(170., 34., rd); b = b*(1-w)+w*(rl-1.8-2.4*sm(12., 70., rd)*(1+vn(x/33, 3.2, z/33))-tp)
         elif tp > 540: b += 16*max(0., fbm(x/62, 9.9, z/62, 2)-.25)                  # beehive domes, away from the road
-        k = st if tp > 520 else 1.; g = (mm+(er-tab(ER, tp))*k+jt)*(.80+.14*(1-st)); a, c = -g, (y-tp-b)*.95; r = 9.; h = max(r-abs(a-c), 0.)/r; Dm = max(a, c)+h*h*r*.25
+        k = st if tp > 520 else 1.; g = (mm+(er-tab(ER, tp))*k+jt)*(.80+.14*(1-st)); a, c = -g, (y-tp-b)*.95; wa = a; r = 9.; h = max(r-abs(a-c), 0.)/r; Dm = max(a, c)+h*h*r*.25
         if tp > 540 and y > 540:
             for g in range(len(KNOBS)):
                 a = KNOBS[g, 2]-np.hypot(X-KNOBS[g, 0], Z-KNOBS[g, 1]) 
-                if a > -160: c = (y-KNOBS[g, 3]-b*.5)*.95; a = -(a+er-tab(ER, KNOBS[g, 3])+jt*1.6)*.78; h = max(12.-abs(a-c), 0.)/12.; a = max(a, c)+h*h*3.; h = min(max(.5+.5*(Dm-a)/10., 0.), 1.); Dm = Dm*(1-h)+a*h-10.*h*(1-h)
+                if a > -160:                                                     # wind-worn domes, their old dunes still to be read in them bed by bed
+                    hk = min(max((y-556.)/(KNOBS[g, 3]-556.), 0.), 1.); a = (KNOBS[g, 2]-a)*(1.+.10*vn(x/70, 5.5, z/70)); sl = sg+3.*vn(x/60, 7.7, z/60)+.12*x
+                    a = (a-KNOBS[g, 2]*1.18*np.sqrt(max(0., 1.-hk**2.3))-15.*np.exp(-max(y-560., 0.)/7.)-5.5*vn(x/43, y/33, z/43)-2.6*vn(x/18, y/12, z/18)-1.7*vn(x/170, sl/4.6, z/170)-.8*vn(x/170+5., sl/1.9, z/170)+4.5*np.exp(-ck3*8.)*hk-.5*ns(x/6, y/4, z/6)*det)*.70; a = max(a, (y-KNOBS[g, 3]-3.)*.8); h = min(max(.5+.5*(Dm-a)/10., 0.), 1.); Dm = Dm*(1-h)+a*h-10.*h*(1-h)
         if Dm < D+14: h = min(max(.5+.5*(D-Dm)/14., 0.), 1.); sand *= 1-h; D = D*(1-h)+Dm*h-14.*h*(1-h)*(1. if y < 330 else .3)
         if tp > 540 and y-tp-b > -3. and Dm <= D+.5: sand = .55*sm(.05, .5, vn(x/48, 6.1, z/48)+.2*vn(x/11, 1., z/11))
+    if cone > .02:                                                                   # what has come down lies in cones at the foot of the walls: on the platform of the rift, and on the plain
+        for fl, o_, ok in ((pf, min(-g2, wa), -g1), (hb, wa, -g2)):
+            t = (30.*cone-.74*o_)*sm(-9., 0., o_)                                     # (only outside the wall it fell from)
+            if ok < 8. and t > -4. and y < fl+48. and not (near and rl > 480. and rd < 280. and fl > 300.):
+                d = max((y-fl-t-1.0*ns(x/6., y/6., z/6.)*det)*.80, ok); h = min(max(.5+.5*(D-d)/3., 0.), 1.); D = D*(1-h)+d*h-3.*h*(1-h); sand = sand*(1-h)-h
     slot = 0.
     if near:
         i = int((x-CX)/CS); j = int((z-CZ)/CS)
@@ -221,18 +235,24 @@ def field(x, y, z, A1, A2, RD, CST, CLS, RF, K, GP, ER, MS, det):
                 else: q1 = a/37.; q2 = (b+5.)/(53. if b > -5. else 22.); air = (1-(abs(q1)**2.3+abs(q2)**2.3)**(1/2.3))*36.+2.5*ns(s/14, y/12, a/14)
             dx, dz = x-2580.3, z+2711.7; rw = np.hypot(dx, dz)
             if rw < 330 and y > 30:
-                th = np.arctan2(dz, dx); fg = 1-abs(vn(np.cos(th)*9.+3, y/210, np.sin(th)*9.))*1.7; w = 209.+(base-er)*.24*(1. if y < 300 else 1.)+5.*max(0., fg)+4.*ns(x/24, y/17, z/24)-jt*.8; air = max(air, min((w-rw)*.92, y-52.-4*ns(x/40, 2., z/40)-10*sm(120., 214., rw)))
+                th = np.arctan2(dz, dx); fg = 1-abs(vn(np.cos(th)*9.+3, y/210, np.sin(th)*9.))*1.7; w = 209.+(base-er)*.24*(1. if y < 300 else 1.)+5.*max(0., fg)+4.*ns(x/24, y/17, z/24)-jt*.8; ck4, t4 = crack(x/33.+1.7, z/33.+8.1); blk = sm(.30, .42, t4)*sm(.03, .15, ck4)*(6.+9.*sm(.4, 1., t4)+4.*vn(x/26, 1.5, z/26))*sm(48., 80., rw) if rw < 236 else 0.     # the roof that fell in lies on the floor in blocks
+                fl = 49.5+3.4*ns(x/46, 2., z/46)+17*sm(100., 214., rw); air = max(air, min((w-rw)*.92, (y-fl-blk-.5*ns(x/7, y/7, z/7)*det)*(.72 if blk > .2 else .95)))
+                if rw < 226 and y < 92: sand = .85*(1-sm(.1, 1.2, blk))*sm(150., 60., rw)-.9*sm(150., 196., rw)*(1-sm(.1, 1.2, blk))
             if cb >= 0 and ci < 130*130:
                 F = along(RF, cb, x, y, z, False); s = F[14]; a = (x-F[0])*F[9]+(z-F[2])*F[11]; b = y-F[1]; big = sm(K[7]+110, K[7]+260, s)*sm(K[8]-110, K[8]-260, s); r = 34.+30*big; e = np.hypot(a, (b-14-10*big)*(1.12-.10*big)); e = np.hypot(e, max(0., K[7]-s, s-K[8]+4)); sc = scoop(x/26., y/20., z/26.); q = min(r+9*(.42-sc)*(.5+big)+3*ns(x/15, y/12, z/15)-e, b+13.5+3.5*big+3*ns(x/22, 1., z/22)); air = max(air, q)
                 if q > -14: slot = max(slot, sm(-14., 0., q))
             if 1500 < x < 2190 and -420 < z < -60 and y > 84:             # the fissure the road climbs
                 b = y-109.; zc = -245.+9*np.sin(x/47.+1.)*sm(10., 90., b)*sm(1690., 1760., x)+10*sm(60., 200., b)*np.sin(b/57.)*sm(1700., 1790., x); sc = scoop(x/27., y/33., np.sign(z-zc)*4.+.01*z); w = 27.+7*(.42-sc)-5*sm(70., 150., b)*sm(1700., 1760., x)+8*sm(330., 440., b)+2.2*ns(x/9, y/12, z/9)+26*sm(1930., 2080., x); e = w-abs(z-zc); e = min(e, x-1667.-6*(.4-scoop(y/25., z/19., 2.2))-2*ns(y/12, z/9, 3.)); air = max(air, min(e*.86, b+12.+2*ns(x/17, 3., z/17)))
                 if e > -20: slot = max(slot, .9*sm(-20., -3., e))
+                if x < 1676.:
+                    b = y-np.interp(x, GX, GY); a = z+247.5+5*vn(x/31., y/40., 6.)*sm(14., 40., b); wd = 27.+.30*max(b, 0.)+7*(.42-scoop(x/19., y/17., np.sign(a)*3.7))+5*sm(1640., 1560., x); q = min((wd-abs(a))*.86, b+3.2)
+                    br = min(min(b-(34.-14.*(a/25.)**2), 56.+.006*a*a-b)-3.*ns(x/11, y/9, z/11), 8.+.010*a*a+3.*ns(x/13, y/11, z/13)-abs(x-1645.-.20*a)); q = min(q, -br*.8); air = max(air, q)
+                    if q > -10: slot = max(slot, .8*sm(-10., 0., q))
             # nothing may stand in the road's own space
             if b3i >= 0 and b3 < 90*90:
                 F = along(RF, b3i, x, y, z, False); ax, ay, az = x-F[0], y-F[1], z-F[2]; s = F[14]; u = ax*F[9]+ay*F[10]+az*F[11]; h = ax*F[6]+ay*F[7]+az*F[8]; hw = F[12]
                 if F[13] < -.004: r = 1/F[13]; q = 31.-np.hypot(u, h-r) if F[13] < -.05 else min(min(hw, 26.)+7.-abs(u), min(30.-h, h+24.))
-                else: q = min(hw+6.5+1.5*vn(x/9, y/9, z/9)-abs(u), min(27.-h, h+3.4))
+                else: q = min((hw+6.)*(1.-min(max(h-6., 0.)/23., 1.)**2.6)**(1/2.6)+1.5*vn(x/9, y/9, z/9)+2.*vn(x/15, y/12, z/15)*sm(8., 16., h)-abs(u), min(29.-h, h+3.4))   # round overhead, as weather leaves it
                 air = max(air, q)
             if air > -40:
                 k = 3.; h = max(k-abs(D-air), 0.)/k; D2 = max(D, air)+h*h*k*.25

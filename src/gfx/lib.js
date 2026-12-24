@@ -157,7 +157,12 @@ vec3 shade(Surf s,vec3 P){
   sp/=1.+dot(sp,vec3(.33))/(dot(uSunE,vec3(.33))*.30+1e-3);/* the glint of a low sun on wet asphalt is held just under white, so the road keeps its grain in it */
   #endif
   c+=sp;
-  if(s.trans>0.){float b=sat(dot(-N,L)*.6+.4);float g=pow(sat(dot(-V,L)),4.);c+=E*s.albedo*(s.albedo.g>s.albedo.r?vec3(1.12,1.08,.50):vec3(1.05,1.,.92))*s.trans*(b*.24+g*.55);}
+  if(s.trans>0.){float b=sat(dot(-N,L)*.6+.4);float g=pow(sat(dot(-V,L)),4.);
+  #ifdef DRY
+  c+=E*s.albedo*vec3(1.05,1.,.92)*s.trans*(b*.24+g*.55);}/* cloth, not leaves */
+  #else
+  c+=E*s.albedo*(s.albedo.g>s.albedo.r?vec3(1.12,1.08,.50):vec3(1.05,1.,.92))*s.trans*(b*.24+g*.55);}
+  #endif
   vec3 R=reflect(-V,N);R=normalize(mix(R,N,a*.6));
   #ifdef DRY
   #ifdef LOCAL

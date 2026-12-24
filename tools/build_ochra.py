@@ -251,7 +251,7 @@ def fittings():
     def lamp(s, sd, k): i = at(s); q = o.P[i]+o.R_[i]*sd*(o.HW[i]+1.5)+o.UP[i]*1.25; d = o.UP[i]*.86+o.R_[i]*sd*.42+o.TAN[i]*.28; lamps.append([*q, *(d/np.linalg.norm(d)), k, sd, s])
     for k, s in enumerate(np.arange(M['throat']+70, M['window']+40, 46.)): lamp(s, 1 if k % 2 else -1, .62 if M['lantern']+20 < s < M['window']-40 else 1.)
     for s in np.arange(M['chim']+16, M['top']-20, 52.): lamp(s, 1, .9); lamp(s, -1, .9)
-    s0, s1 = M['geode']+60, M['geode1']+150; C = []
+    s0, s1 = M['geode']+64, M['geode1']+36; C = []; deep = lambda q, k: field(*q, *ARGS, 1.)[0] < -k
     for tries in range(16000):
         if len(cr) >= 760: break
         s = R.uniform(s0, s1); i = at(s); a = R.uniform(-2.55, 2.55); c = o.P[i]+o.UP[i]*8; t = R.normal(0, .35); d = o.R_[i]*np.sin(a)+o.UP[i]*np.cos(a)+o.TAN[i]*t; d /= np.linalg.norm(d); h = probe(c, d, 160., *ARGS)
@@ -260,7 +260,7 @@ def fittings():
         # they grow in colonies: small ones crowd round the feet of big ones
         near = min((np.linalg.norm(w-q)/zz for q, zz in C[:70]), default=9)
         if len(cr) >= 70 and near > 1.1 and R.random() < .72: continue
-        if any(np.linalg.norm(w-q) < (z+zz)*.27 for q, zz in C): continue
+        if any(np.linalg.norm(w-q) < (z+zz)*.27 for q, zz in C) or not deep(w-g*4., 2.): continue
         # nothing may reach the road or the air above it that craft use
         ax = g+R.normal(0, .32, 3)*(1 if big else .5); ax /= np.linalg.norm(ax); e = w+ax*z*1.15; T_ = np.linspace(0, 1, 9)[:, None]; pts = w*(1-T_)+e*T_; j = np.arange(i-60, i+61) % o.N; v = pts[:, None]-o.P[j][None]; hgt = (v*o.UP[j]).sum(-1); lat = np.abs((v*o.R_[j]).sum(-1)); lon = np.abs((v*o.TAN[j]).sum(-1)); hit = (lon < 14) & (lat < o.HW[j]+5+z*.2) & (hgt < 26) & (hgt > -4)
         if hit.any(): continue
@@ -271,19 +271,21 @@ def fittings():
         for _ in range(60):
             i = at(s+R.uniform(-9, 9)); c = o.P[i]+o.UP[i]*R.uniform(22, 56); e = R.choice([-1, 1]); d = o.R_[i]*e+o.UP[i]*R.uniform(-.10, .75)+o.TAN[i]*R.normal(0, .45); d /= np.linalg.norm(d); a, b = probe(c, d, 160., *ARGS), probe(c, -d, 160., *ARGS)
             if a > 120 or b > 120 or not 34 < a+b < 138: continue
-            A_, B_ = c+d*(a+2.5), c-d*(b+2.5); T_ = np.linspace(0, 1, 33)[:, None]; pts = A_*(1-T_)+B_*T_; j = np.arange(i-60, i+61) % o.N; v = pts[:, None]-o.P[j][None]; hgt = (v*o.UP[j]).sum(-1); lat = np.abs((v*o.R_[j]).sum(-1)); lon = np.abs((v*o.TAN[j]).sum(-1))
+            A_, B_ = c+d*(a+2.5), c-d*(b+2.5)
+            if not (deep(c+d*(a+11), 3.) and deep(c-d*(b+11), 3.)) or any(np.hypot(q[0]-WELL[0], q[2]-WELL[1]) < 290 or np.linalg.norm(q-o.P[at(M['geode1']+60)]) < 95 for q in (c+d*(a+7), c-d*(b+7))): continue                                            # both ends must be lost in rock, not come out on the far side of it
+            T_ = np.linspace(0, 1, 33)[:, None]; pts = A_*(1-T_)+B_*T_; j = np.arange(i-60, i+61) % o.N; v = pts[:, None]-o.P[j][None]; hgt = (v*o.UP[j]).sum(-1); lat = np.abs((v*o.R_[j]).sum(-1)); lon = np.abs((v*o.TAN[j]).sum(-1))
             if ((lon < 14) & (lat < o.HW[j]+7) & (hgt < 17.5) & (hgt > -6)).any(): continue
             hu = float(np.clip((s-s0)/(s1-s0)+R.normal(0, .05), 0, 1)); wd = R.uniform(1.9, 4.0)
             for w_, dd in ((c+d*a, d), (c-d*b, -d)):                                                              # where one is rooted, others crowd round it
                 x_ = np.cross(dd, [.3, .8, .5]); x_ /= np.linalg.norm(x_); y_ = np.cross(dd, x_)
                 for n_ in range(5):
                     an = n_*1.257+R.uniform(0, .6); q_ = w_-dd*9+(x_*np.cos(an)+y_*np.sin(an))*wd*R.uniform(1.4, 3.2); k_ = probe(q_, dd, 40., *ARGS)
-                    if k_ > 30 or k_ < 1: continue
+                    if k_ > 30 or k_ < 1 or not deep(q_+dd*(k_+4.), 2.): continue
                     ax = -dd+(x_*np.cos(an)+y_*np.sin(an))*R.uniform(.1, .6); ax /= np.linalg.norm(ax); cr.append([*(q_+dd*k_), *ax, wd*R.uniform(1.5, 3.4), float(np.clip(hu+R.normal(0, .08), 0, 1)), round(float(R.random()), 3)])
             beams.append([*(A_+d*7), *(B_-d*7), wd, hu, round(float(R.random()), 3)]); break
     # daylight in the Lantern: mirrors stand along the rim and throw the sun down through whatever is open above. Each bar: where it comes in, where it lands, half-width, strength
     rays, up, Q = [], np.array([0, 1., 0]), np.random.default_rng(77)
-    for n_, s in enumerate(np.arange(M['lantern']-150, M['window']-60, 27.)):
+    for n_, s in enumerate(np.arange(M['lantern']-150, M['window']-60, 46.)):
         best = None
         for _ in range(420):
             i = at(s+Q.uniform(-8, 8)); u = Q.uniform(-11, 11) if n_ % 2 else Q.choice([-1, 1])*Q.uniform(17, 34); p = o.P[i]+o.R_[i]*u+up*6.
@@ -291,7 +293,7 @@ def fittings():
             f = p+up*0.; h = probe(p, -up, 90., *ARGS); f = p-up*min(h, 6. if abs(u) < o.HW[i] else 90.); d = up+o.R_[i]*Q.normal(0, .20)+o.TAN[i]*Q.normal(0, .13); d /= np.linalg.norm(d)
             if probe(f+d*7, d, 420., *ARGS) < 400: continue
             x = np.cross(d, [1., 0, 0]); x /= np.linalg.norm(x); y = np.cross(d, x); w = 0
-            for r in (1.6, 2.6, 3.8):
+            for r in (1.3, 2.0, 2.7):
                 if min(probe(f+d*9+(x*np.cos(a)+y*np.sin(a))*r, d, 260., *ARGS) for a in np.arange(6)*1.047) < 250: break
                 w = r
             sc = w+abs(d[1]-1)*9+Q.uniform(0, .5)
@@ -320,8 +322,9 @@ def dress(work):
         if int(os.path.basename(fn).split('_')[2].split('.')[0]) > 256: continue
         z = np.load(fn); X.append(z['v0']); NN.append(z['n0']); E.append(np.clip((lift(z['e0'])+z['p0'])*(.3+.7*z['a0'][:, 1:2]), 0, 1.6)); S.append(np.c_[z['a0'][:, 0], z['s0']])
     X, NN, E, S = [np.concatenate(q) for q in (X, NN, E, S)]; d, i = tr.query(X); up = o.UP[i]; dl = X-P[i]; h = (dl*up).sum(1); lat = np.abs((dl*o.R_[i]).sum(1)); steep = cKDTree(X[(NN[:, 1] < .45)][::3]); b, j = steep.query(X, distance_upper_bound=40.); s_ = np.where(np.isfinite(b), steep.data[np.minimum(j, steep.n-1), 1]-X[:, 1], -99); foot = np.where(s_ > 1.5, np.exp(-b/11.), 0)
-    ok = (NN[:, 1] > .80) & (d < 330) & ((lat > o.HW[i]+4.2) | (h < -12)); g = 1/(1+(d/90.)**2); w = np.where(ok, (.018+foot*1.6+.16*(np.sin(X[:, 0]*.043)*np.sin(X[:, 2]*.037+1) > .62))*g*(1-.75*S[:, 0]*(foot < .2)), 0); storm = (i*o.STEP > M['storm']-200) & (i*o.STEP < M['pipe0']+60); w = np.where(storm, w*.5, w); out = []; used = {}
-    for want, lo, hi, a in ((2600, 1.1, 8.5, 2.3), (3600, .28, 1.1, 2.0)):
+    ok = (NN[:, 1] > .64) & (d < 330) & ((lat > o.HW[i]+4.2) | (h < -12)); g = 1/(1+(d/90.)**2); w = np.where(ok, (.030+foot*1.6+.16*(np.sin(X[:, 0]*.043)*np.sin(X[:, 2]*.037+1) > .62))*g*(1-.75*S[:, 0]*(foot < .2)), 0); storm = (i*o.STEP > M['storm']-200) & (i*o.STEP < M['pipe0']+60); w = np.where(storm, w*.5, w); w = np.where((i*o.STEP > M['geode']+70) & (i*o.STEP < M['geode1']+10) & (d < 80), 0, w)     # none of the desert's red in the cave
+    out = []; used = {}
+    for want, lo, hi, a in ((3300, 1.1, 9.5, 2.2), (4200, .28, 1.1, 2.0)):
         ww = w*(np.exp(-d/45.) if hi < 2 else 1); k = R.choice(len(X), size=min(want*3, int((ww > 0).sum())), replace=False, p=ww/ww.sum()); m = 0
         for q in k:
             if m >= want: break
@@ -367,7 +370,7 @@ def dress(work):
             x += np.sign(u)*o.R_[i][0]*(4.5-room); z += np.sign(u)*o.R_[i][2]*(4.5-room)
         y = ground(x, z)
         if abs(y-o.P[i][1]) < 26: sails.append([*r1([x, y, z]), h, *r1(o.TAN[i][[0, 2]], 3)])
-    pr['sails'] = sails; pr['hulls'] = [[x, round(float(ground(x, z, 460.)), 1), z, yaw, L_, lean] for x, z, yaw, L_, lean in ((-585., -2790., .55, 188., .20), (-400., -4395., 1.75, 164., -.30), (150., -3900., 2.6, 120., .42), (-1230., -3330., .2, 150., -.16))]; pr['well'] = r1([WELL[0], ground(WELL[0], WELL[1]), WELL[1]]); falls = []
+    pr['sails'] = sails; pr['hulls'] = [[x, round(float(ground(x, z, 460.)), 1), z, yaw, L_, lean] for x, z, yaw, L_, lean in ((902., -4268., .33, 212., .20), (-585., -2790., .55, 188., .20), (-400., -4395., 1.75, 164., -.30), (150., -3900., 2.6, 120., .42), (-1230., -3330., .2, 150., -.16))]; pr['well'] = r1([WELL[0], ground(WELL[0], WELL[1]), WELL[1]]); falls = []
     def lip(x, z, dx, dz, far, w):
         """walk from (x,z) until the ground falls away"""
         y0 = ground(x, z)
@@ -428,7 +431,7 @@ def pack(work):
     for s, fn, size, d in L:
         z = np.load(fn); M = []
         for l in range(3):
-            v, n, f, a, e, sun = [z[f'{k}{l}'] for k in 'vnfaes']; g = np.sqrt(np.clip((lift(e)+z[f'p{l}'])*(.30+.70*a[:, 1:2])/top, 0, 1)); m, b = meshpack.encode(v, n, f, np.c_[g, sun, a[:, 0]]); m['len'] = len(b); del m['raw']; tot[l] += len(b); late = l == 0 and not (s < 3300 and size <= 256)
+            v, n, f, a, e, sun = [z[f'{k}{l}'] for k in 'vnfaes']; g = np.sqrt(np.clip((lift(e)+z[f'p{l}'])*(.30+.70*a[:, 1:2])/top, 0, 1)); m, b = meshpack.encode(v, n, f, np.c_[g, sun, .5+.5*a[:, 0]]); m['len'] = len(b); del m['raw']; tot[l] += len(b); late = l == 0 and not (s < 3300 and size <= 256)
             if late: m['late'] = 1; m['off'] = offB; B.append(b); offB += len(b)
             else: m['off'] = offA; A.append(b); offA += len(b)
             M.append(m)

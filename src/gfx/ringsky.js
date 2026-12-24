@@ -19,6 +19,9 @@ export function ringSky(cirrus) {
         vec3 rc=mix(vec3(.96,.80,.70),vec3(.80,.78,.88),smoothstep(1.6,2.5,r)+(vnoise(vec2(r*23.,1.))-.5)*.5)*(.62+.25*pow(sat(dot(d,uSunDir)*.5+.5),2.));float o=(1.-exp(-D*1.5))*air*(1.-.80*cl)*smoothstep(1.4,1.5,r);c=mix(c,c*.72+rc*sh*.92,o*mix(.42,1.,sh));}}
       {vec4 m1=moon(d,normalize(vec3(.62,.60,-.50)),.030,vec3(1.02,.90,.80),2.),m2=moon(d,normalize(vec3(-.20,.80,-.58)),.0105,vec3(.86,.88,.98),9.);float k=(1.-.8*cl)*air;c+=m1.rgb*m1.a*.85*k+m2.rgb*m2.a*.85*k;}
       float h=exp(-max(d.y,0.)*26.),m=dot(d,uSunDir),s=acos(clamp(m,-1.,1.));c=mix(c,horizonColor(d),h*.55);
+      /* the rest of the storm: the front the road runs into is only its nearest shoulder, behind it the dust stands along the whole southern horizon */
+      if(d.z<-.12){float t=(-8300.-uCam.z)/d.z,X=uCam.x+d.x*t,Y=uCam.y+d.y*t-230.,sd=smoothstep(11500.,3000.,abs(X-1200.));if(Y<2100.&&sd>0.&&t>0.){float b0=fbm(vec2(X*.00042+3.,Y*.0009-uTime*.004)),b1=fbm(vec2(X*.0017-uTime*.006,Y*.0026+7.)),tp=(880.+760.*b0+210.*(b1-.5))*(.30+.70*sd),k=smoothstep(tp+120.,tp-420.,Y)*smoothstep(0.,.3,sd),sh=fbm(vec2(X*.0017-uTime*.006-.10,Y*.0026+7.10));
+        vec3 hz=horizonColor(d),lit=uSunE*vec3(.80,.53,.36)*.115,dc=mix(lit*(.62+1.9*(b1-sh)+.35*sat(Y/900.)),hz,.30);c=mix(c,dc,k*.93*exp(-max(t-9000.,0.)*.00005));}}
       c+=uSunE*uDisc*(300.*smoothstep(.0060,.0047,s)+.60*exp(-s*52.))+vec3(.55,.80,1.25)*uDisc*.42*exp(-s*13.);oCol=vec4(min(veil(c,1e6),vec3(420.)),0.);}` });
   const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 10; mesh.name = 'sky'; return mesh;
 }
