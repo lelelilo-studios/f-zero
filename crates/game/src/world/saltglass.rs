@@ -72,6 +72,7 @@ impl World for Saltglass {
     fn has_sea(&self) -> bool { true }
     fn rest(&mut self, g: &mut Gfx, p: &mut Pipeline) { self.air.warm(g, p, (self.ocean.mesh, self.ocean.solid)); self.heaps.warm(g); }
     fn stir(&mut self, g: &mut Gfx, dt: f64, l: &[Glow]) { self.clouds.step(g, dt, l); }
+    fn heal(&mut self) { self.clouds.reset(); }
     fn hoops(&self) -> &[f64] { &self.st.hoops }
     fn drive(&mut self, g: &mut Gfx, race: &sim::Race, dt: f64, time: f64) { self.st.wall.update(g, race, dt, time); }
     fn late(&self, g: &Gfx, l: &Loader) -> Late { Box::pin(self.ter.late(l, g.inbox())) }

@@ -213,10 +213,18 @@ impl Stage {
     fn wreck(&mut self, g: &mut Gfx, p: &Pipeline, race: &Race, i: usize, only: Option<&[usize]>) -> usize {
         if only.is_some() && self.wrecks.iter().filter(|w| w.w.part).count() > 5 { if let Some(w) = self.wrecks.iter_mut().find(|w| w.w.part) { w.w.dead = true; } } let me = i == race.player; let mut w = Wreck::new(g, p, &self.ships, &self.fleet[i], only, if me && p.q.wreck { 0 } else { 1 }); w.craft = i; w.s = race.craft[i].s; w.me = me; self.ids += 1; self.wrecks.push(Wrecked { w, id: self.ids }); self.wrecks.len() - 1
     }
-    /// one wreck of every hull, for the boot: the geometry is cut and the shaders are built now instead of at the first knock-out. One type of craft each call; false when there are no more
+    /// one wreck of every hull, for the boot: the geometry is cut and the shaders are built now instead of at the first knock-out. One type of craft each call; false when there are no more. `warm` the scene after it and before `clear_wrecks`
     pub fn rehearse(&mut self, g: &mut Gfx, p: &mut Pipeline, race: &Race, i: usize) -> bool {
-        if i == 0 { let o = self.fleet[0].pos; for d in &mut self.fx.dives { d.go(g, self.time, o, v3(1., 0., 0.), 1.); } }
+        if i == 0 { let o = self.fleet[0].pos; for d in &mut self.fx.dives { d.go(g, self.time, o, v3(1., 0., 0.), 1.); }
+            // and somebody under a chute and somebody in a bubble, or the first chute would open unseen
+            if let Some(q) = &self.fleet[0].pilot { let (n, share) = (q.index, self.fleet[0].share); for m in [Medium::Air, Medium::Space] { let b = Bail::new(g, g.scene, &self.pilots, n, share, o, Q::of(&M4::ID), ZERO, m, false); self.bails.push(Out { b, s: 0., of: u32::MAX, sd: 1., pal: None }); } } }
         let new = |j: usize| !race.craft[..j].iter().any(|c| c.ship == race.craft[j].ship); let Some(j) = (0..race.craft.len()).filter(|j| new(*j)).nth(i) else { return false }; self.wreck(g, p, race, j, None); if j != race.player { self.wreck(g, p, race, j, Some(&[2])); } true
+    }
+    /// for the tests: every wreck piece by piece and every pilot in the air, in numbers
+    #[cfg(feature = "tools")]
+    pub fn told(&self) -> String {
+        let mut o = String::new(); for w in &self.wrecks { let w = &w.w; o += &format!("w {} {} {:.5} {:.5}", w.craft, w.part as u8, w.t, w.t1.unwrap_or(-1.)); for b in w.b.iter().flatten() { o += &format!(" | {} {} {:.4} {:.4} {:.4} {:.4} {:.4} {:.4} {:.4} {:.4} {:.4}", b.id, b.free as u8, b.p.x, b.p.y, b.p.z, b.q.x, b.q.y, b.q.z, b.q.w, b.heat, b.ch); } o.push('\n'); }
+        for b in &self.bails { let b = &b.b; o += &format!("b {} {:.5} | 0 0 {:.4} {:.4} {:.4} {:.4} {:.4} {:.4}\n", b.me as u8, b.t, b.p.x, b.p.y, b.p.z, b.v.x, b.v.y, b.v.z); } o
     }
     pub fn clear_wrecks(&mut self, g: &mut Gfx, p: &mut Pipeline) { for b in self.bails.drain(..) { b.b.dispose(g); } self.blast.reset(g); p.boom = None; for w in self.wrecks.drain(..) { w.w.dispose(g); } for d in &mut self.fx.dives { d.reset(g); } self.grave = None; self.grave_id = None; }
     /// a craft is finished: what was struck goes first, the body rolls on, and when the tanks go the rest lets go of itself
@@ -338,7 +346,7 @@ impl Flyer for CraftVisual {
 /// time-trial ghost of the best lap
 pub struct Ghost(craft::Ghost);
 impl Ghost {
-    pub fn new(g: &mut Gfx, s: &Stage, ship: usize) -> Ghost { let r = g.scene; Ghost(craft::Ghost::new(g, &s.ships, r, &sim::SHIPS[ship])) }
+    pub fn new(g: &mut Gfx, p: &Pipeline, s: &Stage, ship: usize) -> Ghost { let r = g.scene; let o = craft::Ghost::new(g, &s.ships, r, &sim::SHIPS[ship]); p.warm(g, o.mesh, false); Ghost(o) }
     pub fn update(&mut self, g: &mut Gfx, d: &[f64], step: f64, lap: f64, t: &Track, cam: &Cam, time: f64) { self.0.update(g, d, step, lap, t, cam, time); }
     pub fn hide(&self, g: &mut Gfx) { g.show(self.0.mesh, false); }
     pub fn remove(self, g: &mut Gfx) { self.0.dispose(g); }

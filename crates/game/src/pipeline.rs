@@ -46,6 +46,8 @@ pub trait World {
     fn here(&self, _s: f64) -> Here { Here { sun: 1., sky: 1., inside: 0., sand: 0. } }
     /// the craft push the cloud aside, and light it
     fn stir(&mut self, _g: &mut Gfx, _dt: f64, _glows: &[Glow]) {}
+    /// a new race: what the last one left in the air is gone
+    fn heal(&mut self) {}
     /// how thick the cloud is at this height
     fn fog(&self, _y: f64) -> f64 { 0. }
     /// where along the road something stands over it that one hears go by, in order

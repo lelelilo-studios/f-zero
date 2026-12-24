@@ -7,6 +7,7 @@ use crate::mods::{billows::Billows, fx::{Fx, Flyer, Seen, To}, slip::Hull, subme
 use crate::pipeline::*;
 use crate::world;
 use m3::*;
+use crate::mods::craft::Ghost;
 use crate::mods::pilot::Mood;
 use crate::stage::{Note, Stage};
 use sim::{ChaseCam, CineCam, Craft, Ev, Line, Opts, Race, State, Track};
@@ -42,14 +43,16 @@ pub fn dev_inventory() -> String { DEV.with(|d| d.borrow_mut().as_mut().unwrap()
 #[wasm_bindgen]
 pub async fn dev_race() -> Result<(), JsValue> {
     let doc = get(&web_sys::window().unwrap(), "document"); let ff: js_sys::Function = get(&web_sys::window().unwrap(), "FontFace").unchecked_into(); for (n, w, u) in [("Saira X", "700", "SairaExtraCondensed-Bold"), ("Saira S", "600", "SairaSemiCondensed-SemiBold")] { let f = js_sys::Reflect::construct(&ff, &ja![n, format!("url(assets/fonts/{u}.woff2)"), jo! { "weight": w }])?; call1(&get(&doc, "fonts"), "add", &f); }
-    let mut d = DEV.with(|d| d.borrow_mut().take()).ok_or("dev() first")?; let r = begin(&mut d).await; DEV.with(|q| *q.borrow_mut() = Some(d)); r?; new_race(0, 5.); Ok(())
+    let mut d = DEV.with(|d| d.borrow_mut().take()).ok_or("dev() first")?; let r = begin(&mut d).await; DEV.with(|q| *q.borrow_mut() = Some(d)); r?; new_race(0, 5.);
+    let mut i = 0; while on(|d, s| { let more = s.stage.rehearse(&mut d.g, &mut d.p, &s.race, i); let r = d.g.scene; d.p.warm(&mut d.g, r, false); d.p.warm(&mut d.g, r, true); more }) { i += 1; breath().await; }
+    while !on(|d, _| { d.g.pump(); d.g.settled() }) { breath().await; } on(|d, s| { d.g.pump(); d.g.run_bakes(); s.stage.clear_wrecks(&mut d.g, &mut d.p); }); new_race(0, 5.); Ok(())
 }
 async fn begin(d: &mut Dev) -> Result<(), String> {
     let t0 = now(); let Dev { g, p, l, track, .. } = d; if g.pic_of(SH, "tN3").is_none() { billows(g); } let stage = Stage::load(g, p, l, track, false, 0).await?; stage.pilots.late(g, l); while !(stage.pilots.complete() && l.done()) { g.pump(); if let Some(e) = l.failed() { return Err(e); } breath().await; }
     let race = Race::new(track, &d.line, Opts::default()); d.show = Some(Show { stage, race, chase: ChaseCam::new(), eye: None, draw: true, heard: vec![] }); log(&format!("stage in {:.0} ms", now() - t0)); Ok(())
 }
 /// the noise that smoke and fire are made of, for as long as no clouds bring it along
-fn billows(g: &mut Gfx) { let n = 64; let t = g.gpu.texture(TexDesc::target(n, n, Fmt::Rgba8, Samp::REPEAT).deep(n), None); let m = g.mat("noise_base"); for z in 0..n { g.put1(m, "uZ", (z as f64 + 0.5) / n as f64); let o = Target { clear: None, ..Target::layer(t, z) }; g.warm_full(m, &o); g.full(m, &o); g.submit(); } g.pic(SH, "tN3", t); }
+fn billows(g: &mut Gfx) { let n = 64; let t = g.gpu.texture(TexDesc::target(n, n, Fmt::Rgba8, Samp::REPEAT).deep(n), None); let m = g.mat("noise_base"); g.warm_full(m, &Target { clear: None, ..Target::layer(t, 0) }); g.pic(SH, "tN3", t); g.bake_with(move |g| for z in 0..n { g.put1(m, "uZ", (z as f64 + 0.5) / n as f64); if !g.full(m, &Target { clear: None, ..Target::layer(t, z) }) { warn("no noise for the smoke"); } g.submit(); }); }
 fn on<R>(f: impl FnOnce(&mut Dev, &mut Show) -> R) -> R { DEV.with(|d| { let mut d = d.borrow_mut(); let d = d.as_mut().unwrap(); let mut s = d.show.take().expect("dev_race() first"); let r = f(d, &mut s); d.show = Some(s); r }) }
 #[wasm_bindgen]
 pub fn new_race(ship: usize, seed: f64) { on(|d, s| { s.race = Race::new(&d.track, &d.line, Opts { ship, seed: seed as i64, ..Default::default() }); s.race.autopilot(0.96); s.stage.set_race(&mut d.g, &mut d.p, &s.race); }) }
@@ -74,6 +77,9 @@ pub fn dev_eye(e: &[f64]) { on(|d, s| { s.eye = e.try_into().ok(); d.p.first = t
 /// chance for everything one sees, from this seed on
 #[wasm_bindgen]
 pub fn dev_seed(s: u32) { seed(s) }
+/// which craft is the player's
+#[wasm_bindgen]
+pub fn dev_me() -> usize { on(|_, s| s.race.player) }
 /// clock of the stage
 #[wasm_bindgen]
 pub fn dev_time(t: f64) { on(|_, s| s.stage.time = t) }
@@ -85,9 +91,24 @@ pub fn dev_do(i: usize, what: &str, x: f64) { on(|_, s| {
 /// one more wound where it would fall, for pictures of torn hulls: side, z along the craft, how bad, streak, size
 #[wasm_bindgen]
 pub fn dev_wound(i: usize, side: f64, z: f64, a: f64, streak: f64, r: f64) { on(|_, s| { let f = &mut s.stage.fleet[i]; let p = crate::mods::damage::Damage::at(&f.e, side, z); f.dmg.hit(p, v3(-side * 0.8, -0.55, 0.), a, streak, r); }) }
+/// a time trial's ghost of that ship, there from now on: d is s, u, h sampled every `step` seconds, lap how far into it
+#[wasm_bindgen]
+pub fn dev_ghost(ship: usize, d: &[f64], step: f64, lap: f64) { on(|q, s| { let r = q.g.scene; let mut h = Ghost::new(&mut q.g, &s.stage.ships, r, &sim::SHIPS[ship]); h.update(&mut q.g, d, step, lap, &q.track, &q.p.cam, s.stage.time); q.p.warm(&mut q.g, r, false); }) }
+/// how much was drawn in the last frame, and how much was left out because its shader was not there yet
+#[wasm_bindgen]
+pub fn dev_stats() -> String { on(|d, _| format!("{:?}", d.g.stats)) }
 /// what the stage told the shell since the last call
 #[wasm_bindgen]
 pub fn dev_heard() -> String { on(|_, s| std::mem::take(&mut s.heard).join("\n")) }
+/// what the stage tells the world and the picture, one value a line
+#[wasm_bindgen]
+pub fn dev_shared() -> String { on(|d, s| {
+    let g = &d.g; let l = |v: &[f32]| v.iter().map(|x| format!(" {x:.4}")).collect::<String>(); let mut o = String::new(); for n in ["uDk", "uDb", "uWake", "uBird", "uGust", "uEyeP", "uEyeF", "uFlee", "uMe", "uBlob", "uGlow", "uOn", "uPadT", "uPace"] { o += &format!("{n}{}\n", l(g.val(SH, n))); }
+    for n in ["uWet", "uKeep"] { o += &format!("{n}{}\n", l(g.val(d.p.comp, n))); } let u = &g.u; o += &format!("uFroth {:.4}\nuCav{}\nuLamp{}\nuLampC{}\n", u.uFroth, l(&u.uCav), l(&u.uLamp), l(&u.uLampC)); let c = &d.p.cam; o += &format!("cam {:.4} {:.4} {:.4} {:.4}\n", c.pos.x, c.pos.y, c.pos.z, c.fov); o + &format!("sun {:.4}\nquake {:.4}\n", d.p.sun_vis, s.stage.quake)
+}) }
+/// the wrecks in numbers
+#[wasm_bindgen]
+pub fn dev_wrecks() -> String { on(|_, s| s.stage.told()) }
 /// every craft in numbers, one line each: place, axes, and what its shaders are told
 #[wasm_bindgen]
 pub fn dev_fleet() -> String { on(|d, s| { let g = &d.g; let mut o = String::new(); for f in &s.stage.fleet {

@@ -93,7 +93,7 @@ impl Game {
         self.audio.volume(self.set.music as f64 / 10., self.set.sfx as f64 / 10., self.set.voice as f64 / 10.); self.race.assist = self.assist();
     }
     // ---- states
-    fn put_race(&mut self, r: Race) { self.race = r; self.stage.set_race(&mut self.g, &mut self.p, &self.race); }
+    fn put_race(&mut self, r: Race) { self.race = r; self.w.heal(); self.stage.set_race(&mut self.g, &mut self.p, &self.race); }
     /// whoever the player last flew leads the picture, into the low sun, with the field behind
     fn attract(&mut self) {
         let mut r = Race::new(&self.track, &self.line, Opts { level: 2, seed: 3 + dice(1e4), ship: self.set.ship, pilot: Some(self.set.who()), laps: 99, ..Default::default() }); r.autopilot(1.); let (t, s0) = (self.track.clone(), self.track.start); let c = r.me_mut(); c.reset(&t, t.wrap(s0 + 46.), 1.5); c.prog = 46.;
@@ -135,7 +135,7 @@ impl Game {
     /// the first race waits for one thing more, behind its own black: a few very different views of the lap, wrecks and all, so that the driver has met everything before the race does. True while it is at it
     fn dark(&mut self) -> bool {
         let Some((l, n)) = &self.first else { return false }; let (len, n) = (l.len(), *n); let built = self.g.gpu.built(); if !self.rested { self.ui.wait(built * 0.5); return true; } if built < 1. { self.ui.wait(0.5); return true; }
-        if n < len { let s = l[n]; if n == 0 { let mut i = 0; while self.stage.rehearse(&mut self.g, &mut self.p, &self.race, i) { i += 1; } } self.go(s); let p = self.pend.take(); self.unseen = true; self.frame(1. / 60.); self.unseen = false; self.pend = p; if n == 0 { self.stage.clear_wrecks(&mut self.g, &mut self.p); } self.ui.wait(0.5 + (n + 1) as f64 / len as f64 / 2.); if let Some(f) = &mut self.first { f.1 += 1; } return true; }
+        if n < len { let s = l[n]; if n == 0 { let mut i = 0; while self.stage.rehearse(&mut self.g, &mut self.p, &self.race, i) { i += 1; } let s = self.g.scene; for rare in [false, true] { self.p.warm(&mut self.g, s, rare); } } self.go(s); let p = self.pend.take(); self.unseen = true; self.frame(1. / 60.); self.unseen = false; self.pend = p; if n == 0 { self.stage.clear_wrecks(&mut self.g, &mut self.p); } self.ui.wait(0.5 + (n + 1) as f64 / len as f64 / 2.); if let Some(f) = &mut self.first { f.1 += 1; } return true; }
         self.first = None; self.ui.wait(-1.); self.ft.clear(); false
     }
     /// stand the player there, as if racing
@@ -217,7 +217,7 @@ impl Game {
     }
     // ---- ghost of the best lap, time trial only
     fn setup_ghost(&mut self) {
-        if let Some((o, _)) = self.ghost.take() { o.remove(&mut self.g); } self.next_ghost = false; if !self.trial { return; } let j = store::get(self.here.ghost); let d = j.get("d").nums(); let ship = SHIPS.iter().position(|s| s.id == j.get("ship").str()); if let Some(ship) = ship { if d.len() > 60 { self.ghost = Some((Ghost::new(&mut self.g, &self.stage, ship), d)); } }
+        if let Some((o, _)) = self.ghost.take() { o.remove(&mut self.g); } self.next_ghost = false; if !self.trial { return; } let j = store::get(self.here.ghost); let d = j.get("d").nums(); let ship = SHIPS.iter().position(|s| s.id == j.get("ship").str()); if let Some(ship) = ship { if d.len() > 60 { self.ghost = Some((Ghost::new(&mut self.g, &self.p, &self.stage, ship), d)); } }
     }
     fn show_ghost(&mut self) {
         let (lap, fin, t) = { let q = self.race.me(); (q.lap, q.finished, self.race.time - q.lap_start) }; if self.next_ghost && lap > 0 && t < 1. { self.setup_ghost(); } if let Some((o, d)) = &mut self.ghost { o.update(&mut self.g, d, GSTEP, if lap > 0 && !fin { t } else { -1. }, &self.track, &self.p.cam, self.stage.time); }
