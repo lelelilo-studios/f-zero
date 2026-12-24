@@ -1,0 +1,8 @@
+[package]
+name = "shaderc"
+version = "0.1.0"
+edition = "2024"
+description = "Turns the game's GLSL into WGSL ahead of time, and tells the renderer how each program is laid out"
+
+[dependencies]
+naga = { version = "31", features = ["wgsl-in"] }

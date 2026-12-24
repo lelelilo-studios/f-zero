@@ -1,0 +1,18 @@
+[workspace]
+resolver = "2"
+members = ["crates/m3", "crates/shaderc"]
+
+[profile.release]
+opt-level = 3
+codegen-units = 1
+lto = "fat"
+panic = "abort"
+strip = true
+
+# quick optimised builds while working
+[profile.fast]
+inherits = "release"
+codegen-units = 16
+lto = false
+strip = false
+opt-level = 2
