@@ -49,8 +49,8 @@ extern "C" {
     #[wasm_bindgen(js_name = AudioParam)]
     #[derive(Clone)]
     type Param;
-    #[wasm_bindgen(method, setter)]
-    fn set_value(this: &Param, v: f64);
+    #[wasm_bindgen(method, setter, js_name = value)]
+    fn put_now(this: &Param, v: f64);
     #[wasm_bindgen(method, catch, js_name = setValueAtTime)]
     fn put(this: &Param, v: f64, at: f64) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(method, catch, js_name = setTargetAtTime)]
@@ -61,7 +61,11 @@ extern "C" {
 /// a node and the one number of it that is turned: how loud, how high, how far to the side
 #[derive(Clone)]
 struct Knob { n: Node, v: Param }
-impl Param { fn to(&self, v: f64, at: f64, tau: f64) { let _ = self.aim(v, at, tau); } }
+impl Param {
+    /// a number that is none would throw, and take the whole game with it: silence instead
+    fn set_value(&self, v: f64) { self.put_now(if v.is_finite() { v } else { 0. }) }
+    fn to(&self, v: f64, at: f64, tau: f64) { let _ = self.aim(v, at, tau); }
+}
 impl Node { fn param(&self, k: &str) -> Param { get(self, k).unchecked_into() } }
 impl Ctx {
     fn make(&self, k: &str) -> Node { call0(self, k).unchecked_into() }

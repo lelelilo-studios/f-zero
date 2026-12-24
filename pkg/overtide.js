@@ -730,7 +730,7 @@ function __wbg_get_imports() {
         __wbg_set_textContent_0177b2a6d9293c2c: function(arg0, arg1, arg2) {
             arg0.textContent = arg1 === 0 ? undefined : getStringFromWasm0(arg1, arg2);
         },
-        __wbg_set_value_f1e8da7bbf587079: function(arg0, arg1) {
+        __wbg_set_value_a47db527bb815d18: function(arg0, arg1) {
             arg0.value = arg1;
         },
         __wbg_set_width_5f89a551b5472887: function(arg0, arg1) {

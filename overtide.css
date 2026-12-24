@@ -104,6 +104,8 @@ body.touch .map{bottom:auto;top:20rem;width:13rem;height:13rem}body.touch .spd{b
 #card .in{position:absolute;left:7rem;bottom:6.4rem}#card .x{font-size:9.4rem;letter-spacing:.02em}#card p{font-size:1.6rem;margin-top:1.3rem;display:flex;gap:2.4rem}#card p b{font-weight:600}
 
 /* ---- short windows: a phone on its side, a small panel */
+/* a phone on its side with the browser's bars showing: everything a little smaller, so that nothing meets */
+@media (max-height:420px) and (min-width:500px){:root{font-size:min(9.5px,100vw/80,100vh/42)}}
 @media (max-height:600px){
 .pil{right:7rem;bottom:11.6rem;width:12rem}.pil img{width:9rem;height:10.2rem;margin-bottom:.5rem}.pil small{display:none}.pil h3{font-size:2.4rem;margin:0}.pil p{font-size:1.02rem;margin-top:.4rem;min-height:0}
 .worlds{margin-top:1.2rem;gap:2.4rem}.world{padding-top:.6rem;width:auto;flex:1;max-width:36rem}.world img{aspect-ratio:21/9}.world small{margin-top:.6rem;font-size:1.05rem}.world h4{font-size:2.9rem;margin-top:.3rem}.world p{display:none}.world dl{margin-top:.6rem}.world dd{font-size:1.3rem}.world b{margin-top:.6rem;font-size:1.25rem}#fade .now{left:3rem;bottom:2rem}
