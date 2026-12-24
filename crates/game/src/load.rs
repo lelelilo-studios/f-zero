@@ -2,6 +2,7 @@
 use crate::gfx::*;
 use crate::gpu::*;
 use crate::js::*;
+use sim::mesh::{Mesh, Normals};
 use sim::J;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -64,6 +65,19 @@ pub async fn sleep(ms: i32) { let p = js_sys::Promise::new(&mut |ok, _| { call2(
 pub async fn breath() { let w: JsValue = web_sys::window().unwrap().into(); let p = js_sys::Promise::new(&mut |ok, _| { call1(&w, "requestAnimationFrame", &ok); call2(&w, "setTimeout", &ok, &120.into()); }); let _ = wait(p.into()).await; }
 /// zlib, with the unpacked size in front
 pub fn inflate(b: &[u8]) -> Vec<u8> { sim::inflate::inflate(&b[4..], u32::from_le_bytes(b[..4].try_into().unwrap()) as usize).expect("a pack that does not unpack") }
+/// zlib, by the browser, away from the main thread where it can
+pub async fn inflate_raw(b: &[u8]) -> Result<Vec<u8>, String> {
+    let w: JsValue = web_sys::window().unwrap().into(); let c = |n: &str, a: &JsValue| js_sys::Reflect::construct(&get(&w, n).unchecked_into::<js_sys::Function>(), a.unchecked_ref::<js_sys::Array>()).map_err(|e| text(&e)); let blob = c("Blob", &ja![ja![js_sys::Uint8Array::from(b)]])?; let s = call1(&call0(&blob, "stream"), "pipeThrough", &c("DecompressionStream", &ja!["deflate"])?);
+    let r = c("Response", &ja![s])?; let a = wait(call0(&r, "arrayBuffer")).await.map_err(|e| text(&e))?; Ok(js_sys::Uint8Array::new(&a).to_vec())
+}
+/// mesh m out of the pack it lies in
+pub async fn mesh(m: &J, pack: &[u8]) -> Result<Mesh, String> { let b = inflate_raw(pack.get(m["off"].u()..m["off"].u() + m["len"].u()).ok_or("a pack that is too short")?).await?; sim::mesh::decode(m["nv"].u(), m["ni"].u(), m["n16"].b(), m["w"].b(), &b).ok_or_else(|| "a mesh that is too short".into()) }
+/// it fills the unit box: the node it is drawn with carries its real size
+pub fn shape(m: Mesh) -> Shape {
+    let s = Shape::new().raw("position", 4, Kind::U16N, &m.pos.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>()); let s = match &m.nor { Normals::I8(n) => s.raw("normal", 4, Kind::I8N, &n.iter().map(|x| *x as u8).collect::<Vec<u8>>()), Normals::I16(n) => s.raw("normal", 4, Kind::I16N, &n.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>()) };
+    s.raw("color", 4, Kind::U8N, &m.col).index(m.idx).sphere(m3::V3::all(0.5), 3f64.sqrt() / 2.)
+}
+pub fn packed(g: &mut Gfx, m: Mesh) -> Geo { g.geo(shape(m)) }
 /// a log-encoded picture as half floats in linear light, so that filtering happens there
 pub fn to_half(px: &[u8], a: f64, m: f64) -> Vec<u8> {
     let k = (1. + a * m).log2(); let lut: Vec<u16> = (0..256).map(|i| m3::half((2f64.powf(i as f64 / 255. * k) - 1.) / a)).collect(); let mut o = Vec::with_capacity(px.len() * 2);

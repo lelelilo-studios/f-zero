@@ -41,7 +41,7 @@ pub mod layer {
 
 #[derive(Clone, Debug)]
 pub struct NodeD {
-    pub parent: Node, pub kids: Vec<Node>, pub pos: V3, pub q: Q, pub scale: V3,
+    pub name: String, pub parent: Node, pub kids: Vec<Node>, pub pos: V3, pub q: Q, pub scale: V3,
     /// instead of pos, q and scale
     pub local: Option<M4>, pub world: M4, pub visible: bool, pub order: i32, pub layers: u32, pub cull: bool,
     pub geo: Option<Geo>, pub mat: Option<Mat>, /** what it is drawn with into shadow maps: without one it throws none */ pub depth: Option<Mat>, pub set: Option<Set>,
@@ -148,7 +148,7 @@ impl Gfx {
 
     // ---- nodes
     pub fn node(&mut self, parent: Node) -> Node {
-        let d = NodeD { parent, kids: vec![], pos: ZERO, q: Q::default(), scale: V3::all(1.), local: None, world: M4::ID, visible: true, order: 0, layers: layer::MAIN, cull: true, geo: None, mat: None, depth: None, set: None, rare: false, slot: u32::MAX, dirty: true, alive: true, mirror: false, sphere: Sphere { c: ZERO, r: 0. } };
+        let d = NodeD { name: String::new(), parent, kids: vec![], pos: ZERO, q: Q::default(), scale: V3::all(1.), local: None, world: M4::ID, visible: true, order: 0, layers: layer::MAIN, cull: true, geo: None, mat: None, depth: None, set: None, rare: false, slot: u32::MAX, dirty: true, alive: true, mirror: false, sphere: Sphere { c: ZERO, r: 0. } };
         let id = if let Some(i) = self.free_nodes.pop() { self.nodes[i as usize] = d; Node(i) } else { self.nodes.push(d); Node(self.nodes.len() as u32 - 1) };
         if parent != NONE { self.nodes[parent.0 as usize].kids.push(id); } id
     }
@@ -165,6 +165,8 @@ impl Gfx {
     pub fn remove(&mut self, n: Node) { self.detach(n); let mut l = vec![n]; while let Some(n) = l.pop() { let d = &mut self.nodes[n.0 as usize]; if !d.alive { continue; } d.alive = false; l.append(&mut d.kids); if d.slot != u32::MAX { self.free_slots.push(d.slot); d.slot = u32::MAX; } self.free_nodes.push(n.0); } }
     /// the node and all below it
     pub fn family(&self, n: Node) -> Vec<Node> { let mut o = vec![n]; let mut i = 0; while i < o.len() { o.extend_from_slice(&self.nodes[o[i].0 as usize].kids); i += 1; } o }
+    /// the first of its family with this name
+    pub fn find(&self, root: Node, name: &str) -> Option<Node> { self.family(root).into_iter().find(|n| self.at(*n).name == name) }
     /// everything's place in the world, as far as something changed
     pub fn update_world(&mut self, root: Node) { let p = self.nodes[root.0 as usize].parent; let (w, d) = if p == NONE { (M4::ID, false) } else { (self.nodes[p.0 as usize].world, false) }; self.up(root, &w, d); }
     fn up(&mut self, n: Node, parent: &M4, force: bool) {
@@ -206,6 +208,7 @@ impl Gfx {
         if let Some(n) = n { o.instances = n; } if let Some(p) = s.sphere { o.sphere = p; } if let Some(r) = s.range { o.range = r; } self.keep_geo(o)
     }
     pub fn g(&mut self, g: Geo) -> &mut GeoD { &mut self.geos[g.0 as usize] }
+    pub fn geo_at(&self, g: Geo) -> &GeoD { &self.geos[g.0 as usize] }
     /// new values for an attribute made with live()/live_inst(), from element `at`
     pub fn rewrite(&mut self, g: Geo, name: &str, at: u32, v: &[f32]) { let b = self.geos[g.0 as usize].bufs.iter().find(|b| b.dynamic && b.shape.attrs[0].0 == name).unwrap_or_else(|| panic!("{name} is not live")); self.put_buf(&b.buf, at * b.shape.stride, bytes(v)); }
     /// another shape under the same number, for everything that is drawn with it

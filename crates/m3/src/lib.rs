@@ -1,4 +1,5 @@
 //! Small 3D maths in f64. Conventions follow the JavaScript version of the game (three.js): column-major matrices, right-handed, cameras look down -Z.
+pub mod js;
 use std::cell::Cell;
 use std::ops::*;
 pub use std::f64::consts::PI;
@@ -19,12 +20,10 @@ pub fn hypot3(x: f64, y: f64, z: f64) -> f64 { (x * x + y * y + z * z).sqrt() }
 /// JS %
 pub fn fmod(a: f64, b: f64) -> f64 { a % b }
 
-thread_local!(static SEED: Cell<u64> = const { Cell::new(0x9E37_79B9_7F4A_7C15) });
-pub fn seed(s: u64) { SEED.with(|c| c.set(s | 1)) }
-/// 0 <= x < 1, for whatever only has to look random
-pub fn rnd() -> f64 {
-    SEED.with(|c| { let mut x = c.get(); x ^= x << 13; x ^= x >> 7; x ^= x << 17; c.set(x); (x.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 11) as f64 / (1u64 << 53) as f64 })
-}
+thread_local!(static SEED: Cell<u32> = const { Cell::new(1234567) });
+pub fn seed(s: u32) { SEED.with(|c| c.set(s.clamp(1, 2147483646))) }
+/// 0 <= x < 1, for whatever only has to look random. The picture tests give the JS version the same one (Park and Miller's)
+pub fn rnd() -> f64 { SEED.with(|c| { let x = (c.get() as u64 * 16807 % 2147483647) as u32; c.set(x); (x - 1) as f64 / 2147483646. }) }
 /// the little generator the JS version seeds its builders with; the same numbers for the same seed
 #[derive(Clone, Debug)]
 pub struct Mulberry(pub i32);

@@ -1,0 +1,6 @@
+<!DOCTYPE html><meta charset="utf-8"><title>…</title><style>body{margin:0;background:#000}canvas{display:block}</style><canvas id="c"></canvas>
+<script type="module">
+import init, * as G from './pkg/overtide.js'; await init(); const Q = new URLSearchParams(location.search); window.G = G;
+window.grab = () => { const c = document.getElementById('c'), d = document.createElement('canvas'); d.width = c.width; d.height = c.height; d.getContext('2d').drawImage(c, 0, 0); return d.toDataURL('image/png'); };
+try { await G.dev(Q.get('q') || 'high', +(Q.get('w') || innerWidth), +(Q.get('h') || innerHeight)); document.title = 'ready'; } catch (e) { console.error(String(e)); document.title = 'failed'; }
+</script>

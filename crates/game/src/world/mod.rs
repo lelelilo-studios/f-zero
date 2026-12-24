@@ -5,6 +5,7 @@ use crate::load::*;
 use crate::js::*;
 use m3::*;
 use sim::J;
+use std::rc::Rc;
 pub mod saltglass;
 
 /// lattice for value noise: one filtered fetch instead of four hashes, the same field to the eye
@@ -23,5 +24,5 @@ pub async fn mirrors(g: &mut Gfx, l: &Loader, sky: &J, env: &str, horizon: &str)
 pub fn defaults(g: &mut Gfx) {
     let u = &mut g.u; u.uMaxL = 6.; u.uSunDir = [0., 1., 0.]; u.uSunE = [4., 3.4, 1.7]; u.uEnc = [24., 96.]; u.uFog = [0.000205, 1. / 170., 1., 0.]; u.uLamp = [0., -1e4, 0., 0.]; u.uLampC = [1., 0.5, 0.2]; u.uSunW = [0., 1., 0.]; u.uClF = 1.; u.uVy = [1500., 5063., 1e5]; u.uSunK = 1.;
     u.uAmb = [[0.5, 0.5, 0.5, 0.]; 4]; u.uAmbF = [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0.]; u.uDust = [0.6, 0.3, 0.16, 0.]; u.uClipY = -1e4; u.uShadowOn = 1.; u.uRH = 1080.;
-    g.put(SH, "uHoleP", &[0.; 8]); g.put(SH, "uHoleA", &[0., 1., 0., 0., 1., 0.]); g.pic(SH, "uClT", Tex::WHITE);
+    g.put(SH, "uFall", &[0.; 12]); g.put(SH, "uHoleP", &[0.; 8]); g.put(SH, "uHoleA", &[0., 1., 0., 0., 1., 0.]); g.pic(SH, "uClT", Tex::WHITE);
 }
