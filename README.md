@@ -8,12 +8,16 @@ An anti-gravity racer that runs in the browser. Two circuits, on two planets. Tw
 
 Choose under Circuits in the menu, or with `?track=redwake` in the address.
 
+The game is written in Rust, compiled to WebAssembly, and drawn with WebGPU. It wants a browser with WebGPU, on a computer or a phone: current Chrome and Edge, Safari 26, Firefox where it has WebGPU switched on. (It is tested in Chromium; the shaders are also checked with the compiler that Firefox uses.) Where there is no WebGPU the page passes on to `classic/`, the earlier version of the same game in JavaScript and WebGL 2.
+
 ```
-npm start        # serves the folder on http://localhost:8080
-npm test         # simulation, asset and difficulty checks
+npm start               # serves the folder on http://localhost:8080
+npm test                # the page, assets, difficulty, and the older version's simulation
+cargo test --release    # simulation and mathematics
+tools/build-rs.sh       # after a change in crates/ or shaders/: builds pkg/
 ```
 
-There is no build step. It needs a browser with WebGL2 and a real graphics card.
+`pkg/` is committed, so playing or publishing the game needs no build. Building needs Rust with the `wasm32-unknown-unknown` target, `wasm-bindgen` 0.2.130 and `wasm-opt`.
 
 ## Flying
 
@@ -45,7 +49,11 @@ There is no build step. It needs a browser with WebGL2 and a real graphics card.
 
 Twelve pillows race, each cut from its own cloth: felt, chunky knit, velvet, corduroy, burlap, an old sail. Choose yours in the garage; they change nothing in the handling. They lean into corners, glance at whoever draws alongside, cheer, wince, and leave a ruined ship under a parachute (or in a glass bubble, under water and in space). Their voices have a level of their own in Settings.
 
+On a phone the throttle looks after itself: a pad under the left thumb steers (pull it down to brake), and Surge, Attack and the two airbrakes are under the right one.
+
 ## How it is put together
+
+[crates/README.md](crates/README.md) describes the Rust version: the race in `crates/sim`, everything seen and heard in `crates/game`, the shaders in `shaders/`. The table below is the older version in `src/`. Module for module the two have the same names, and they share `assets/`.
 
 | Path | What it does |
 |---|---|

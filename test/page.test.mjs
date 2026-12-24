@@ -1,0 +1,7 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
+import { fresh, files, CLASSIC } from '../tools/preload.mjs'; import { CIRCUITS } from '../src/circuit.js';
+const at = f => new URL('../' + f, import.meta.url), read = f => fs.readFileSync(at(f), 'utf8');
+test('the page asks at once for what its title needs', () => { assert.equal(read('index.html'), fresh(), 'run node tools/preload.mjs'); });
+test('every file the page, its style and its program name is there', () => { for (const f of ['index.html', 'overtide.css', 'pkg/overtide.js']) for (const [, a] of read(f).matchAll(/['"(]((?:assets|pkg)\/[\w./-]+\.\w+)/g)) assert.ok(fs.existsSync(at(a)), f + ': ' + a); for (const c of CIRCUITS) { assert.ok(fs.existsSync(at(`pkg/${c.id}.shaders`)), c.id); for (const f of files(c.id)) assert.ok(fs.existsSync(at(f)), f); } });
+test('program and glue belong together', async () => { const m = new WebAssembly.Module(fs.readFileSync(at('pkg/overtide_bg.wasm'))), js = read('pkg/overtide.js'); for (const i of WebAssembly.Module.imports(m)) assert.ok(js.includes(i.name), i.name); const out = WebAssembly.Module.exports(m).map(e => e.name); assert.ok(out.includes('play')); assert.ok(!out.some(n => n.startsWith('dev_')), 'the test harness is in the release: run tools/build-rs.sh without fast'); });
+test('a browser without WebGPU finds the older version', () => { assert.match(read('index.html'), /navigator\.gpu\)location\.replace\('classic\//); assert.match(read(CLASSIC), /<base href="..\/">/); });

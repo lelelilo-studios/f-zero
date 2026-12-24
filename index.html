@@ -1,65 +1,31 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>Overtide</title><meta name="description" content="Overtide: an original anti-gravity racer. Two circuits on two planets, one under the sea and up to the edge of space, one through canyons, a dust storm and a cave of crystals, with eleven rivals to outrun or knock out.">
-<meta name="claude:search" content="Overtide is an original anti-gravity racing game that runs in the browser. Fly one of four craft around Saltglass Strait, a suspended circuit through limestone sea stacks at golden hour, against eleven rivals or your own ghost. Slide corners with airbrakes, spend hull on speed surges, clear the leap. Futuristic arcade racer with realistic 3D graphics, keyboard, gamepad or touch.">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><title>Overtide</title><meta name="description" content="Overtide: an original anti-gravity racer. Two circuits on two worlds, one under the sea and up to the edge of space, one through canyons, a dust storm and a cave of crystals, with eleven rivals to outrun or knock out.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#060a0d"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script>/* no WebGPU here: the older version of the game, on WebGL 2, still runs */ if(!navigator.gpu)location.replace('classic/'+location.search)</script>
 <!-- needed at once -->
-<script>(function(L,k,q){try{k=new URLSearchParams(location.search).get('track')||JSON.parse(localStorage.getItem('overtide.circuit'))}catch(e){}q=L[k]||L.saltglass;q.forEach(function(l,i){l.forEach(function(f){var e=document.createElement('link');if(i){e.rel='preload';e.as='fetch';e.crossOrigin='';if(i<2)e.fetchPriority='high'}else e.rel='modulepreload';e.href=f;document.head.append(e)})})})({"saltglass":[["src/world.js","src/gfx/ocean.js","src/gfx/sky.js","src/gfx/terrain.js","src/gfx/foliage.js","src/gfx/shoals.js","src/gfx/falls.js","src/gfx/structs.js","src/gfx/beacons.js","src/gfx/cumulus.js","src/gfx/lagoon.js","src/gfx/ladder.js","src/gfx/city.js"],["assets/track.json","assets/sky.json","assets/light.json","assets/cliffs.json","assets/mesh/cliffs.bin","assets/veg.json","assets/city.json","assets/env.webp","assets/horizon.png","assets/shore.webp","assets/bed.webp","assets/city_map.webp"],["assets/tex/rock_d.jpg","assets/tex/rock_n.jpg","assets/tex/rock2_d.jpg","assets/tex/rock2_n.jpg","assets/tex/scrub_d.jpg","assets/tex/scrub_n.jpg","assets/tex/conc_d.jpg","assets/tex/conc_n.jpg","assets/tex/veg_c.webp","assets/tex/veg_n.webp","assets/sky.jpg","assets/city.webp"]],"redwake":[["src/worlds/ochra.js","src/gfx/ringsky.js","src/gfx/rift.js","src/gfx/balloons.js","src/gfx/riftworks.js","src/gfx/storm.js"],["assets/ochra/track.json","assets/ochra/sky.json","assets/ochra/land.json","assets/ochra/mesh/land.bin","assets/ochra/env.webp","assets/ochra/horizon.png","assets/ochra/props.json","assets/ochra/mesh/bones.bin","assets/ochra/mesh/rocks.bin"],["assets/ochra/tex/cliff.jpg","assets/ochra/tex/smooth.jpg","assets/ochra/tex/sand.jpg","assets/ochra/tex/beds.png","assets/ochra/sky.jpg","assets/ochra/cirrus.jpg"]]})</script>
-<link rel="modulepreload" href="src/main.js">
-<link rel="modulepreload" href="src/circuit.js">
-<link rel="modulepreload" href="src/ui.js">
-<link rel="modulepreload" href="src/game.js">
-<link rel="modulepreload" href="src/audio.js">
-<link rel="modulepreload" href="src/load.js">
-<link rel="modulepreload" href="src/pilots.js">
-<link rel="modulepreload" href="src/ships.js">
-<link rel="modulepreload" href="src/gpu.js">
-<link rel="modulepreload" href="src/sim.js">
-<link rel="modulepreload" href="src/sew.js">
-<link rel="modulepreload" href="src/gfx/lib.js">
-<link rel="modulepreload" href="src/gfx/pipeline.js">
-<link rel="modulepreload" href="src/gfx/fullscreen.js">
-<link rel="modulepreload" href="src/gfx/trackmesh.js">
-<link rel="modulepreload" href="src/track.js">
-<link rel="modulepreload" href="src/gfx/craft.js">
-<link rel="modulepreload" href="src/gfx/pilot.js">
-<link rel="modulepreload" href="src/gfx/undersea.js">
-<link rel="modulepreload" href="src/gfx/clouds.js">
-<link rel="modulepreload" href="src/gfx/orbit.js">
-<link rel="modulepreload" href="src/camera.js">
-<link rel="modulepreload" href="src/stage.js">
-<link rel="modulepreload" href="src/input.js">
-<link rel="modulepreload" href="src/manifest.js">
-<link rel="modulepreload" href="src/meshpack.js">
-<link rel="modulepreload" href="vendor/three.module.js">
-<link rel="modulepreload" href="src/gfx/splash.js">
-<link rel="modulepreload" href="src/gfx/livery.js">
-<link rel="modulepreload" href="src/gfx/damage.js">
-<link rel="modulepreload" href="src/gfx/wavewall.js">
-<link rel="modulepreload" href="src/gfx/kit.js">
-<link rel="modulepreload" href="src/gfx/billows.js">
-<link rel="modulepreload" href="src/gfx/fx.js">
-<link rel="modulepreload" href="src/gfx/blast.js">
-<link rel="modulepreload" href="src/gfx/wreck.js">
-<link rel="modulepreload" href="vendor/three.core.js">
-<link rel="modulepreload" href="src/gfx/plunge.js">
-<link rel="modulepreload" href="src/gfx/submerged.js">
-<link rel="modulepreload" href="src/gfx/slip.js">
-<link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/Nunito.woff2">
+<link rel="modulepreload" href="pkg/overtide.js?v=fe1cec7027">
 <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/SairaExtraCondensed-Bold.woff2">
 <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/SairaExtraCondensed-SemiBold.woff2">
 <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/SairaExtraCondensed-Medium.woff2">
 <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/SairaSemiCondensed-Medium.woff2">
 <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/SairaSemiCondensed-SemiBold.woff2">
-<link rel="preload" as="fetch" crossorigin fetchpriority="high" href="assets/mesh/ships.bin">
-<link rel="preload" as="fetch" crossorigin fetchpriority="high" href="assets/mesh/pilots.bin">
-<link rel="preload" as="fetch" crossorigin fetchpriority="high" href="assets/ships.json">
-<link rel="preload" as="fetch" crossorigin fetchpriority="high" href="assets/parts.json">
-<link rel="preload" as="fetch" crossorigin fetchpriority="high" href="assets/pilots.json">
-<link rel="preload" as="fetch" crossorigin href="assets/tex/asphalt_d.jpg">
-<link rel="preload" as="fetch" crossorigin href="assets/tex/asphalt_n.jpg">
-<link rel="preload" as="fetch" crossorigin href="assets/tex/asphalt_r.jpg">
-<link rel="preload" as="fetch" crossorigin href="assets/tex/banner.jpg">
-<link rel="preload" as="fetch" crossorigin href="assets/cloth.webp">
+<script>(function(L,S,k,q){try{k=new URLSearchParams(location.search).get('track')||JSON.parse(localStorage.getItem('overtide.circuit'))}catch(e){}if(!L[k])k='saltglass';q=[['pkg/'+k+'.shaders?v=fe1cec7027','pkg/overtide_bg.wasm?v=fe1cec7027'].concat(L[k][0],S[0]),L[k][1].concat(S[1])];q.forEach(function(l,i){l.forEach(function(f){var e=document.createElement('link');e.rel='preload';e.as='fetch';e.crossOrigin='';if(!i)e.fetchPriority='high';e.href=f;document.head.append(e)})})})({"saltglass":[["assets/track.json","assets/sky.json","assets/light.json","assets/cliffs.json","assets/mesh/cliffs.bin","assets/veg.json","assets/city.json","assets/env.webp","assets/horizon.png","assets/shore.webp","assets/bed.webp","assets/city_map.webp"],["assets/tex/rock_d.jpg","assets/tex/rock_n.jpg","assets/tex/rock2_d.jpg","assets/tex/rock2_n.jpg","assets/tex/scrub_d.jpg","assets/tex/scrub_n.jpg","assets/tex/conc_d.jpg","assets/tex/conc_n.jpg","assets/tex/veg_c.webp","assets/tex/veg_n.webp","assets/sky.jpg","assets/city.webp"]],"redwake":[["assets/ochra/track.json","assets/ochra/sky.json","assets/ochra/land.json","assets/ochra/mesh/land.bin","assets/ochra/env.webp","assets/ochra/horizon.png","assets/ochra/props.json","assets/ochra/mesh/bones.bin","assets/ochra/mesh/rocks.bin"],["assets/ochra/tex/cliff.jpg","assets/ochra/tex/smooth.jpg","assets/ochra/tex/sand.jpg","assets/ochra/tex/beds.png","assets/ochra/sky.jpg","assets/ochra/cirrus.jpg"]]},[["assets/mesh/ships.bin","assets/mesh/pilots.bin","assets/ships.json","assets/parts.json","assets/pilots.json"],["assets/tex/asphalt_d.jpg","assets/tex/asphalt_n.jpg","assets/tex/asphalt_r.jpg","assets/tex/banner.jpg","assets/cloth.webp"]])</script>
 <!-- / -->
-<link rel="stylesheet" href="style.css">
-</head><body><canvas id="c"></canvas><div id="ui"></div><script type="module" src="src/main.js"></script></body></html>
+<link rel="stylesheet" href="overtide.css?v=fe1cec7027">
+</head><body><canvas id="c"></canvas><div id="ui"><div id="boot" class="on"><div class="w"><div class="x">OVERTIDE</div><i><b></b></i><p class="st"><span>Loading the circuit</span><span></span></p><p class="why"></p></div></div></div>
+<script type="module">
+const boot = document.getElementById('boot'), bad = (t, a) => { boot.classList.add('on', 'bad'); const w = boot.querySelector('.why'); w.textContent = t + ' '; if (a) { const b = document.createElement('button'); b.textContent = a[0]; b.onclick = a[1]; w.append(b); } };
+// the browser took the graphics card away, as phones do with a page nobody is looking at: start over, at once if nobody saw it happen
+addEventListener('gpulost', () => {
+  let n = 1; try { n = +(sessionStorage.getItem('lost') || 0) + 1; sessionStorage.setItem('lost', n); } catch { }
+  if (document.hidden) addEventListener('visibilitychange', () => location.reload());
+  else if (n > 2) bad('The browser keeps stopping the graphics for this page. The older version asks less of it.', ['Play the older version', () => location.assign('classic/' + location.search)]);
+  else bad('The browser stopped the graphics for this page.', ['Start again', () => location.reload()]);
+});
+if (navigator.gpu) try {
+  const V = 'fe1cec7027', m = await import('./pkg/overtide.js?v=' + V); await m.default({ module_or_path: 'pkg/overtide_bg.wasm?v=' + V }); window.G = m; await m.play(location.search.slice(1), V); window.__ready = true;
+} catch (e) {
+  console.error(e); const s = String(e?.stack || e); window.__err = s;
+  if (/no-(webgpu|adapter|device|context)/.test(s)) location.replace('classic/' + location.search); else bad('Something failed to load.', ['Try again', () => location.reload()]);
+}
+</script></body></html>
