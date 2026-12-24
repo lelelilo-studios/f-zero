@@ -88,7 +88,7 @@ in vec2 vQ,vK;void main(){float r=length(vQ);if(r>1.)discard;float w=9.+min(vK.y
 //! vs
 in vec4 iA,iF;out vec2 vQ;out vec3 vP;out float vS;void main(){vQ=position.xy;vec3 a=iA.xyz,b=iF.xyz,x=normalize(b-a),c=mix(a,b,position.y),s=normalize(cross(x,uCam-c));vS=iF.w;vP=c+s*position.x*iA.w*(1.+.35*position.y);gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);}
 //! fs
-in vec2 vQ;in vec3 vP;in float vS;void main(){float L=length(uCam-vP),e=max(0.,1.-vQ.x*vQ.x)/* at the rim of the sheet the value is carried a little past one */,k=e*e*exp(-2.2*vQ.x*vQ.x)*smoothstep(0.,.16,vQ.y)*smoothstep(1.,.96,vQ.y)*mix(.70,1.25,vQ.y*vQ.y)*smoothstep(4.,45.,L)*smoothstep(900.,350.,L);if(k<.003)discard;float n=vnoise(vec2(vQ.x*2.3+vS*31.,vQ.y*3.-uTime*.05))*.55+vnoise(vec2(vP.x+vP.z,vP.y*1.2+uTime*1.1)*.10)*.45;oCol=vec4(uSunE*vec3(1.,.86,.70)*k*(.30+1.5*n*n)*vS*.050,0.);}
+in vec2 vQ;in vec3 vP;in float vS;void main(){float L=length(uCam-vP),e=max(0.,1.-vQ.x*vQ.x)/* at the rim of the sheet the value is carried a little past one */,k=e*e*exp(-2.2*vQ.x*vQ.x)*smoothstep(0.,.42,vQ.y)*smoothstep(1.,.90,vQ.y)*mix(.45,1.2,vQ.y)*smoothstep(4.,45.,L)*smoothstep(900.,350.,L);if(k<.003)discard;float n=vnoise(vec2(vQ.x*2.3+vS*31.,vQ.y*3.-uTime*.05))*.55+vnoise(vec2(vP.x+vP.z,vP.y*1.2+uTime*1.1)*.10)*.45;oCol=vec4(uSunE*vec3(1.,.86,.70)*k*(.12+1.7*n*n)*vS*.026,0.);}
 
 //! program dust_far scene
 //! world dry

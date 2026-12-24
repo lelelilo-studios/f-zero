@@ -9,6 +9,9 @@ vec3 shade(Surf s,vec3 P){
   // a normal that turns within one pixel spreads its highlight instead of sparkling
   vec3 nx=dFdx(s.Ng),ny=dFdy(s.Ng);float kn=min(.20,.6*(dot(nx,nx)+dot(ny,ny)));r=sqrt(sqrt(min(1.,r*r*r*r+kn*kn+kn*.12)));
   float sh=s.shadow*uSunK;if(sh>.001&&(dot(s.Ng,L)>-.15||s.trans>0.))sh*=sunShadow(P,s.Ng);
+  #ifdef DRY
+  float du=sat(uDust.w*820.);sh*=1.-.88*du;/* in the thick of the storm the sun is no more than a glow: nothing throws a shadow there */
+  #endif
   if(deep)sh=mix(sh,.36+.34*sh,sat(-P.y*.055-.1));/* the sea scatters the sun: ten metres down no shadow has an edge worth the name */
   /* inside the big cloud light comes from everywhere and has no colour of its own */float ck=deep?0.:sat((1.-uSunK)*1.25);vec3 cg=vec3(dot(irradiance(vec3(0,1,0)),vec3(.3,.5,.2)))*vec3(.94,1.,1.07);vec3 E=mix(uSunE,vec3(dot(uSunE,vec3(.3,.5,.2)))*vec3(.96,1.,1.05),ck)*sh*wt;if(deep)E*=mix(1.,.35+caustic(P)*1.5,sat(-P.y*.25))*.8;float nl=sat(dot(N,L));vec3 H=normalize(V+L);float nh=sat(dot(N,H)),vh=sat(dot(V,H));
   vec3 F0=mix(s.spec,s.albedo,s.metal),dif=s.albedo*(1.-s.metal);vec3 F=F0+(1.-F0)*pow(1.-vh,5.);float a=r*r;
@@ -30,6 +33,7 @@ vec3 shade(Surf s,vec3 P){
   #else
   vec3 amb=gAmb.x<0.?irradiance(N)*s.sky:gAmb,wallc=gAmb.x<0.?irradiance(R)*.6:gWall0;float seen=s.sky;
   #endif
+  amb=mix(amb,uDust.rgb*(.80+.20*N.y),du*.75);
   c+=dif*amb*s.ao;vec3 env=mix(wallc,envSample(R,r),seen);
   #else
   vec3 amb=mix(irradiance(N)*s.sky*wt,cg*(.72+.28*N.y),ck*.9);c+=dif*amb*s.ao;
