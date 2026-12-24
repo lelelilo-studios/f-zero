@@ -92,7 +92,7 @@ pub struct Program { pub name: String, pub state: State, pub size: u32, pub obj:
 
 /// what a pipeline draws into
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub struct Into_ { pub color: [Option<Fmt>; 3], pub depth: bool, pub samples: u8, pub screen: bool }
+pub struct Into_ { pub color: [Option<Fmt>; 4], pub depth: bool, pub samples: u8, pub screen: bool }
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub struct PipeKey { pub prog: u32, pub shape: u32, pub state: State, pub into: Into_, /** the object is mirrored, so its faces wind the other way */ pub mirror: bool }
 pub struct Pipe { pub ready: Rc<RefCell<Option<GpuRenderPipeline>>>, /** which of the shape's buffers go in which slot; 255: the buffer of zeros */ pub bufs: Vec<u8> }

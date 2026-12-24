@@ -253,6 +253,7 @@ impl Gfx {
     pub fn mat_with(&mut self, prog: &str, f: impl Fn(&mut State) + 'static) -> Mat { let m = self.mat(prog); self.mats[m.0 as usize].state_edit = Some(Rc::new(f)); m }
     /// the same program and look, its own values, starting from these
     pub fn mat_like(&mut self, m: Mat) -> Mat { let n = self.mat(&self.mats[m.0 as usize].name.clone()); let (a, b) = (self.mats[m.0 as usize].set, self.mats[n.0 as usize].set); let l: Vec<(u32, Ref)> = self.sets[a.0 as usize].names.iter().map(|(k, v)| (*k, *v)).collect(); for (k, r) in l { let r = match r { Ref::Val(o, c) => { let at = self.vals.len() as u32; self.vals.extend_from_within(o as usize..(o + c) as usize); Ref::Val(at, c) } Ref::Pic(o) => { self.pics.push(self.pics[o as usize]); Ref::Pic(self.pics.len() as u32 - 1) } }; self.sets[b.0 as usize].names.insert(k, r); } let (u, e) = (self.mats[m.0 as usize].uses.clone(), self.mats[m.0 as usize].state_edit.clone()); let q = &mut self.mats[n.0 as usize]; q.uses = u; q.state_edit = e; self.names_gen += 1; n }
+    pub fn set_of(&self, m: Mat) -> Set { self.mats[m.0 as usize].set }
     pub fn uses(&mut self, m: Mat, s: Set) { let q = &mut self.mats[m.0 as usize].uses; if !q.contains(&s) { q.push(s); self.names_gen += 1; } }
     /// another program for the same material: the quality changed
     pub fn reprogram(&mut self, m: Mat, prog: &str) { let q = &mut self.mats[m.0 as usize]; q.name = prog.into(); q.prog = None; q.state = None; q.plans.clear(); }
@@ -312,7 +313,7 @@ impl Gfx {
         self.views.extend_from_slice(bytes(std::slice::from_ref(&u))); self.views.resize((off + sz) as usize, 0); let vp = *proj * *view; View { off, vp, frustum: Frustum::of(&vp), layers }
     }
     pub fn pass(&mut self, t: &Target) -> Pass {
-        self.begin(); self.room(); let mut into = Into_ { color: [None; 3], depth: t.depth.is_some(), samples: 1, screen: false }; let cs = js_sys::Array::new(); let mut wh = (0, 0);
+        self.begin(); self.room(); let mut into = Into_ { color: [None; 4], depth: t.depth.is_some(), samples: 1, screen: false }; let cs = js_sys::Array::new(); let mut wh = (0, 0);
         for (i, (c, l, m)) in t.color.iter().enumerate() {
             let q = &self.gpu.texs[c.0 as usize]; into.color[i] = Some(q.d.fmt); into.samples = q.d.samples as u8; into.screen |= *c == Tex::SCREEN; wh = (q.d.w >> m, q.d.h >> m);
             let v = if *c == Tex::SCREEN { self.gpu.screen_view() } else { self.gpu.view_of(*c, if q.d.dim == Dim::D3 { 0 } else { *l }, *m) };
@@ -323,7 +324,7 @@ impl Gfx {
     }
     pub fn end(&mut self, p: Pass) { p.enc.end(); }
     /// what a target means to a pipeline
-    pub fn kind(&self, t: &Target) -> Into_ { let mut o = Into_ { color: [None; 3], depth: t.depth.is_some(), samples: 1, screen: false }; for (i, (c, ..)) in t.color.iter().enumerate() { let q = &self.gpu.texs[c.0 as usize]; o.color[i] = Some(q.d.fmt); o.samples = q.d.samples as u8; o.screen |= *c == Tex::SCREEN; } if let Some(z) = t.depth { o.samples = self.gpu.texs[z.0 as usize].d.samples as u8; } o }
+    pub fn kind(&self, t: &Target) -> Into_ { let mut o = Into_ { color: [None; 4], depth: t.depth.is_some(), samples: 1, screen: false }; for (i, (c, ..)) in t.color.iter().enumerate() { let q = &self.gpu.texs[c.0 as usize]; o.color[i] = Some(q.d.fmt); o.samples = q.d.samples as u8; o.screen |= *c == Tex::SCREEN; } if let Some(z) = t.depth { o.samples = self.gpu.texs[z.0 as usize].d.samples as u8; } o }
     fn one(&mut self, p: &mut Pass, m: Mat, geo: u32, node: Option<u32>, view: Option<u32>) -> bool {
         let g = &self.geos[geo as usize]; if g.range.1 == 0 || g.instances == 0 || !g.alive { return true; } let shape = g.shape; let ns = node.and_then(|n| self.nodes[n as usize].set); let pi = self.plan(m, ns); let prog = self.mats[m.0 as usize].plans[pi].prog;
         let key = PipeKey { prog, shape, state: self.mats[m.0 as usize].state.unwrap(), into: p.into, mirror: node.is_some_and(|n| self.nodes[n as usize].mirror) }; let id = self.gpu.pipeline(&key);

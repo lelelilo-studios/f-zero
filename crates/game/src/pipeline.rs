@@ -32,7 +32,22 @@ pub trait World {
     fn heaps(&mut self, _g: &mut Gfx, _cam: &Cam, _size: (u32, u32), _q: (f64, f64)) {}
     /// photograph the ground from above, if that is about to be needed and has not been done
     fn capture(&mut self, _g: &mut Gfx, _p: &mut Pipeline) {}
+    /// have ready what nothing at the start line needs: the title is up by now
+    fn rest(&mut self, _g: &mut Gfx, _p: &mut Pipeline) {}
+    /// how it is at that point of the road
+    fn here(&self, _s: f64) -> Here { Here { sun: 1., sky: 1., inside: 0., sand: 0. } }
+    /// the craft push the cloud aside, and light it
+    fn stir(&mut self, _g: &mut Gfx, _dt: f64, _glows: &[crate::mods::clouds::Glow]) {}
+    /// how thick the cloud is at this height
+    fn fog(&self, _y: f64) -> f64 { 0. }
+    /// lightning that has struck since last asked: how far from the camera
+    fn strikes(&mut self) -> Vec<f64> { vec![] }
+    /// what the title may look at besides the craft: moves cam for shot i, t seconds in; None when there are no more. How long the shot lasts, and where on the road it is, unless beside the leading craft
+    fn sight(&self, _i: usize, _t: f64, _cam: &mut Cam, _lead: &sim::Vis) -> Option<(f64, Option<f64>)> { None }
 }
+/// sun on that point of the road 0..1, sky above it 0..1, how far inside something 0..1, sand lying on it 0..1
+#[derive(Clone, Copy, Default)]
+pub struct Here { pub sun: f64, pub sky: f64, pub inside: f64, pub sand: f64 }
 /// an explosion's light and the wave it sends through the air
 #[derive(Clone, Copy, Debug)]
 pub struct Boom { pub t: f64, pub p: V3, pub v: V3, pub k: f64, pub me: bool, pub wet: bool }

@@ -14,7 +14,7 @@ wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
 web-sys = { version = "0.3", features = [
-  "Window", "Document", "Element", "HtmlElement", "Navigator", "HtmlCanvasElement", "console", "Performance", "Response", "Request", "RequestInit", "Blob",
+  "Window", "Document", "Element", "HtmlElement", "CssStyleDeclaration", "DomTokenList", "DomRect", "NodeList", "HtmlCollection", "Event", "EventTarget", "CanvasRenderingContext2d", "Storage", "Location", "DomStringMap", "MediaQueryList", "Navigator", "HtmlCanvasElement", "console", "Performance", "Response", "Request", "RequestInit", "Blob",
   "Gpu", "GpuAdapter", "GpuDevice", "GpuQueue", "GpuCanvasContext", "GpuTexture", "GpuTextureView", "GpuTextureFormat", "GpuSampler", "GpuShaderModule", "GpuBindGroup", "GpuBindGroupLayout", "GpuPipelineLayout", "GpuRenderPipeline", "GpuBuffer",
   "GpuCommandEncoder", "GpuCommandBuffer", "GpuRenderPassEncoder", "GpuIndexFormat", "GpuRequestAdapterOptions", "GpuDeviceDescriptor", "GpuTexelCopyTextureInfo", "GpuTexelCopyBufferLayout", "GpuExtent3dDict", "GpuRenderPassDescriptor", "GpuRenderPipelineDescriptor", "GpuBufferDescriptor",
 ] }

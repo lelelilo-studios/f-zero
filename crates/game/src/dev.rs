@@ -7,7 +7,7 @@ use crate::world::{self, saltglass::Saltglass};
 use m3::*;
 use sim::{Line, Track};
 use std::cell::RefCell;
-use std::rc::Rc;
+use std::sync::Arc;
 use wasm_bindgen::prelude::*;
 
 pub struct Dev { g: Gfx, p: Pipeline, w: Box<dyn World>, t: f64 }
@@ -18,7 +18,7 @@ pub async fn dev(q: String, w: u32, h: u32) -> Result<(), JsValue> {
     let gpu = crate::gpu::open(&c, std::mem::size_of::<crate::frame::U>() as u32).await?; let mut g = Gfx::new(gpu); log(&format!("card {} at {:.0} ms", g.gpu.card, now() - t0));
     let r = wait(call1(&web_sys::window().unwrap(), "fetch", &"pkg/saltglass.shaders".into())).await?; let b = js_sys::Uint8Array::new(&wait(call0(&r, "arrayBuffer")).await?).to_vec(); g.gpu.pack(&inflate(&b)); g.notes = Some(Default::default()); world::defaults(&mut g); world::noise(&mut g); // "high,aniso=1,msaa=1": a tier with something changed, to see what it costs
     let mut parts = q.split(','); let mut k = quality(parts.next().unwrap()); for x in parts { let (n, v) = x.split_once('=').unwrap_or((x, "1")); let v: f64 = v.parse().unwrap_or(1.); match n { "aniso" => k.aniso = v as u8, "msaa" => k.msaa = v as u32, "shadow" => k.shadow = (v as u32, v as u32 / 4), "near" => k.near = v as u32, "refl" => k.refl = v, "scale" => k.scale = v, "lite" => k.lite = v > 0., "foliage" => k.foliage = v, _ => warn(&format!("no {n}")) } } let mut p = Pipeline::new(&mut g, k); p.size(&mut g, w, h);
-    let track = Rc::new(Track::parse(std::str::from_utf8(&l.bytes("track.json", false).await?).unwrap())?); let line = Rc::new(Line::new(&track)); let t1 = now(); let w = Saltglass::load(&mut g, &mut p, &l, &track, &line).await?; log(&format!("built in {:.0} ms", now() - t1)); let s = g.scene; p.warm(&mut g, s, false); log(&format!("asked for {} pipelines at {:.0} ms", g.gpu.asked, now() - t0)); while !(g.settled() && l.done()) { g.pump(); if let Some(e) = l.failed() { return Err(e.into()); } breath().await; } g.pump(); log(&format!("ready at {:.0} ms", now() - t0)); g.run_bakes();
+    let track = Arc::new(Track::parse(std::str::from_utf8(&l.bytes("track.json", false).await?).unwrap())?); let line = Arc::new(Line::new(&track)); let t1 = now(); let mut w = Saltglass::load(&mut g, &mut p, &l, &track, &line).await?; log(&format!("built in {:.0} ms", now() - t1)); let s = g.scene; p.warm(&mut g, s, false); p.warm(&mut g, s, true); w.rest(&mut g, &mut p); log(&format!("asked for {} pipelines at {:.0} ms", g.gpu.asked, now() - t0)); while !(g.settled() && l.done()) { g.pump(); if let Some(e) = l.failed() { return Err(e.into()); } breath().await; } g.pump(); log(&format!("ready at {:.0} ms", now() - t0)); g.run_bakes();
     DEV.with(|d| *d.borrow_mut() = Some(Dev { g, p, w: Box::new(w), t: 0. })); Ok(())
 }
 #[wasm_bindgen]
