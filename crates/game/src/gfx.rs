@@ -137,8 +137,7 @@ pub struct Gfx {
     view_buf: GpuBuffer, view_group: GpuBindGroup, views: Vec<u8>, zeros: GpuBuffer, tri: Geo, enc: Option<GpuCommandEncoder>,
     pub frame: u32, pub stats: Stats, jobs: Rc<RefCell<Vec<Job>>>, bakes: Vec<Job>, told: std::collections::HashSet<String>, /** for the tests: what each shape is made of, in numbers */ pub notes: Option<HashMap<u32, String>>, pub scene: Node, /** LITE for the rock: the phone's version */ pub defs: Vec<(String, String)>,
 }
-thread_local!(/** bytes asked for in buffers so far */ pub static BUFFERS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
-fn buffer(dev: &GpuDevice, size: usize, usage: u32) -> GpuBuffer { BUFFERS.with(|b| b.set(b.get() + size)); call1(dev, "createBuffer", &jo! { "size": size.next_multiple_of(4) as f64, "usage": usage | 8 }).unchecked_into() }
+fn buffer(dev: &GpuDevice, size: usize, usage: u32) -> GpuBuffer { call1(dev, "createBuffer", &jo! { "size": size.next_multiple_of(4) as f64, "usage": usage | 8 }).unchecked_into() }
 const UNIFORM: u32 = 64;
 const VERTEX: u32 = 32;
 const INDEX: u32 = 16;
@@ -228,6 +227,10 @@ impl Gfx {
         let g = self.keep_geo(o); if let (Some(l), Some(n)) = (&mut self.notes, said) { l.insert(g.0, n); } g
     }
     pub fn g(&mut self, g: Geo) -> &mut GeoD { &mut self.geos[g.0 as usize] }
+    /// every buffer that is in use, once: its bytes, and what it holds
+    pub fn buffers(&self) -> Vec<(f64, String)> {
+        let mut seen = std::collections::HashSet::new(); let mut l = vec![]; for g in self.geos.iter().filter(|g| g.alive) { for b in &g.bufs { if seen.insert(Rc::as_ptr(b)) { l.push((b.buf.size(), format!("{}v x{} {}", g.verts, g.instances, b.shape.attrs.iter().map(|a| a.0.as_str()).collect::<Vec<_>>().join(" ")))); } } if let Some(i) = &g.index { l.push((i.0.size(), format!("{}v index", g.verts))); } } l
+    }
     pub fn geo_at(&self, g: Geo) -> &GeoD { &self.geos[g.0 as usize] }
     /// new values for an attribute made with live()/live_inst(), from element `at`
     pub fn rewrite(&mut self, g: Geo, name: &str, at: u32, v: &[f32]) { let b = self.geos[g.0 as usize].bufs.iter().find(|b| b.dynamic && b.shape.attrs[0].0 == name).unwrap_or_else(|| panic!("{name} is not live")); self.put_buf(&b.buf, at * b.shape.stride, bytes(v)); }

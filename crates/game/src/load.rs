@@ -12,7 +12,7 @@ use wasm_bindgen::prelude::*;
 #[derive(Clone, Default)]
 pub struct Loader(Rc<State>);
 #[derive(Default)]
-struct State { /** bytes the title needs, and how many of them are here */ all: Cell<f64>, got: Cell<f64>, /** pictures on their way that the title needs */ open: Cell<u32>, failed: RefCell<Option<String>> }
+struct State { /** bytes the title needs, and how many of them are here */ all: Cell<f64>, got: Cell<f64>, /** pictures on their way that the title needs */ open: Cell<u32>, /** a phone: big pictures come in at half their size */ small: Cell<bool>, failed: RefCell<Option<String>> }
 const A: &str = "assets/";
 
 async fn fetch(url: &str, late: bool, mut hear: impl FnMut(f64)) -> Result<Vec<u8>, String> {
@@ -24,7 +24,16 @@ async fn fetch(url: &str, late: bool, mut hear: impl FnMut(f64)) -> Result<Vec<u
 pub struct Pic { pub srgb: bool, pub samp: Samp, pub mips: bool, pub late: bool }
 impl Pic { pub fn new(samp: Samp) -> Pic { Pic { srgb: false, samp, mips: true, late: false } } pub fn srgb(self) -> Pic { Pic { srgb: true, ..self } } pub fn plain(self) -> Pic { Pic { mips: false, ..self } } pub fn late(self) -> Pic { Pic { late: true, ..self } } }
 
+/// a big picture at half its size; a small one, or one the browser will not shrink, as it is
+async fn half(i: JsValue) -> JsValue {
+    let (w, h) = (num(&i, "width"), num(&i, "height")); if w.max(h) < 1500. { return i; }
+    let r = wait(call2(&web_sys::window().unwrap(), "createImageBitmap", &i, &jo! { "resizeWidth": (w / 2.).round(), "resizeHeight": (h / 2.).round(), "resizeQuality": "medium", "premultiplyAlpha": "none", "colorSpaceConversion": "none" })).await;
+    match r { Ok(s) if num(&s, "width") < w => { if get(&i, "close").is_function() { call0(&i, "close"); } s } _ => i }
+}
+
 impl Loader {
+    /// on a phone the pictures at full size would take half a gigabyte, and the browser closes pages that take that much
+    pub fn small(&self, on: bool) { self.0.small.set(on); }
     pub fn expect(&self, bytes: f64) { self.0.all.set(bytes); }
     /// 0..1: how much of it is here
     pub fn progress(&self) -> f64 { if self.0.all.get() == 0. { 0. } else { (self.0.got.get() / self.0.all.get()).min(1.) } }
@@ -51,7 +60,7 @@ impl Loader {
     fn layers(&self, g: &mut Gfx, urls: &[&str], p: Pic, array: bool) -> Tex {
         let fmt = if p.srgb { Fmt::Srgb8 } else { Fmt::Rgba8 }; let mut d = TexDesc::new(1, 1, fmt, p.samp); if p.mips { d = d.mips(); } if array { d = d.array(urls.len() as u32); } let t = g.gpu.later(d); let (s, inbox) = (self.clone(), g.inbox()); if !p.late { s.0.open.set(s.0.open.get() + 1); } let urls: Vec<String> = urls.iter().map(|u| u.to_string()).collect();
         wasm_bindgen_futures::spawn_local(async move {
-            let mut l = vec![]; for u in &urls { match s.picture(u, p.late).await { Ok(i) => l.push(i), Err(e) => { warn(&e); *s.0.failed.borrow_mut() = Some(e); return; } } }
+            let mut l = vec![]; for u in &urls { match s.picture(u, p.late).await { Ok(i) => l.push(if s.0.small.get() && p.mips { half(i).await } else { i }), Err(e) => { warn(&e); *s.0.failed.borrow_mut() = Some(e); return; } } }
             inbox.put(move |g| { for (i, b) in l.iter().enumerate() { g.gpu.picture(t, b, i as u32); if get(b, "close").is_function() { call0(b, "close"); } } if !p.late { s.0.open.set(s.0.open.get() - 1); } });
         }); t
     }

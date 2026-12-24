@@ -113,11 +113,15 @@ pub struct Gpu {
     pub shapes: Vec<Vec<BufShape>>, shape_ids: HashMap<Vec<BufShape>, u32>,
     pipes: HashMap<PipeKey, u32>, pub pipe: Vec<Pipe>, pub pending: Rc<RefCell<u32>>, pub asked: u32,
     mip_mod: GpuShaderModule, mip_pipes: HashMap<Fmt, GpuRenderPipeline>, mip_samp: GpuSampler,
-    pub frame_size: u32,
+    pub frame_size: u32, /** a phone: painted pictures at half their size */ pub small: bool,
 }
 const VERT: u32 = 1;
 const FRAG: u32 = 2;
 
+/// every four pixels as one
+fn halved(b: &[u8], w: usize, h: usize) -> Vec<u8> {
+    let mut o = Vec::with_capacity(w * h); for y in (0..h & !1).step_by(2) { let (p, q) = (&b[y * w * 4..][..w * 4], &b[(y + 1) * w * 4..][..w * 4]); for (p, q) in p.chunks_exact(8).zip(q.chunks_exact(8)) { for c in 0..4 { o.push(((p[c] as u32 + p[c + 4] as u32 + q[c] as u32 + q[c + 4] as u32 + 2) / 4) as u8); } } } o
+}
 /// ask the browser for a device; the error says why there is none, in words for the player
 /// plain: nothing but what every device must have (the test tools: how a modest phone sees it)
 pub async fn open(canvas: &HtmlCanvasElement, frame_size: u32, plain: bool) -> Result<Gpu, String> {
@@ -147,7 +151,7 @@ pub async fn open(canvas: &HtmlCanvasElement, frame_size: u32, plain: bool) -> R
     let mip_mod: GpuShaderModule = call1(&dev, "createShaderModule", &jo! { "code": "@group(0) @binding(0) var t: texture_2d<f32>; @group(0) @binding(1) var s: sampler; struct O { @builtin(position) p: vec4f, @location(0) u: vec2f } @vertex fn vs(@builtin(vertex_index) i: u32) -> O { let q = vec2f(f32((i << 1u) & 2u), f32(i & 2u)); return O(vec4f(q * 2.0 - 1.0, 0.0, 1.0), vec2f(q.x, 1.0 - q.y)); } @fragment fn fs(o: O) -> @location(0) vec4f { return textureSampleLevel(t, s, o.u, 0.0); }" }).unchecked_into();
     let mip_samp: GpuSampler = call1(&dev, "createSampler", &jo! { "minFilter": "linear", "magFilter": "linear" }).unchecked_into();
     let dl = get(&dev, "limits"); let d = |k: &str| get(&dl, k).as_f64().unwrap_or(0.) as u32;
-    let mut g = Gpu { queue: dev.queue(), ctx, card, screen_fmt, align: d("minUniformBufferOffsetAlignment").max(256), max_size: d("maxTextureDimension2D"), texs: vec![], free: vec![], samps: HashMap::new(), chunks: vec![], sources: HashMap::new(), progs: vec![], by_name: HashMap::new(), group0, group2, empty, empty_group, shapes: vec![], shape_ids: HashMap::new(), pipes: HashMap::new(), pipe: vec![], pending: Rc::new(RefCell::new(0)), asked: 0, mip_mod, mip_pipes: HashMap::new(), mip_samp, frame_size, dev };
+    let mut g = Gpu { queue: dev.queue(), ctx, card, screen_fmt, align: d("minUniformBufferOffsetAlignment").max(256), max_size: d("maxTextureDimension2D"), texs: vec![], free: vec![], samps: HashMap::new(), chunks: vec![], sources: HashMap::new(), progs: vec![], by_name: HashMap::new(), group0, group2, empty, empty_group, shapes: vec![], shape_ids: HashMap::new(), pipes: HashMap::new(), pipe: vec![], pending: Rc::new(RefCell::new(0)), asked: 0, mip_mod, mip_pipes: HashMap::new(), mip_samp, frame_size, small: false, dev };
     let samp = g.sampler(Samp::EDGE); g.texs.push(TexD { d: TexDesc::target(1, 1, screen_fmt, Samp::EDGE), tex: None, view: None, samp, ver: 1, real: true });
     g.texture(TexDesc::new(1, 1, Fmt::Rgba8, Samp::EDGE), Some(&[255; 4]));
     Ok(g)
@@ -174,6 +178,7 @@ impl Gpu {
     }
     /// a new texture, with its first level (all layers one after another) if there is data
     pub fn texture(&mut self, d: TexDesc, data: Option<&[u8]>) -> Tex {
+        let shrunk; let (d, data) = match data { Some(b) if self.small && d.mips && d.fmt == Fmt::Rgba8 && d.dim == Dim::D2 && d.w.min(d.h) >= 2048 => { shrunk = halved(b, d.w as usize, d.h as usize); (TexDesc { w: d.w / 2, h: d.h / 2, ..d }, Some(&shrunk[..])) } o => (d, o) };
         let (t, v) = self.make(&d); let samp = self.sampler(d.samp);
         let q = TexD { d, tex: Some(t), view: Some(v), samp, ver: 1, real: true };
         let id = if let Some(i) = self.free.pop() { let ver = self.texs[i as usize].ver + 1; self.texs[i as usize] = TexD { ver, ..q }; Tex(i) } else { self.texs.push(q); Tex(self.texs.len() as u32 - 1) };
