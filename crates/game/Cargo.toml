@@ -4,6 +4,10 @@ version = "0.1.0"
 edition = "2024"
 description = "OVERTIDE: a racing game for the browser, on WebGPU"
 
+[features]
+# the harness behind dev.html: tools/build-rs.sh fast has it, the release has not
+tools = []
+
 [lib]
 crate-type = ["cdylib"]
 

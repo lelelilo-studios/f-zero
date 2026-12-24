@@ -17,6 +17,12 @@ const LEVELS: [&str; 3] = ["Club", "Pro", "Ace"];
 const TIERS: [&str; 4] = ["low", "medium", "high", "ultra"];
 const LAPS: [usize; 4] = [2, 3, 5, 8];
 fn smooth(x: f64) -> f64 { let x = sat(x); x * x * (3. - 2. * x) }
+/// on a phone the address bar takes a tenth of the picture: where the browser lets a page have all of it, the race does
+fn full_screen() {
+    use crate::js::*; use wasm_bindgen::JsValue;
+    let d: JsValue = crate::ui::doc().into(); let e = get(&d, "documentElement"); if !get(&e, "requestFullscreen").is_function() || get(&d, "fullscreenElement").is_truthy() { return; }
+    let p = call1(&e, "requestFullscreen", &jo! { "navigationUI": "hide" }); if !p.is_undefined() { wasm_bindgen_futures::spawn_local(async move { let _ = wait(p).await; }); }      // a browser may say no: then it goes on as it was
+}
 fn dice(n: f64) -> i64 { (js_sys::Math::random() * n) as i64 }
 fn cap(s: &str) -> String { let mut c = s.chars(); c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str()) }
 
@@ -106,6 +112,7 @@ impl Game {
         o.push(Item { val: "Start".into(), go: true, ..item(if self.trial { "Time trial" } else { "Race" }, Act::Start) }); let (ship, who) = (s.ship, s.who()); self.ui.garage(ship, who, o, sel);
     }
     fn start(&mut self) {
+        if self.input.touching() { full_screen(); }
         let s = self.set.clone(); let r = Race::new(&self.track, &self.line, Opts { ship: s.ship, pilot: Some(s.who()), laps: s.laps, level: s.level, solo: self.trial, seed: 1 + dice(1e5), assist: self.assist(), ..Default::default() }); let n = r.craft.len(); self.put_race(r); self.settle(); self.st = St::Intro; self.t = 0.; self.race.time = -3.6; self.cum.clear(); self.last_sec = usize::MAX; self.ishot = -1;
         let bits = if self.trial { vec!["Time trial".into(), format!("{} km lap", self.km)] } else { vec![format!("{} lap{}", s.laps, if s.laps > 1 { "s" } else { "" }), format!("{} km each", self.km), format!("{n} craft"), format!("{} field", LEVELS[s.level])] }; self.ui.card(self.here.name, &bits);
         self.ui.delta(None); self.ui.tip(""); self.ui.say("", "", ""); self.ui.fresh(); self.audio.scene(Scene::Race); self.lit = -1; self.done_t = 0.; self.ghost_rec.clear(); self.foe = None; self.slow = 0.; self.setup_ghost();

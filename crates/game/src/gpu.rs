@@ -46,6 +46,8 @@ impl TexDesc {
     pub fn samples(self, n: u32) -> TexDesc { TexDesc { samples: n, ..self } }
     pub fn array(self, n: u32) -> TexDesc { TexDesc { layers: n, dim: Dim::Array, ..self } }
     pub fn deep(self, n: u32) -> TexDesc { TexDesc { layers: n, dim: Dim::D3, ..self } }
+    /// what it takes on the card
+    pub fn total(&self) -> usize { let (mut n, mut w, mut h, mut l) = (0, self.w as usize, self.h as usize, self.layers as usize); for _ in 0..self.levels() { n += w * h * l; w = (w / 2).max(1); h = (h / 2).max(1); if self.dim == Dim::D3 { l = (l / 2).max(1); } } n * self.fmt.bytes() as usize * self.samples as usize }
     pub fn levels(&self) -> u32 { if self.mips { 32 - self.w.max(self.h).max(if self.dim == Dim::D3 { self.layers } else { 1 }).leading_zeros() } else { 1 } }
 }
 pub struct TexD { pub d: TexDesc, pub tex: Option<GpuTexture>, pub view: Option<GpuTextureView>, pub samp: GpuSampler, /** goes up whenever the texture behind the number is another one */ pub ver: u32, pub real: bool }
@@ -117,7 +119,8 @@ const VERT: u32 = 1;
 const FRAG: u32 = 2;
 
 /// ask the browser for a device; the error says why there is none, in words for the player
-pub async fn open(canvas: &HtmlCanvasElement, frame_size: u32) -> Result<Gpu, String> {
+/// plain: nothing but what every device must have (the test tools: how a modest phone sees it)
+pub async fn open(canvas: &HtmlCanvasElement, frame_size: u32, plain: bool) -> Result<Gpu, String> {
     let nav = get(&window().unwrap().into(), "navigator"); let gpu = get(&nav, "gpu");
     if gpu.is_undefined() || gpu.is_null() { return Err("no-webgpu".into()); }
     let gpu: web_sys::Gpu = gpu.unchecked_into();
@@ -126,7 +129,7 @@ pub async fn open(canvas: &HtmlCanvasElement, frame_size: u32) -> Result<Gpu, St
     if a.is_null() || a.is_undefined() { a = ask(jo! {}).await.unwrap_or(JsValue::NULL); }
     if a.is_null() || a.is_undefined() { return Err("no-adapter".into()); }
     let ad: GpuAdapter = a.unchecked_into(); let has = |f: &str| -> bool { call1(&get(&ad, "features"), "has", &f.into()).as_bool().unwrap_or(false) };
-    let feats = js_sys::Array::new(); for f in ["float32-filterable", "timestamp-query"] { if has(f) { feats.push(&f.into()); } }
+    let feats = js_sys::Array::new(); for f in ["float32-filterable"] { if !plain && has(f) { feats.push(&f.into()); } }
     let lim = get(&ad, "limits"); let l = |k: &str| get(&lim, k).as_f64().unwrap_or(0.);
     let want = jo! { "maxTextureDimension2D": l("maxTextureDimension2D").min(8192.), "maxBufferSize": l("maxBufferSize").min(1024. * 1024. * 1024.) };
     let dev: GpuDevice = wait(ad.request_device_with_descriptor(jo! { "requiredFeatures": &feats, "requiredLimits": &want }.unchecked_ref()).into()).await.map_err(|e| format!("no-device: {}", text(&e)))?.unchecked_into();
@@ -136,7 +139,7 @@ pub async fn open(canvas: &HtmlCanvasElement, frame_size: u32) -> Result<Gpu, St
     call1(&ctx, "configure", &jo! { "device": &dev, "format": screen_fmt.name(), "alphaMode": "opaque" });
     let on = Closure::<dyn FnMut(JsValue)>::new(|e: JsValue| { let m = text(&get(&get(&e, "error"), "message")); set(&window().unwrap(), "__gpu_errors", &JsValue::from(get(&window().unwrap(), "__gpu_errors").as_f64().unwrap_or(0.) + 1.)); console::error_1(&format!("WebGPU: {m}").into()); });
     set(&dev, "onuncapturederror", on.as_ref()); on.forget();
-    { let l = get(&dev, "lost"); wasm_bindgen_futures::spawn_local(async move { if let Ok(i) = wait(l).await { set(&window().unwrap(), "__gpu_lost", &JsValue::TRUE); console::error_1(&format!("device lost: {} {}", text(&get(&i, "reason")), text(&get(&i, "message"))).into()); } }); }
+    { let l = get(&dev, "lost"); wasm_bindgen_futures::spawn_local(async move { if let Ok(i) = wait(l).await { set(&window().unwrap(), "__gpu_lost", &JsValue::TRUE); if text(&get(&i, "reason")) != "destroyed" { if let Ok(e) = Event::new("gpulost") { let _ = window().unwrap().dispatch_event(&e); } } console::error_1(&format!("device lost: {} {}", text(&get(&i, "reason")), text(&get(&i, "message"))).into()); } }); }
     let layout = |e: js_sys::Array| -> GpuBindGroupLayout { call1(&dev, "createBindGroupLayout", &jo! { "entries": &e }).unchecked_into() };
     let dynamic = |vis: u32, size: u32| ja![jo! { "binding": 0, "visibility": vis, "buffer": jo! { "type": "uniform", "hasDynamicOffset": true, "minBindingSize": size } }];
     let (group0, group2, empty) = (layout(dynamic(VERT | FRAG, frame_size)), layout(dynamic(VERT | FRAG, 64)), layout(js_sys::Array::new()));

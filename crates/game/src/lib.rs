@@ -1,6 +1,7 @@
 #![allow(clippy::all)]
 pub mod app;
 pub mod audio;
+#[cfg(feature = "tools")]
 mod dev;
 pub mod frame;
 pub mod game;

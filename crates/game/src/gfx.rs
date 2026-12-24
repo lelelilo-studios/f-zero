@@ -137,7 +137,8 @@ pub struct Gfx {
     view_buf: GpuBuffer, view_group: GpuBindGroup, views: Vec<u8>, zeros: GpuBuffer, tri: Geo, enc: Option<GpuCommandEncoder>,
     pub frame: u32, pub stats: Stats, jobs: Rc<RefCell<Vec<Job>>>, bakes: Vec<Job>, told: std::collections::HashSet<String>, /** for the tests: what each shape is made of, in numbers */ pub notes: Option<HashMap<u32, String>>, pub scene: Node, /** LITE for the rock: the phone's version */ pub defs: Vec<(String, String)>,
 }
-fn buffer(dev: &GpuDevice, size: usize, usage: u32) -> GpuBuffer { call1(dev, "createBuffer", &jo! { "size": size.next_multiple_of(4) as f64, "usage": usage | 8 }).unchecked_into() }
+thread_local!(/** bytes asked for in buffers so far */ pub static BUFFERS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
+fn buffer(dev: &GpuDevice, size: usize, usage: u32) -> GpuBuffer { BUFFERS.with(|b| b.set(b.get() + size)); call1(dev, "createBuffer", &jo! { "size": size.next_multiple_of(4) as f64, "usage": usage | 8 }).unchecked_into() }
 const UNIFORM: u32 = 64;
 const VERTEX: u32 = 32;
 const INDEX: u32 = 16;
